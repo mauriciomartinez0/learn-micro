@@ -1,0 +1,9 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>S1 Uno</title>
+<style>body{font:16px system-ui;max-width:640px;margin:24px auto;padding:0 16px}#led{width:48px;height:48px;border-radius:50%;margin:16px 0}pre{background:#10201c;color:#fff;padding:12px;min-height:200px}label{display:block;margin:8px 0}</style>
+<h1>Prueba S1: Arduino Uno</h1>
+<select id="sk"><option>parpadeo</option><option>barrera</option><option>pwm_adc</option></select>
+<button id="go">Ejecutar</button> <button id="no">Detener</button> <button id="be">Medir velocidad</button>
+<div id="led"></div><p id="st"></p><p id="bench"></p>
+<label>Distancia (cm) <input id="cm" type="range" min="2" max="200" value="50"></label>
+<label>A0 (V) <input id="v" type="range" min="0" max="5" step="0.1" value="2.5"></label>
+<pre id="ser"></pre><script src="main.js"></script></html>

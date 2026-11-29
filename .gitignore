@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.env*
+*.log
+# Generados con esbuild (ver README del spike)
+spikes/*/public/*.js
