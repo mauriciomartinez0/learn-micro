@@ -24,7 +24,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 - En Chrome (i5-9300H): tiempo real; máximo 2,6x en parpadeo y 1,9x en barrera. Con un hilo y 1 proceso compitiendo, barrera baja al 79 %; con 2, al 54 %.
 - Es código de prueba, no la app. Las filas x2/x4 de `measure.mjs` no miden el motor.
 
-**Sin hacer todavía:** la app con el diseño, S2 (Pico), S3 (ESP32). Hay repositorio git local (rama main), sin remoto ni nada publicado.
+**Sin hacer todavía:** la app con el diseño, S2 (Pico), S3 (ESP32). Repositorio privado: github.com/mauriciomartinez0/learn-micro (rama main). Nada desplegado.
 
 ## Próximos pasos
 1. **S2, Pico:** rp2040js + MicroPython en un Worker; LED en GP15 y serial; medir arranque, descarga y velocidad. ADR 0002. (Pendiente de que el usuario lo confirme.)
@@ -32,7 +32,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 3. **Fase 1:** monorepo `apps/web` y lección 02 de Uno de punta a punta con el diseño (cablear, ejecutar, serial, error sin resistencia).
 4. Seguir con las fases 2 a 5 de `PLAN.md`.
 
-Repositorio local sin remoto: subirlo a GitHub solo si el usuario lo pide.
+No hacer público el repositorio sin que el usuario lo pida.
 
 ## Pendientes
 **Diseño, v1:** botón de cerrar en Ajustes móvil; confirmación de "Borrar progreso"; modo oscuro de las pantallas nuevas; aviso "va más lenta que la realidad"; calendario y menús desplegados (panel v2).
