@@ -183,4 +183,46 @@ test('tema oscuro y borrar progreso', async (t) => {
   await button('Sí, borrar');
   assert.equal(await done(), 0);
 });
+
+test('mover y girar piezas, doblar y reconectar cables', async (t) => {
+  const { page, shot, at, col, drag, tile, button, waitText, done } = await open(t, 1440, 900);
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('learn-micro')).benches['uno-02']);
+  await drag(await tile(1), await col(6, ROW.g));
+  // Una fila más abajo y dos columnas a la derecha de su sitio.
+  await drag(await tile(2), await col(8, 191));
+  assert.deepEqual([(await saved()).parts[1].a, (await saved()).parts[1].b], ['bb.f8', 'bb.f13']);
+  await drag(await col(10.5, 191), await col(8.5, ROW.h));
+  assert.deepEqual([(await saved()).parts[1].a, (await saved()).parts[1].b], ['bb.h6', 'bb.h11'], 'la resistencia se mueve arrastrándola');
+  assert.equal(await done(), 2);
+  await shot('13-resistencia-elegida');
+  // Girar: la pata derecha cruza la ranura y queda en vertical; luego vuelve.
+  await drag(await col(11, ROW.h), await col(6, 121));
+  assert.equal((await saved()).parts[1].b, 'bb.c6');
+  await shot('14-resistencia-girada');
+  await drag(await col(6, 121), await col(11, ROW.h));
+  assert.equal((await saved()).parts[1].b, 'bb.h11', 'la pata cae donde se suelta');
+  assert.equal(await done(), 2);
+  await page.keyboard.down('Shift'); await page.keyboard.press('ArrowDown'); await page.keyboard.up('Shift');
+  assert.equal((await saved()).parts[1].a, 'bb.i6', 'Mayúsculas y flecha mueven la pieza');
+  await page.keyboard.down('Shift'); await page.keyboard.press('ArrowUp'); await page.keyboard.up('Shift');
+  // Cables: doblar, soltar en otro pin y enderezar.
+  await drag(await at(...PIN13), await col(11, ROW.j));
+  await drag(await at(...GND), await col(5, ROW.j));
+  await drag(await at(373, 280), await at(440, 290));
+  let signal = (await saved()).wires[0];
+  assert.ok(signal.bends.length >= 2 && signal.bends.some((b) => Math.abs(b.x - 440) < 8), 'el cable se dobla donde se arrastra');
+  assert.equal(await done(), 4, 'doblar no cambia la conexión');
+  await shot('15-cable-doblado');
+  const bend = signal.bends.find((b) => Math.abs(b.x - 440) < 8);
+  await drag(await at(bend.x, bend.y), await at(470, 310));
+  assert.ok((await saved()).wires[0].bends.some((b) => Math.abs(b.x - 470) < 8), 'un doblez se puede volver a mover');
+  await drag(await at(...PIN13), await at(354.6, 358));
+  assert.ok([(await saved()).wires[0].from, (await saved()).wires[0].to].includes('uno.12'), 'el extremo cambia de pin');
+  assert.equal(await done(), 3);
+  await drag(await at(354.6, 358), await at(...PIN13));
+  await button('Enderezar');
+  assert.equal((await saved()).wires[0].bends, undefined);
+  await page.reload({ waitUntil: 'networkidle0' });
+  await waitText('Listo para ejecutar');
+});
 });

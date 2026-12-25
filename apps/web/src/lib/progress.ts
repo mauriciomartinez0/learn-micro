@@ -1,7 +1,10 @@
 import type { Circuit, Part, Wire } from '@learn-micro/core-circuit';
 import { isPoint } from '../bench/points';
 
-export type BenchWire = Wire & { tone: number };
+export type XY = { x: number; y: number };
+/** `bends`: dobleces que puso el estudiante, de `from` a `to`. Sin ellos, el cable se traza solo. */
+export type BenchWire = Wire & { tone: number; bends?: XY[] };
+export const MAX_BENDS = 12;
 export type Bench = { parts: Part[]; wires: BenchWire[] };
 export type Progress = { version: 1; done: string[]; benches: Record<string, Bench> };
 
@@ -12,7 +15,9 @@ const empty = (): Progress => ({ version: 1, done: [], benches: {} });
 const isPart = (p: Part) => typeof p?.id === 'string' && (p.kind === 'led'
   ? isPoint(p.anode) && isPoint(p.cathode)
   : p.kind === 'resistor' && isPoint(p.a) && isPoint(p.b) && typeof p.ohms === 'number' && p.ohms > 0);
-const isWire = (w: BenchWire) => typeof w?.id === 'string' && isPoint(w.from) && isPoint(w.to) && Number.isInteger(w.tone);
+const isBend = (b: XY) => [b?.x, b?.y].every((n) => typeof n === 'number' && Math.abs(n) < 5000);
+const isWire = (w: BenchWire) => typeof w?.id === 'string' && isPoint(w.from) && isPoint(w.to) && Number.isInteger(w.tone)
+  && (w.bends === undefined || (Array.isArray(w.bends) && w.bends.length <= MAX_BENDS && w.bends.every(isBend)));
 
 /** Lee el progreso guardado. Lo que no sea válido se descarta en vez de romper la página. */
 export function loadProgress(): Progress {

@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import type { Part, Point } from '@learn-micro/core-circuit';
 import { ProtoArt, UnoArt } from '../art/art';
-import type { BenchWire } from '../lib/progress';
+import type { BenchWire, XY } from '../lib/progress';
 import { HEADER_BOTTOM, HEADER_TOP, HOLES, PINS, isFlipped, spot } from './points';
 
 const LABEL: Record<string, string> = { 1: 'TX 1', 0: 'RX 0', 11: '~11', 10: '~10', 9: '~9', 6: '~6', 5: '~5', 3: '~3' };
@@ -55,9 +55,11 @@ function Led({ part, lit }: { part: Extract<Part, { kind: 'led' }>; lit: boolean
 function Resistor({ part }: { part: Extract<Part, { kind: 'resistor' }> }) {
   const a = spot(part.a);
   const b = spot(part.b);
+  const half = Math.hypot(b.x - a.x, b.y - a.y) / 2;
+  const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
   return (
-    <g transform={`translate(${(a.x + b.x) / 2} ${a.y})`}>
-      <path d={`M${(a.x - b.x) / 2} 0H${(b.x - a.x) / 2}`} stroke="#8d989c" strokeWidth={2.5} />
+    <g transform={`translate(${(a.x + b.x) / 2} ${(a.y + b.y) / 2}) rotate(${angle})`}>
+      <path d={`M${-half} 0H${half}`} stroke="#8d989c" strokeWidth={2.5} />
       <rect x={-20} y={-6} width={40} height={12} rx={5} fill="#e5cfa0" />
       <rect x={-15} y={-6} width={4} height={12} fill="#d32f2f" />
       <rect x={-7} y={-6} width={4} height={12} fill="#d32f2f" />
@@ -73,8 +75,10 @@ export const PartView = ({ part, lit = false }: { part: Part; lit?: boolean }) =
 export function partBox(part: Part) {
   const [a, b] = part.kind === 'led' ? [spot(part.anode), spot(part.cathode)] : [spot(part.a), spot(part.b)];
   const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
   const w = Math.abs(a.x - b.x);
-  return part.kind === 'led' ? { x: x - 13, y: a.y - 82, w: w + 26, h: 86 } : { x: x - 4, y: a.y - 9, w: w + 8, h: 18 };
+  const h = Math.abs(a.y - b.y);
+  return part.kind === 'led' ? { x: x - 13, y: a.y - 82, w: w + 26, h: 86 } : { x: x - 6, y: y - 9, w: w + 12, h: h + 18 };
 }
 
 const SIGNALS = ['--cable-senal-1', '--cable-senal-2', '--cable-senal-3', '--cable-senal-4', '--cable-senal-5'];
@@ -84,30 +88,68 @@ export const wireRole = (w: { from: Point; to: Point }) => {
 };
 const LANES = [317, 309, 325, 293, 333];
 
-type XY = { x: number; y: number };
-export function wirePath(a: XY, b: XY, lane: number) {
-  if (Math.abs(a.x - b.x) < 1) return `M${a.x} ${a.y}V${b.y}`;
+/** Recorrido automático: baja, cruza por su carril y vuelve a bajar. */
+function autoBends(a: XY, b: XY, lane: number): XY[] {
+  if (Math.abs(a.x - b.x) < 1) return [];
   const [top, low] = a.y <= b.y ? [a, b] : [b, a];
-  const level = low.y - top.y < 30;
-  const mid = level ? low.y + 14 : top.y < 280 && low.y > 340 ? lane : (top.y + low.y) / 2;
-  const dir = Math.sign(low.x - top.x);
-  const after = level ? -1 : 1;
-  const r = Math.min(10, Math.abs(low.x - top.x) / 2, Math.abs(mid - top.y), Math.abs(low.y - mid));
-  return `M${top.x} ${top.y}V${mid - r}Q${top.x} ${mid} ${top.x + dir * r} ${mid}H${low.x - dir * r}Q${low.x} ${mid} ${low.x} ${mid + after * r}V${low.y}`;
+  const mid = low.y - top.y < 30 ? low.y + 14 : top.y < 280 && low.y > 340 ? lane : (top.y + low.y) / 2;
+  return [{ x: a.x, y: mid }, { x: b.x, y: mid }];
 }
+/** Línea por los puntos dados, con las esquinas redondeadas. */
+export function roundPath(points: XY[]) {
+  const p = points.filter((q, i) => i === 0 || Math.hypot(q.x - points[i - 1].x, q.y - points[i - 1].y) > 0.5);
+  let d = `M${p[0].x} ${p[0].y}`;
+  for (let i = 1; i < p.length - 1; i++) {
+    const toward = (q: XY, r: number) => { const l = Math.hypot(q.x - p[i].x, q.y - p[i].y); return `${p[i].x + ((q.x - p[i].x) * r) / l} ${p[i].y + ((q.y - p[i].y) * r) / l}`; };
+    const r = Math.min(10, ...[p[i - 1], p[i + 1]].map((q) => Math.hypot(q.x - p[i].x, q.y - p[i].y) / 2));
+    d += `L${toward(p[i - 1], r)}Q${p[i].x} ${p[i].y} ${toward(p[i + 1], r)}`;
+  }
+  return `${d}L${p[p.length - 1].x} ${p[p.length - 1].y}`;
+}
+export const wirePath = (a: XY, b: XY, lane: number) => roundPath([a, ...autoBends(a, b, lane), b]);
+
+/** Todos los puntos del cable, de `from` a `to`. */
+export function wirePoints(w: BenchWire): XY[] {
+  const a = spot(w.from);
+  const b = spot(w.to);
+  return [a, ...(w.bends ?? autoBends(a, b, wireRole(w) === 'gnd' ? 301 : LANES[w.tone % LANES.length])), b].map(({ x, y }) => ({ x, y }));
+}
+function toSegment(p: XY, a: XY, b: XY) {
+  const l2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+  const t = l2 ? Math.min(1, Math.max(0, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / l2)) : 0;
+  return Math.hypot(p.x - a.x - t * (b.x - a.x), p.y - a.y - t * (b.y - a.y));
+}
+/** Tramo del cable más cercano a un punto. */
+export function segmentAt(points: XY[], p: XY) {
+  let best = 0;
+  let bestD = Infinity;
+  for (let i = 0; i < points.length - 1; i++) { const d = toSegment(p, points[i], points[i + 1]); if (d < bestD) { best = i; bestD = d; } }
+  return best;
+}
+/** Un doblez se alinea con sus vecinos o con la cuadrícula, para que el cable quede recto. */
+export function snapBend(p: XY, before: XY, after: XY): XY {
+  const axis = (v: number, ...marks: number[]) => marks.find((m) => Math.abs(m - v) < 6) ?? Math.round(v / 7) * 7;
+  return { x: axis(p.x, before.x, after.x), y: axis(p.y, before.y, after.y) };
+}
+/** Quita los dobleces que ya no doblan nada. */
+export const tidyBends = (points: XY[]) => points.slice(1, -1).filter((p, i) => toSegment(p, points[i], points[i + 2]) > 3);
 
 export function WireView({ wire, tagged, selected }: { wire: BenchWire; tagged: boolean; selected: boolean }) {
   const a = spot(wire.from);
   const b = spot(wire.to);
   const role = wireRole(wire);
-  const d = wirePath(a, b, role === 'gnd' ? 301 : LANES[wire.tone % LANES.length]);
+  const points = wirePoints(wire);
+  const d = roundPath(points);
   const color = role === 'gnd' ? 'var(--cable-gnd)' : role === 'vcc' ? 'var(--cable-vcc)' : `var(${SIGNALS[wire.tone % SIGNALS.length]})`;
   const pin = [a, b].find((s) => s.id.startsWith('uno.'));
   const hole = pin === a ? b : a;
   const text = pin && (role === 'gnd' ? '− GND' : role === 'vcc' ? `+ ${pinLabel(pin.id)}` : `S${wire.tone + 1} · ${/^\d/.test(pin.id.slice(4)) ? 'D' : ''}${pin.id.slice(4)}`);
   const w = (text?.length ?? 0) * 7.7 + 13;
   // GND a la izquierda y las señales a la derecha, para que no se monten.
-  const tagX = !pin ? 0 : role === 'gnd' ? Math.min(hole.x, pin.x) - 21 - w : Math.max(hole.x + 11, pin.x + 22);
+  // Si el cable está doblado, la etiqueta va junto a su punto más saliente.
+  const far = points.reduce((m, p) => ((role === 'gnd' ? p.x < m.x : p.x > m.x) ? p : m));
+  const tagY = wire.bends?.length ? far.y - 11 : 292;
+  const tagX = !pin ? 0 : wire.bends?.length ? far.x + (role === 'gnd' ? -11 - w : 11) : role === 'gnd' ? Math.min(hole.x, pin.x) - 21 - w : Math.max(hole.x + 11, pin.x + 22);
   return (
     <g>
       {selected && <path d={d} fill="none" stroke="var(--accion)" strokeWidth={14} strokeLinecap="round" opacity={0.55} />}
@@ -119,7 +161,7 @@ export function WireView({ wire, tagged, selected }: { wire: BenchWire; tagged: 
       ))}
       <path d={d} fill="none" stroke="transparent" strokeWidth={16} />
       {pin && tagged && (
-        <g transform={`translate(${tagX} 292)`} className="wire-tag">
+        <g transform={`translate(${tagX} ${tagY})`} className="wire-tag">
           <rect width={w} height={22} rx={4} fill={color} stroke={role === 'gnd' ? '#fff' : '#10201c'} strokeWidth={1.5} />
           <text x={w / 2} y={15.5} textAnchor="middle" fill={role === 'signal' ? '#10201c' : '#fff'}>{text}</text>
         </g>

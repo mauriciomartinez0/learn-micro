@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { terminals, type Part, type Point } from '@learn-micro/core-circuit';
 import { Icon } from '../art/icons';
-import type { Bench, BenchWire } from '../lib/progress';
-import { HOLES, firstLeg, isFlipped, nearest, neighbor, place, spot, type Tool } from './points';
-import { PartView, Protoboard, Uno, WireView, partBox, wirePath, wireRole } from './pieces';
+import { MAX_BENDS, type Bench, type BenchWire, type XY } from '../lib/progress';
+import { HOLES, firstLeg, fitsResistor, movePart, nearest, neighbor, nudge, place, spot, type Tool } from './points';
+import { PartView, Protoboard, Uno, WireView, partBox, segmentAt, snapBend, tidyBends, wirePath, wirePoints, wireRole } from './pieces';
 
 type View = { k: number; x: number; y: number };
 type Drag =
   | { kind: 'wire'; from: Point; x: number; y: number; moved: boolean }
   | { kind: 'part'; id: string; dx: number; dy: number; preview: Part | null; moved: boolean }
+  /** Un doblez del cable. `points` incluye los extremos; `at` es el que se mueve. */
+  | { kind: 'bend'; id: string; points: XY[]; at: number; start: XY; moved: boolean }
+  | { kind: 'end'; id: string; end: 'from' | 'to'; x: number; y: number; moved: boolean }
+  | { kind: 'leg'; id: string; leg: 'a' | 'b'; preview: Part | null; moved: boolean }
   | { kind: 'pan'; x: number; y: number; view: View; moved: boolean };
 
 type Props = {
@@ -139,6 +143,8 @@ export function Canvas({ bench, onChange, onUndo, tool, setTool, carrying, setCa
     setSelected(null);
     setWireFrom(p);
   };
+  const setWire = (id: string, change: Partial<BenchWire>) =>
+    onChange({ ...bench, wires: bench.wires.map((w) => (w.id === id ? { ...w, ...change } : w)) });
   const remove = (id: string) => {
     onChange({ parts: bench.parts.filter((p) => p.id !== id), wires: bench.wires.filter((w) => w.id !== id) });
     setSelected(null);
@@ -182,7 +188,25 @@ export function Canvas({ bench, onChange, onUndo, tool, setTool, carrying, setCa
       if (near) { tap(near.id); setCursor(near.id); } else { setTool(null); setWireFrom(null); }
       return;
     }
+    const handle = (e.target as Element).closest('[data-handle]')?.getAttribute('data-handle')?.split(':');
+    if (handle && selected) {
+      const wire = bench.wires.find((w) => w.id === selected);
+      if (handle[0] === 'leg') setDrag({ kind: 'leg', id: selected, leg: handle[1] as 'a' | 'b', preview: null, moved: false });
+      else if (handle[0] === 'end') setDrag({ kind: 'end', id: selected, end: handle[1] as 'from' | 'to', ...at, moved: false });
+      else if (wire) setDrag({ kind: 'bend', id: selected, points: wirePoints(wire), at: Number(handle[1]), start: at, moved: false });
+      return;
+    }
     const id = (e.target as Element).closest('[data-item]')?.getAttribute('data-item') ?? null;
+    const wire = bench.wires.find((w) => w.id === id);
+    // Si un cable tapa un agujero libre, gana el agujero solo cuando se apunta a su centro.
+    const onHole = near && !used.has(near.id) && Math.hypot(near.x - at.x, near.y - at.y) < 5;
+    if (wire && (wire.id === selected || !onHole)) {
+      const points = wirePoints(wire);
+      const i = segmentAt(points, at) + 1;
+      setSelected(wire.id);
+      setDrag({ kind: 'bend', id: wire.id, points: [...points.slice(0, i), at, ...points.slice(i)], at: i, start: at, moved: false });
+      return;
+    }
     const part = bench.parts.find((p) => p.id === id);
     if (part) {
       const leg = spot(firstLeg(part));
@@ -194,47 +218,82 @@ export function Canvas({ bench, onChange, onUndo, tool, setTool, carrying, setCa
     } else if (id || near) setSelected(id ?? itemAt(near!.id));
     else setDrag({ kind: 'pan', x: e.clientX, y: e.clientY, view, moved: false });
   };
+  /** Estado del arrastre con el puntero en `at`. Al soltar se vuelve a calcular: el último movimiento puede no haberse pintado. */
+  const advance = (d: Drag, at: XY, e: { clientX: number; clientY: number }): Drag => {
+    if (d.kind === 'pan') return { ...d, moved: d.moved || Math.hypot(e.clientX - d.x, e.clientY - d.y) >= 4 };
+    if (d.kind === 'wire') {
+      const s = spot(d.from);
+      return { ...d, ...at, moved: d.moved || Math.hypot(at.x - s.x, at.y - s.y) > 9 };
+    }
+    if (d.kind === 'end') return { ...d, ...at, moved: d.moved || Math.hypot(at.x - d.x, at.y - d.y) > 1 };
+    if (d.kind === 'bend') {
+      if (!d.moved && Math.hypot(at.x - d.start.x, at.y - d.start.y) < 5) return d;
+      const points = [...d.points];
+      points[d.at] = snapBend(at, points[d.at - 1], points[d.at + 1]);
+      return { ...d, points, moved: true };
+    }
+    const part = bench.parts.find((p) => p.id === d.id);
+    if (!part) return d;
+    if (d.kind === 'leg') {
+      const h = nearest(at.x, at.y, 24, HOLES);
+      const p = h && part.kind === 'resistor' ? { ...part, [d.leg]: h.id } : null;
+      const moved = d.moved || !h || h.id !== (part.kind === 'resistor' ? part[d.leg] : null);
+      return { ...d, preview: p && fitsResistor(p.a, p.b) ? p : null, moved };
+    }
+    const h = nearest(at.x + d.dx, at.y + d.dy, 24, HOLES);
+    const p = h && movePart(part, h.id);
+    return { ...d, preview: p, moved: d.moved || !p || firstLeg(p) !== firstLeg(part) };
+  };
   const move = (e: PointerEvent<SVGSVGElement>) => {
     const at = world(e);
     if (tool || wireFrom) setHover(at);
     if (!drag) return;
-    if (drag.kind === 'pan') {
-      const dx = e.clientX - drag.x;
-      const dy = e.clientY - drag.y;
-      if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    const d = advance(drag, at, e);
+    setDrag(d);
+    if (d.kind === 'pan' && d.moved) {
       auto.current = false;
-      if (!drag.moved) setDrag({ ...drag, moved: true });
-      setView({ ...drag.view, x: drag.view.x + dx, y: drag.view.y + dy });
-    } else if (drag.kind === 'wire') {
-      const s = spot(drag.from);
-      setDrag({ ...drag, x: at.x, y: at.y, moved: drag.moved || Math.hypot(at.x - s.x, at.y - s.y) > 9 });
-    } else {
-      const part = bench.parts.find((p) => p.id === drag.id);
-      if (!part) return;
-      const h = nearest(at.x + drag.dx, at.y + drag.dy, 24, HOLES);
-      const p = h && place(part.kind, h.id, part.id, isFlipped(part));
-      setDrag({ ...drag, preview: p, moved: drag.moved || !p || firstLeg(p) !== firstLeg(part) });
+      setView({ ...d.view, x: d.view.x + e.clientX - d.x, y: d.view.y + e.clientY - d.y });
     }
   };
   const up = (e: PointerEvent<SVGSVGElement>) => {
     if (!drag) return;
+    const at = world(e);
+    const d = advance(drag, at, e);
     setDrag(null);
-    if (drag.kind === 'wire') {
-      if (!drag.moved) { tap(drag.from); setHover(null); return; }
-      const at = world(e);
+    if (!d.moved) {
+      if (d.kind === 'wire') { tap(d.from); setHover(null); } else if (d.kind === 'pan') setSelected(null);
+      return;
+    }
+    if (d.kind === 'wire') {
       const end = nearest(at.x, at.y, 14);
-      if (end) addWire(drag.from, end.id); else say('Suelta el cable sobre un agujero o un pin.');
-    } else if (drag.kind === 'part' && drag.moved) {
-      const p = drag.preview;
-      if (!p) say('Las piezas van en los agujeros del protoboard.');
-      else if (!free(p, drag.id)) say('Ese agujero ya está ocupado.');
-      else onChange({ ...bench, parts: bench.parts.map((x) => (x.id === drag.id ? p : x)) });
-    } else if (drag.kind === 'pan' && !drag.moved) setSelected(null);
+      if (end) addWire(d.from, end.id); else say('Suelta el cable sobre un agujero o un pin.');
+    } else if (d.kind === 'bend') {
+      const bends = tidyBends(d.points);
+      if (bends.length > MAX_BENDS) say(`Un cable admite hasta ${MAX_BENDS} dobleces.`);
+      else setWire(d.id, { bends });
+    } else if (d.kind === 'end') {
+      const to = nearest(at.x, at.y, 14);
+      const old = bench.wires.find((w) => w.id === d.id);
+      if (!to) say('Suelta el cable sobre un agujero o un pin.');
+      else if (!old || to.id === old[d.end]) return;
+      else if (used.has(to.id)) say('Ese punto ya está ocupado.');
+      else setWire(d.id, { [d.end]: to.id });
+    } else if (d.kind === 'part' || d.kind === 'leg') {
+      const p = d.preview;
+      if (!p) say(d.kind === 'leg' ? 'La resistencia va entre agujeros separados de 3 a 9 espacios.' : 'Las piezas van en los agujeros del protoboard.');
+      else if (!free(p, d.id)) say('Ese agujero ya está ocupado.');
+      else onChange({ ...bench, parts: bench.parts.map((x) => (x.id === d.id ? p : x)) });
+    }
   };
 
   const key = (e: KeyboardEvent) => {
     const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-    if (step) { setKeys(true); setCursor((c) => neighbor(c, step[0], step[1])); }
+    const held = bench.parts.find((p) => p.id === selected);
+    if (step && e.shiftKey && held) {
+      const p = nudge(held, step[0], step[1]);
+      if (!free(p, held.id)) say('Ese agujero ya está ocupado.');
+      else if (firstLeg(p) !== firstLeg(held)) { onChange({ ...bench, parts: bench.parts.map((x) => (x.id === held.id ? p : x)) }); setCursor(firstLeg(p)); }
+    } else if (step) { setKeys(true); setCursor((c) => neighbor(c, step[0], step[1])); }
     else if (e.key === 'Enter' || e.key === ' ') { setKeys(true); tap(cursor); }
     else if (e.key === 'Escape') { setTool(null); setWireFrom(null); setSelected(null); }
     else if (e.key === 'Delete' || e.key === 'Backspace') { const id = selected ?? (keys ? itemAt(cursor) : null); if (id) remove(id); }
@@ -244,19 +303,20 @@ export function Canvas({ bench, onChange, onUndo, tool, setTool, carrying, setCa
     e.preventDefault();
   };
 
-  const ghost = tool && hover ? preview(tool, hover.x, hover.y, carrying ? 24 : 18) : drag?.kind === 'part' && drag.moved ? drag.preview : null;
+  const ghost = tool && hover ? preview(tool, hover.x, hover.y, carrying ? 24 : 18) : (drag?.kind === 'part' || drag?.kind === 'leg') && drag.moved ? drag.preview : null;
   const pending = drag?.kind === 'wire' && drag.moved ? { from: drag.from, x: drag.x, y: drag.y } : wireFrom && hover ? { from: wireFrom, ...hover } : null;
   const sel = bench.parts.find((p) => p.id === selected);
   const selWire = bench.wires.find((w) => w.id === selected);
+  /** El cable tal como se ve mientras se arrastra. */
+  const live = (w: BenchWire): BenchWire => (drag?.kind === 'bend' && drag.id === w.id && drag.moved ? { ...w, bends: drag.points.slice(1, -1) } : w);
   const dangerPart = bench.parts.find((p) => p.id === danger);
-  const anchor = sel ? partBox(sel) : selWire ? (() => {
-    const [a, b] = [spot(selWire.from), spot(selWire.to)];
-    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 8, w: 0, h: 0 };
-  })() : null;
+  const anchor = sel && partBox(sel);
   const hint = message
     || (tool === 'led' ? 'Toca el agujero donde va la pata larga (+)'
       : tool === 'resistor' ? 'Toca el agujero donde empieza la resistencia'
         : wireFrom ? 'Toca el otro extremo del cable'
+          : selWire ? 'Arrastra el cable para doblarlo, o un extremo para cambiarlo de sitio'
+          : sel ? (sel.kind === 'resistor' ? 'Arrastra la resistencia para moverla, o una pata para girarla' : 'Arrastra el LED para moverlo')
           : !bench.parts.length && !bench.wires.length ? 'Toca una pieza del cajón, o arrástrala hasta aquí'
             : bench.parts.length >= 2 && !bench.wires.length ? 'Para un cable, arrastra de un punto a otro' : '');
   const at = spot(cursor);
@@ -267,7 +327,7 @@ export function Canvas({ bench, onChange, onUndo, tool, setTool, carrying, setCa
     <div className="canvas" ref={box}>
       <svg
         ref={svg} width={size.w} height={size.h} tabIndex={0} role="application"
-        aria-label="Tapete de trabajo. Flechas para moverte entre agujeros y pines, Enter para poner una pieza o un cable, Suprimir para quitar, G para girar el LED."
+        aria-label="Tapete de trabajo. Flechas para moverte entre agujeros y pines, Enter para poner una pieza o un cable, Suprimir para quitar, G para girar el LED, Mayúsculas y flechas para mover la pieza elegida."
         aria-describedby="cursor-tapete"
         data-tool={tool ?? (wireFrom ? 'wire' : undefined)}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrag(null)}
@@ -293,25 +353,34 @@ export function Canvas({ bench, onChange, onUndo, tool, setTool, carrying, setCa
             const role = wireRole(w);
             const tag = w.id === selected || role !== 'signal' || !tagged;
             if (role === 'signal') tagged = true;
-            return <g key={w.id} data-item={w.id} className="item"><WireView wire={w} tagged={tag} selected={w.id === selected} /></g>;
+            return <g key={w.id} data-item={w.id} className="item" opacity={drag?.kind === 'end' && drag.moved && drag.id === w.id ? 0.3 : 1}><WireView wire={live(w)} tagged={tag} selected={w.id === selected} /></g>;
           })}
           {bench.parts.filter((p) => p.kind === 'led').map((p) => <Item key={p.id} part={p} drag={drag} selected={selected} lit={lit(p.id)} />)}
+          {selWire && !tool && !wireFrom && <WireHandles wire={live(selWire)} />}
+          {sel?.kind === 'resistor' && !tool && !(drag?.moved) && (['a', 'b'] as const).map((leg) => <Handle key={leg} id={`leg:${leg}`} x={spot(sel[leg]).x} y={spot(sel[leg]).y} />)}
           {guide && <Guide {...guide} />}
           {dangerPart && (() => { const b = partBox(dangerPart); return <circle className="danger-ring" cx={b.x + b.w / 2} cy={b.y + 47} r={44} />; })()}
           {ghost && <g opacity={free(ghost, ghost.id) ? 0.65 : 0.25} pointerEvents="none"><PartView part={ghost} />{terminals(ghost).map((t) => <Ring key={t} at={t} />)}</g>}
           {pending && <path className="pending" d={wirePath(spot(pending.from), pending, 309)} />}
+          {drag?.kind === 'end' && drag.moved && selWire && <path className="pending" d={wirePath(spot(selWire[drag.end === 'from' ? 'to' : 'from']), drag, 309)} />}
           {wireFrom && <Ring at={wireFrom} />}
           {keys && <rect className="cursor" x={at.x - 7} y={at.y - 7} width={14} height={14} rx={3} />}
         </g>
       </svg>
       <p id="cursor-tapete" className="sr-only" aria-live="polite">{keys ? `${at.name}, ${state}` : ''}</p>
-      {anchor && !drag && (
+      {anchor && !drag?.moved && (
         <div className="item-menu" style={{
           left: Math.min(size.w - 100, Math.max(100, (anchor.x + anchor.w / 2) * view.k + view.x)),
           top: Math.max(52, anchor.y * view.k + view.y),
         }}>
           {sel?.kind === 'led' && <button onClick={() => flip(sel.id)}>Girar</button>}
           <button onClick={() => remove(selected!)}>Quitar</button>
+        </div>
+      )}
+      {selWire && !drag?.moved && (
+        <div className="item-menu for-wire">
+          {selWire.bends && <button onClick={() => setWire(selWire.id, { bends: undefined })}>Enderezar</button>}
+          <button onClick={() => remove(selWire.id)}>Quitar</button>
         </div>
       )}
       <div className="zoom" role="group" aria-label="Zoom del tapete">
@@ -327,9 +396,28 @@ export function Canvas({ bench, onChange, onUndo, tool, setTool, carrying, setCa
 
 const Ring = ({ at }: { at: Point }) => { const s = spot(at); return <circle className="ring" cx={s.x} cy={s.y} r={7} />; };
 
+/** Punto que se puede arrastrar. El círculo invisible lo hace fácil de tocar. */
+const Handle = ({ id, x, y }: { id: string } & XY) => (
+  <g data-handle={id} className="handle" transform={`translate(${x} ${y})`}><circle r={12} fill="transparent" /><circle className="dot" r={5} /></g>
+);
+function WireHandles({ wire }: { wire: BenchWire }) {
+  const p = wirePoints(wire);
+  return (
+    <g>
+      {p.slice(1).map((b, i) => {
+        const a = p[i];
+        return Math.hypot(b.x - a.x, b.y - a.y) > 30 && <circle key={i} className="split" cx={(a.x + b.x) / 2} cy={(a.y + b.y) / 2} r={3.5} />;
+      })}
+      {p.slice(1, -1).map((b, i) => <Handle key={i} id={`bend:${i + 1}`} {...b} />)}
+      <Handle id="end:from" {...p[0]} />
+      <Handle id="end:to" {...p[p.length - 1]} />
+    </g>
+  );
+}
+
 function Item({ part, drag, selected, lit }: { part: Part; drag: Drag | null; selected: string | null; lit: boolean }) {
   const b = partBox(part);
-  const moving = drag?.kind === 'part' && drag.id === part.id && drag.moved;
+  const moving = (drag?.kind === 'part' || drag?.kind === 'leg') && drag.id === part.id && drag.moved;
   return (
     <g data-item={part.id} className="item" opacity={moving ? 0.3 : 1}>
       <rect className="item-box" data-selected={(selected === part.id && !moving) || undefined} x={b.x - 3} y={b.y - 3} width={b.w + 6} height={b.h + 6} rx={6} />

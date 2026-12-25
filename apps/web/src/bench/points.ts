@@ -1,4 +1,4 @@
-import type { Part, Point } from '@learn-micro/core-circuit';
+import { terminals, type Part, type Point } from '@learn-micro/core-circuit';
 
 /** Posición de cada agujero y pin en el tapete (704x680, como en Penpot). */
 export type Spot = { id: Point; x: number; y: number; name: string };
@@ -66,3 +66,32 @@ export function place(kind: Tool, at: Point, id: string, flipped = false): Part 
 }
 export const firstLeg = (p: Part) => (p.kind === 'led' ? p.anode : p.a);
 export const isFlipped = (p: Part) => p.kind === 'led' && spot(p.anode).x < spot(p.cathode).x;
+
+const ROW_NAMES = 'abcdefghij';
+const cell = (p: Point) => { const m = /^bb\.([a-j])(\d+)$/.exec(p)!; return { row: ROW_NAMES.indexOf(m[1]), col: Number(m[2]) }; };
+
+/** Lleva la primera pata a otro agujero sin cambiar la forma de la pieza, y la mantiene dentro del protoboard. */
+export function movePart(part: Part, to: Point): Part {
+  const [a, b] = terminals(part).map(cell);
+  const dr = b.row - a.row;
+  const dc = b.col - a.col;
+  const goal = cell(to);
+  const row = Math.min(9 - Math.max(0, dr), Math.max(-Math.min(0, dr), goal.row));
+  const col = Math.min(COLS - Math.max(0, dc), Math.max(1 - Math.min(0, dc), goal.col));
+  const hole = (r: number, c: number) => `bb.${ROW_NAMES[r]}${c}`;
+  return part.kind === 'led'
+    ? { ...part, anode: hole(row, col), cathode: hole(row + dr, col + dc) }
+    : { ...part, a: hole(row, col), b: hole(row + dr, col + dc) };
+}
+/** Largo de la resistencia entre patas: ni más corta que su cuerpo ni más larga que sus alambres. */
+export const fitsResistor = (a: Point, b: Point) => {
+  const d = Math.hypot(spot(a).x - spot(b).x, spot(a).y - spot(b).y);
+  return d >= 3 * PITCH && d <= 9 * PITCH;
+};
+/** Mueve la pieza un agujero. */
+export function nudge(part: Part, dx: number, dy: number): Part {
+  const c = cell(firstLeg(part));
+  const row = Math.min(9, Math.max(0, c.row + dy));
+  const col = Math.min(COLS, Math.max(1, c.col + dx));
+  return movePart(part, `bb.${ROW_NAMES[row]}${col}`);
+}
