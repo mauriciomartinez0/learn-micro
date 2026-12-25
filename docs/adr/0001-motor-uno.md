@@ -1,6 +1,6 @@
 # ADR 0001: motor del Arduino Uno (spike S1)
 
-Fecha: 2026-11-29. Estado: **propuesto**. La medición en un portátil del colegio se omite por ahora (decisión del usuario, sin acceso a los equipos); queda como riesgo abierto.
+Fecha: 2026-11-29. Estado: **aceptado** (2026-12-25), en uso en la lección 02. El usuario descartó medir en portátiles del colegio.
 
 ## Qué funciona (5 pruebas en Node, pasan)
 Sketches compilados con arduino-cli 1.6.0 (AVR 1.8.8, Servo 1.3.0), en contenedor sin red: GPIO, Serial (transmisión),
@@ -25,4 +25,4 @@ Seguir con avr8js. Cuando no alcance, la simulación se retrasa sin congelar la 
 ("va más lenta que la realidad"). Si el equipo real no llega a ~1x en `barrera`: optimizar el bucle (p. ej. saltar esperas de delay/pulseIn).
 
 ## Falta
-Medir en el portátil real; recepción por Serial; interrupciones externas; comparación con un Uno físico.
+Interrupciones externas; comparación con un Uno físico. (La recepción por Serial ya funciona, con prueba en `packages/sim`.)

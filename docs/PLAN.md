@@ -1,6 +1,6 @@
 # Learn Micro: plan técnico de la v1
 
-Estado: **aprobado** (propuesto el 2026-11-29). Diseño: archivo de Penpot `idea1`.
+Estado: **aprobado** (propuesto el 2026-11-29). Diseño: archivo de Penpot `Learn Micro`.
 
 ## 1. Alcance
 
@@ -28,7 +28,7 @@ Las cantidades de lecciones del diseño (8/6/6/5) son propuesta; se ajustan al p
 | `vittascience/local-arduino-compilator` | avr-gcc en v86; sin licencia visible, inmaduro | No usar |
 | `wokwi/wokwi-elements` | MIT | Referencia; las ilustraciones son propias |
 
-No comprobado: rendimiento en portátiles del colegio, tamaño de descarga, MicroPython con rp2040js dentro del navegador.
+No comprobado: tamaño de descarga, MicroPython con rp2040js dentro del navegador.
 
 ## 3. Arquitectura
 
@@ -42,7 +42,7 @@ Navegador (PWA estática)
 Servicio de compilación (contenedor aparte): arduino-cli → hex, con caché por hash
 ```
 
-- **Repo:** monorepo pnpm: `apps/web`, `apps/compiler`, `packages/{core-circuit,core-parts,sim,lessons}`.
+- **Repo:** monorepo con workspaces de npm: `apps/web`, `apps/compiler`, `packages/{core-circuit,core-parts,sim,lessons}`.
 - **Web:** React, TypeScript, Vite, CodeMirror 6, SVG para el lienzo. Tokens CSS exportados desde Penpot.
 - **Contrato de motor:** `load(program)`, `start`, `stop`, `reset`, `setInput(pin, valor)`, `onPin`, `onSerial`. Cada placa es un adaptador.
 - **Lecciones como datos:** pasos, circuito esperado, código inicial, validaciones y textos ES (clave preparada para EN), con esquema validado en CI.
@@ -60,11 +60,9 @@ Recibe código no confiable: contenedor sin red, usuario sin privilegios, disco 
 
 | # | Pregunta | Se acepta si |
 |---|---|---|
-| S1 | ¿Uno con avr8js en un Worker, con Serial, PWM, ADC, Servo y HC-SR04? | 1 s simulado ≈ 1 s real en un portátil del colegio, con la UI fluida |
+| S1 | ¿Uno con avr8js en un Worker, con Serial, PWM, ADC, Servo y HC-SR04? | 1 s simulado ≈ 1 s real, con la UI fluida |
 | S2 | ¿MicroPython en rp2040js dentro del navegador? | Parpadeo en GP15; arranque y descarga medidos y tolerables |
 | S3 | ¿ESP32 clásico con esp32sim y firmware de Arduino? | GPIO23 parpadea y Serial funciona sin parches propios grandes |
-
-Equipo objetivo: portátil con 8 GB de RAM y, sin confirmar, Intel i5 (generación desconocida).
 
 Si S3 falla, la ruta ESP32 sale en la v1.1 y en la v1 se anuncia como "próximamente"; no se finge con otro motor.
 
@@ -83,7 +81,6 @@ Si S3 falla, la ruta ESP32 sale en la v1.1 y en la v1 se anuncia como "próximam
 
 ## 6. Riesgos
 
-- **Portátiles débiles:** medir en S1 con un equipo real, no con el de desarrollo.
 - **Internet del colegio:** código precompilado y PWA; si falla el compilador se dice y se conserva el código.
 - **Placa sin verificar:** SG90, DHT11 y ESP32 DevKit V1 no tienen fuente oficial cotejada; comprobar con piezas físicas.
 - **Nombre:** dominio y marca de "Learn Micro" sin verificar.
