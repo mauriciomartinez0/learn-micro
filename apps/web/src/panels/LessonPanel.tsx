@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Lesson } from '@learn-micro/lessons';
 import { Icon } from '../art/icons';
 import { Notice, type NoticeData } from './Notice';
@@ -19,7 +19,10 @@ export function LessonPanel({ lesson, done, current, notice, showWhy, onShow, on
     setTab(TABS[next]);
     (e.currentTarget.children[next] as HTMLElement).focus();
   };
-  const why = lesson.theory[0];
+  const why = lesson.theory.find((t) => t.ohm);
+  // Con muchos pasos, el aviso queda más abajo de lo que se ve.
+  const shown = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (notice) shown.current?.scrollIntoView({ block: 'nearest' }); }, [notice?.title]);
   return (
     <aside className="lesson" data-pane="pasos">
       <div className="lesson-scroll">
@@ -41,9 +44,9 @@ export function LessonPanel({ lesson, done, current, notice, showWhy, onShow, on
                   </li>
                 ))}
               </ol>
-              <div aria-live="polite">{notice && <Notice data={notice} onShow={onShow} />}</div>
+              <div aria-live="polite" ref={shown}>{notice && <Notice data={notice} onShow={onShow} />}</div>
               {!notice && lesson.tip && <Notice data={{ tone: 'hint', ...lesson.tip }} />}
-              {showWhy && <Card {...why} />}
+              {showWhy && why && <Card {...why} />}
             </>
           )}
           {tab === 'Teoría' && <div className="cards">{lesson.theory.map((t) => <Card key={t.title} {...t} />)}</div>}

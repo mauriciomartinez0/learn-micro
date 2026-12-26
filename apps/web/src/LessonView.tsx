@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { analyze, brightness, isDangerous, isUnfinished, supplyVolts, type Controls, type Led } from '@learn-micro/core-circuit';
-import { doneSteps, floatingHelp, helpFor, isWired, ROUTES } from '@learn-micro/lessons';
+import { analyze, glow, isDangerous, isUnfinished, type Controls } from '@learn-micro/core-circuit';
+import { doneSteps, floatingHelp, GOALS, helpFor, isWired, observe, reached, ROUTES, UNSEEN, watch } from '@learn-micro/lessons';
 import { Icon, type IconName } from './art/icons';
 import { Canvas } from './bench/Canvas';
+import { wireRole } from './bench/pieces';
 import { isFlipped, type Tool } from './bench/points';
 import { compile, type CodeError } from './lib/compile';
-import { BOARD_UI, type Entry } from './lib/lessons';
+import { BOARD_UI, nextLesson, type Entry } from './lib/lessons';
 import { empty, emptyBench, type Bench, type Progress } from './lib/progress';
 import { clock, pinIsHigh, powerOf, useSim } from './lib/useSim';
 import { Editor, SerialMonitor } from './panels/CodePanel';
@@ -29,7 +30,9 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   const ui = BOARD_UI[lesson.board];
   const RUN_STEP = lesson.steps.length - 1;
   const route = ROUTES.find((r) => lesson.id.startsWith(`${r.id}-`))!;
-  const model = lesson.solution.parts.find((p): p is Led => p.kind === 'led')!;
+  const goal = GOALS[lesson.goal];
+  /** Pieza con la que se empieza. Si es un LED, los nuevos salen orientados como en la lección. */
+  const [model] = lesson.solution.parts;
   const [past, setPast] = useState<Bench[]>([]);
   const [tool, setTool] = useState<Tool | null>(null);
   const [carrying, setCarrying] = useState(false);
@@ -39,7 +42,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   const [guide, setGuide] = useState<number | null>(null);
   const [back, setBack] = useState<number | null>(null);
   const [pane, setPane] = useState('pasos');
-  const [blink, setBlink] = useState({ high: false, low: false });
+  const [seen, setSeen] = useState(UNSEEN);
   const [compiling, setCompiling] = useState(false);
   const [codeErrors, setCodeErrors] = useState<CodeError[]>(NO_ERRORS);
   const [codeFail, setCodeFail] = useState<string | null>(null);
@@ -53,15 +56,16 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   latest.current = code;
 
   const bench = progress.benches[lesson.id] ?? EMPTY;
-  const { issues, paths } = useMemo(() => analyze(bench, lesson.pin, lesson.board), [bench]);
+  const circuit = useMemo(() => analyze(bench, lesson.uses, lesson.board), [bench]);
+  const { issues, paths } = circuit;
   const steps = useMemo(() => doneSteps(lesson, bench), [bench]);
   const wired = useMemo(() => isWired(lesson, bench), [bench]);
   const danger = issues.find(isDangerous);
-  const seen = blink.high && blink.low;
+  const achieved = reached(lesson.goal, seen);
 
   const setBench = useCallback((next: Bench) => {
     setProgress((p) => ({ ...p, benches: { ...p.benches, [lesson.id]: next } }));
-    setChecked(false); setFinished(false); setBack(null); setBlink({ high: false, low: false });
+    setChecked(false); setFinished(false); setBack(null); setSeen(UNSEEN);
   }, []);
   const change = useCallback((next: Bench) => { setPast((p) => [...p.slice(-49), bench]); setBench(next); }, [bench, setBench]);
   const undo = () => { const last = past.at(-1); if (last) { setPast(past.slice(0, -1)); setBench(last); } };
@@ -90,11 +94,14 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   // La guía desaparece cuando su paso queda hecho.
   useEffect(() => { if (guide !== null && steps[guide]) setGuide(null); }, [guide, steps]);
 
-  const glow = (id: string) => (running ? Math.max(0, ...paths.filter((p) => p.led === id).map((p) => brightness(p, controls, supplyVolts(p.source) !== null ? 1 : powerOf(sim, p.source)))) : 0);
-  const ledOn = paths.some((p) => glow(p.led) > 0);
+  const power = (source: string) => powerOf(sim, source);
+  const lit = (id: string) => (running ? glow(paths, id, controls, power) : 0);
+  // Un pin al aire lee cualquier cosa: lo que se vea entonces no cuenta.
+  const floating = running ? sim.floating[0] : undefined;
+  const line = sim.lines.findLast((l) => !l.mine && !l.note)?.text;
   useEffect(() => {
-    if (running && wired) setBlink((b) => (ledOn ? (b.high ? b : { ...b, high: true }) : b.high && !b.low ? { ...b, low: true } : b));
-  }, [running, wired, ledOn]);
+    if (running && wired && !floating) setSeen((s) => watch(lesson.goal, s, observe(circuit, { controls, angles: sim.angles, line, power })));
+  });
 
   const setCode = useCallback((next: string) => {
     latest.current = next;
@@ -108,13 +115,13 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   const replaceAll = (next: Progress) => {
     attempt.current++; setCompiling(false); clear(); setRan(null);
     setProgress(next); setPast([]); setCodeErrors(NO_ERRORS); setCodeFail(null);
-    setChecked(false); setFinished(false); setBack(null); setGuide(null); setTool(null); setBlink({ high: false, low: false });
+    setChecked(false); setFinished(false); setBack(null); setGuide(null); setTool(null); setSeen(UNSEEN);
   };
 
   const run = async () => {
     setChecked(false); setFinished(false); setTool(null); setBack(null);
     if (danger) { clear(); setBlocked(true); return; }
-    setBlink({ high: false, low: false });
+    setSeen(UNSEEN);
     setCodeErrors(NO_ERRORS); setCodeFail(null);
     const mine = ++attempt.current;
     const code = latest.current;
@@ -139,7 +146,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   const check = () => {
     setBack(null); setTool(null);
     if (danger) { setBlocked(true); return; }
-    if (wired && seen) {
+    if (wired && achieved) {
       setFinished(true);
       setProgress((p) => (p.done.includes(lesson.id) ? p : { ...p, done: [...p.done, lesson.id] }));
     }
@@ -152,19 +159,21 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
     return { tone, title: h.title, body: h.body, fix: h.fix, showStep: h.step !== undefined && !steps[h.step] ? h.step : undefined };
   };
   if (blocked && danger) notice = asNotice('error', danger);
-  else if (finished) notice = { tone: 'ok', title: `¡Lección ${lesson.number} completada!`, body: lesson.success.done };
-  else if (running && wired && seen) notice = { tone: 'ok', title: '¡Circuito correcto!', body: lesson.success.running };
+  else if (finished) notice = { tone: 'ok', title: `¡Lección ${lesson.number} completada!`, body: lesson.success.done, next: nextLesson(lesson.id) };
+  else if (floating && wired) notice = { tone: 'hint', ...floatingHelp(lesson.board, floating) };
+  else if (running && wired && achieved) notice = { tone: 'ok', title: '¡Circuito correcto!', body: lesson.success.running };
   else if (checked && wired) {
     notice = running && sim.ended
       ? { tone: 'hint', title: 'El programa ya terminó', body: 'El LED debe encender y apagarse varias veces. Revisa que esas órdenes estén dentro de «while True:».' }
       : running
-      ? { tone: 'hint', title: 'Mira el LED un momento', body: 'Espera a que encienda y se apague, y vuelve a comprobar.' }
-      : { tone: 'hint', title: 'El circuito está bien', body: 'Ahora toca Ejecutar y mira cómo parpadea el LED.' };
-  } else if (checked && wiringLeft !== -1 && (issues.every(isUnfinished) || bench.wires.length < 2 || bench.parts.length < 2)) {
+      ? { tone: 'hint', title: goal.title, body: goal.body }
+      : { tone: 'hint', title: 'El circuito está bien', body: goal.ready };
+  } else if (running && !sim.loading && wired && goal.hands) notice = { tone: 'hint', title: goal.title, body: goal.body };
+  else if (checked && wiringLeft !== -1 && (issues.every(isUnfinished) || bench.wires.length < lesson.solution.wires.length || bench.parts.length < lesson.solution.parts.length)) {
     notice = { tone: 'hint', title: `Te falta el paso ${wiringLeft + 1}`, body: lesson.steps[wiringLeft].text, showStep: wiringLeft };
   } else if ((checked || running) && issues.length) notice = asNotice('hint', issues[0]);
-  else if (running && sim.floating.length) notice = { tone: 'hint', ...floatingHelp(lesson.board, sim.floating[0]) };
-  else if (checked) notice = { tone: 'hint', title: 'Falta el LED', body: lesson.steps[0].text, showStep: 0 };
+  else if (floating) notice = { tone: 'hint', ...floatingHelp(lesson.board, floating) };
+  else if (checked) notice = { tone: 'hint', title: 'Todavía falta algo', body: 'Compara tu circuito con los pasos de la lección.' };
 
   const show = (i: number) => { setGuide(i); setPane('circuito'); };
   const shownGuide = guide ?? (back !== null && back < RUN_STEP ? back : null);
@@ -172,7 +181,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   const guideItem = useMemo(() => {
     if (!adds) return null;
     const wire = lesson.solution.wires.find((w) => w.id === adds);
-    return { part: lesson.solution.parts.find((p) => p.id === adds), wire: wire && { ...wire, tone: 0 } };
+    return { part: lesson.solution.parts.find((p) => p.id === adds), wire: wire && { ...wire, id: 'guia', tone: Math.max(0, lesson.solution.wires.filter((w) => wireRole(w) === 'signal').indexOf(wire)) } };
   }, [adds]);
 
   const broken = codeErrors.length > 0 || codeFail !== null;
@@ -213,7 +222,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
         <Canvas
           board={lesson.board} model={model} bench={bench} onChange={change} onUndo={undo} tool={tool} setTool={setTool} carrying={carrying} setCarrying={setCarrying}
           running={running} controls={controls} setControl={setControl} angles={sim.angles}
-          lit={glow} lamps={{ on: pinIsHigh(sim.levels, ui.lamp), tx: sim.tx }}
+          lit={lit} lamps={{ on: pinIsHigh(sim.levels, ui.lamp), tx: sim.tx }}
           theme={theme} isHigh={(pin) => running && pinIsHigh(sim.levels, pin)} onReset={() => { if (running) run(); }}
           danger={blocked ? danger?.part ?? null : null} guide={guideItem}
         >
@@ -224,7 +233,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
           <span className="mono">{last ? <><time>{clock(last.ms)}</time> {last.text}</> : 'Sin datos todavía'}</span>
           {busy && <em><Icon name="play" size={16} />Corriendo</em>}
         </button>
-        <Drawer longLegLeft={isFlipped(model)} tool={tool} setTool={setTool} setCarrying={setCarrying} />
+        <Drawer longLegLeft={isFlipped(model)} first={lesson.solution.parts.map((p) => p.kind)} tool={tool} setTool={setTool} setCarrying={setCarrying} />
       </main>
       <div className="right">
         <Editor

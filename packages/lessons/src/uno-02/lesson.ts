@@ -6,7 +6,8 @@ export const uno02: Lesson = {
   board: 'uno',
   title: 'Haz que un LED parpadee',
   intro: 'Vas a encender y apagar un LED cada segundo desde el pin 13.',
-  pin: '13',
+  uses: { led: '13' },
+  goal: 'blink',
   file: 'parpadeo.ino',
   steps: [
     { text: 'Pon el LED en el protoboard: pata larga en la columna 6.', adds: 'led' },
@@ -81,10 +82,10 @@ export const uno02: Lesson = {
   },
   success: {
     running: 'El LED cambia cada segundo. Toca Comprobar para terminar la lección.',
-    done: 'Ya sabes controlar una salida digital. La lección 03 todavía no está lista.',
+    done: 'Ya sabes controlar una salida digital. La lección 03 todavía no está lista: puedes seguir con la 04.',
   },
   theory: [
-    { title: '¿Por qué 220 Ω?', formula: ['I = (5 V − 2 V) / 220 Ω', 'I = 13,6 mA'], body: 'Menos de 20 mA, lo recomendado para un pin del Uno.' },
+    { title: '¿Por qué 220 Ω?', formula: ['I = (5 V − 2 V) / 220 Ω', 'I = 13,6 mA'], body: 'Menos de 20 mA, lo recomendado para un pin del Uno.', ohm: true },
     { title: 'La pata larga es el +', body: 'Un LED solo deja pasar la corriente en un sentido: entra por la pata larga (ánodo) y sale por la corta (cátodo).' },
     { title: 'Cómo une el protoboard', body: 'Los cinco agujeros de una columna (a-e o f-j) están unidos por dentro. La ranura del centro separa las dos mitades.' },
     { title: 'Encender y esperar', body: 'digitalWrite pone el pin en alto (5 V) o en bajo (0 V). delay(1000) espera 1000 milisegundos, es decir, un segundo.' },

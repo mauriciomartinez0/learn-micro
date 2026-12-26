@@ -1,8 +1,16 @@
 import type { BoardId } from '@learn-micro/core-circuit';
-import { esp3202, pico02, uno02, type Lesson } from '@learn-micro/lessons';
+import { esp3202, pico02, uno02, uno04, uno05, uno06, uno07, type Lesson } from '@learn-micro/lessons';
 import type { Program } from '@learn-micro/sim';
 import unoCode from '@learn-micro/lessons/uno-02/parpadeo.ino?raw';
-import unoHex from '@learn-micro/lessons/uno-02/parpadeo.hex?raw';
+import botonCode from '@learn-micro/lessons/uno-04/boton.ino?raw';
+import brilloCode from '@learn-micro/lessons/uno-05/brillo.ino?raw';
+import distanciaCode from '@learn-micro/lessons/uno-06/distancia.ino?raw';
+import servoCode from '@learn-micro/lessons/uno-07/servo.ino?raw';
+import parpadeoHex from '@learn-micro/lessons/uno-02/parpadeo.hex?url';
+import botonHex from '@learn-micro/lessons/uno-04/boton.hex?url';
+import brilloHex from '@learn-micro/lessons/uno-05/brillo.hex?url';
+import distanciaHex from '@learn-micro/lessons/uno-06/distancia.hex?url';
+import servoHex from '@learn-micro/lessons/uno-07/servo.hex?url';
 import espCode from '@learn-micro/lessons/esp32-02/parpadeo_esp32.ino?raw';
 import espBin from '@learn-micro/lessons/esp32-02/parpadeo_esp32.bin?url';
 import picoCode from '@learn-micro/lessons/pico-02/main.py?raw';
@@ -15,11 +23,23 @@ function once(url: string) {
   return () => (bytes ??= fetch(url).then(async (r) => { if (!r.ok) throw new Error(String(r.status)); return new Uint8Array(await r.arrayBuffer()); })
     .catch((e) => { bytes = null; throw e; }));
 }
+const text = (url: string) => { const get = once(url); return () => get().then((b) => new TextDecoder().decode(b)); };
 export const LESSONS: Record<string, Entry> = {
-  'uno-02': { lesson: uno02, original: unoCode, ready: async () => unoHex },
+  'uno-02': { lesson: uno02, original: unoCode, ready: text(parpadeoHex) },
+  'uno-04': { lesson: uno04, original: botonCode, ready: text(botonHex) },
+  'uno-05': { lesson: uno05, original: brilloCode, ready: text(brilloHex) },
+  'uno-06': { lesson: uno06, original: distanciaCode, ready: text(distanciaHex) },
+  'uno-07': { lesson: uno07, original: servoCode, ready: text(servoHex) },
   'esp32-02': { lesson: esp3202, original: espCode, ready: once(espBin) },
   'pico-02': { lesson: pico02, original: picoCode },
 };
+
+/** Dirección de la lección que sigue en la misma ruta, si ya existe. */
+export function nextLesson(id: string) {
+  const ids = Object.keys(LESSONS).filter((x) => x.split('-')[0] === id.split('-')[0]).sort();
+  const next = ids[ids.indexOf(id) + 1];
+  return next && `#/${next}`;
+}
 
 /** Lo que cambia en la pantalla según la placa. */
 export const BOARD_UI: Record<BoardId, { short: string; console: string; pane: string; link: string; /** Pin del LED de la placa. */ lamp: string }> = {

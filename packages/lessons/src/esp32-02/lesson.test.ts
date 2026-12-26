@@ -10,15 +10,15 @@ const { parts, wires } = lesson.solution;
 const [led, resistor] = parts;
 const [signal, gnd] = wires;
 const ticks = (c: Circuit) => doneSteps(lesson, c).map(Number).join('');
-const issue = (c: Circuit) => { const [i] = analyze(c, lesson.pin, lesson.board).issues; return i && helpFor(lesson, i, c); };
+const issue = (c: Circuit) => { const [i] = analyze(c, lesson.uses, lesson.board).issues; return i && helpFor(lesson, i, c); };
 
 test('la solución es correcta, con la corriente que dice la teoría, y su programa parpadea cada segundo', () => {
   assert.ok(isWired(lesson, lesson.solution));
-  assert.ok(Math.abs(analyze(lesson.solution, lesson.pin, lesson.board).paths[0].mA! - 5.9) < 0.05);
+  assert.ok(Math.abs(analyze(lesson.solution, lesson.uses, lesson.board).paths[0].mA! - 5.9) < 0.05);
   const board = new Esp32(esp32Files(), new Uint8Array(readFileSync(new URL('./parpadeo_esp32.bin', import.meta.url))), { trace: true });
   const edges: [boolean, number][] = [];
   const lines: [string, string][] = [];
-  board.onPin = (pin, high, ms) => { if (`D${pin}` === lesson.pin) edges.push([high, ms]); };
+  board.onPin = (pin, high, ms) => { if (`D${pin}` === lesson.uses.led) edges.push([high, ms]); };
   board.onSerial = (l) => lines.push([(l.ms / 1000).toFixed(1), l.text]);
   board.runMs(3500);
   assert.deepEqual(lines, [['0.0', 'LED encendido'], ['1.0', 'LED apagado'], ['2.0', 'LED encendido'], ['3.0', 'LED apagado']]);

@@ -9,16 +9,16 @@ const { parts, wires } = lesson.solution;
 const [led, resistor] = parts;
 const [signal, gnd] = wires;
 const ticks = (c: Circuit) => doneSteps(lesson, c).map(Number).join('');
-const issue = (c: Circuit) => { const [i] = analyze(c, lesson.pin, lesson.board).issues; return i && helpFor(lesson, i, c); };
+const issue = (c: Circuit) => { const [i] = analyze(c, lesson.uses, lesson.board).issues; return i && helpFor(lesson, i, c); };
 
 test('la solución es correcta, con la corriente que dice la teoría, y su programa parpadea cada segundo', () => {
   assert.ok(isWired(lesson, lesson.solution));
-  assert.ok(Math.abs(analyze(lesson.solution, lesson.pin, lesson.board).paths[0].mA! - 5.9) < 0.05);
+  assert.ok(Math.abs(analyze(lesson.solution, lesson.uses, lesson.board).paths[0].mA! - 5.9) < 0.05);
   const firmware = (n: string) => new Uint8Array(readFileSync(new URL(`../../../sim/firmware/${n}`, import.meta.url)));
   const pico = new Pico(firmware('bootrom.bin'), firmware('micropython.bin'));
   const edges: number[] = [];
   const lines: string[] = [];
-  pico.onPin = (pin, _high, ms) => { if (`GP${pin}` === lesson.pin) edges.push(ms); };
+  pico.onPin = (pin, _high, ms) => { if (`GP${pin}` === lesson.uses.led) edges.push(ms); };
   pico.onSerial = (l) => lines.push(l.text);
   pico.start(readFileSync(new URL('./main.py', import.meta.url), 'utf8'));
   while (pico.ms < 3500) pico.runMs(10);

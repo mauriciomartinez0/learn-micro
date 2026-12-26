@@ -35,9 +35,13 @@ export type LedIssueCode =
   | 'short' | 'led-no-resistor' | 'resistor-bypassed' | 'led-reversed' | 'led-shorted'
   | 'led-no-ground' | 'led-no-source' | 'led-always-on' | 'wrong-pin';
 /** De las demás piezas: se explican igual en todas las lecciones. */
-export type PartIssueCode = 'button-short' | 'pot-short' | 'over-voltage' | 'power-reversed' | 'no-power' | 'no-signal';
+export type PartIssueCode =
+  | 'button-short' | 'pot-short' | 'over-voltage' | 'power-reversed' | 'no-power' | 'no-signal'
+  | 'part-wrong-pin' | 'button-no-ground' | 'sonar-swapped';
 export type IssueCode = LedIssueCode | PartIssueCode;
-export type Issue = { code: IssueCode; part?: string; pin?: string; expectedPin?: string };
+export type Issue = { code: IssueCode; part?: string; pin?: string; expectedPin?: string; /** De un HC-SR04, qué pata. */ leg?: 'TRIG' | 'ECHO' };
+/** En qué pin espera el programa a cada pieza. */
+export type Uses = { led?: string; button?: string; pot?: string; servo?: string; trig?: string; echo?: string };
 
 /** Camino que enciende un LED: desde `source` hasta GND. `ohms` es la resistencia que tiene siempre, aunque se gire una perilla. */
 export type LedPath = {
@@ -49,7 +53,13 @@ export type LedPath = {
   /** Perillas que dejan pasar más o menos: la mitad 0 va de la primera pata a la de en medio. */
   pots: { id: string; half: 0 | 1; ohms: number }[];
 };
-export type Analysis = { issues: Issue[]; paths: LedPath[] };
+export type Analysis = {
+  issues: Issue[]; paths: LedPath[];
+  /** Piezas que están donde el programa las espera, por tipo. */
+  used: Partial<Record<Part['kind'], string>>;
+  /** Están todas las que el programa necesita. */
+  complete: boolean;
+};
 
 export const LED_FORWARD_V = 2;
 /** Con menos de esto, a 5 V pasan más de los 20 mA habituales de un LED. A 3,3 V sobra margen. */
@@ -294,7 +304,57 @@ function partIssues(c: Circuit, board: BoardId, nets: Nets, closed: Nets): Issue
   return issues;
 }
 
-export function analyze(c: Circuit, expectedPin?: string, board: BoardId = 'uno'): Analysis {
+/** Busca, de cada tipo de pieza que usa el programa, una que esté en su sitio. Si no la hay, dice qué le pasa a las que hay. */
+function placement(c: Circuit, uses: Uses, board: BoardId, nets: Nets, paths: LedPath[]) {
+  const issues: Issue[] = [];
+  const used: Analysis['used'] = {};
+  const gpios = [...nets.points].filter(isGpio);
+  const on = (p: Point, pin: string) => nets.same(p, `${board}.${pin}`);
+  const found = (p: Point) => gpios.find((g) => nets.same(g, p));
+  const wrong = (part: string, p: Point, expectedPin: string, leg?: Issue['leg']): Issue[] => {
+    const pin = found(p);
+    return on(p, expectedPin) ? [] : [{ code: 'part-wrong-pin', part, pin: pin && pinName(pin), expectedPin, ...(leg && { leg }) }];
+  };
+  const wired = (p: Point) => c.wires.some((w) => nets.same(w.from, p));
+
+  /** Lo que le falta a una pieza para estar en su sitio. Vacío: lo está. Nulo: está a medias y ya se avisa aparte. */
+  const problems = (p: Part): Issue[] | null => {
+    const t = terminals(p);
+    if (p.kind === 'button' && uses.button) {
+      const [mine, other] = on(t[0], uses.button) ? [t[0], t[1]] : [t[1], t[0]];
+      if (!wired(mine) || !wired(other)) return null;
+      const lost = wrong(p.id, found(mine) ? mine : other, uses.button);
+      return lost.length ? lost : nets.same(other, `${board}.GND`) ? [] : [{ code: 'button-no-ground', part: p.id, pin: uses.button }];
+    }
+    if (p.kind === 'pot' && uses.pot) {
+      if (![t[0], t[1], t[2]].every(wired)) return null;
+      const ends = [t[0], t[2]].map((e) => fixedVolts(nets, board, e));
+      const lost = wrong(p.id, t[1], uses.pot);
+      return lost.length || (ends.includes(0) && ends.some((v) => v)) ? lost : [{ code: 'no-power', part: p.id }];
+    }
+    if (p.kind === 'sonar' && uses.trig && uses.echo) {
+      if (on(t[1], uses.echo) && on(t[2], uses.trig)) return [{ code: 'sonar-swapped', part: p.id, pin: uses.echo, expectedPin: uses.trig }];
+      if (!isPowered(c, p, board, nets) || !wired(t[1]) || !wired(t[2])) return null;
+      // Con una placa de 3,3 V, ECHO llega a su pin a través de resistencias.
+      const heard = routes(nets.of(t[2]), nets.of(`${board}.${uses.echo}`), c.parts, nets).length > 0;
+      return [...wrong(p.id, t[1], uses.trig, 'TRIG'), ...(heard ? [] : wrong(p.id, t[2], uses.echo, 'ECHO'))];
+    }
+    if (p.kind === 'servo' && uses.servo) return isPowered(c, p, board, nets) && wired(t[2]) ? wrong(p.id, t[2], uses.servo) : null;
+    return null;
+  };
+  const lit = uses.led && paths.find((p) => p.source === `${board}.${uses.led}`);
+  if (lit) used.led = lit.led;
+  for (const kind of ['button', 'pot', 'sonar', 'servo'] as const) {
+    const all = c.parts.filter((p) => p.kind === kind).map((p) => ({ id: p.id, wrong: problems(p) }));
+    const good = all.find((p) => p.wrong?.length === 0);
+    if (good) used[kind] = good.id; else issues.push(...all.flatMap((p) => p.wrong ?? []));
+  }
+  const complete = (['led', 'button', 'pot', 'servo'] as const).every((k) => !uses[k] || used[k]) && (!uses.trig || !!used.sonar);
+  return { issues, used, complete };
+}
+
+/** Lo que está mal en un circuito, y por dónde se enciende cada LED. `uses`: en qué pines espera el programa sus piezas. */
+export function analyze(c: Circuit, uses: Uses = {}, board: BoardId = 'uno'): Analysis {
   const nets = new Nets(c);
   const issues: Issue[] = [];
   const paths: LedPath[] = [];
@@ -349,12 +409,13 @@ export function analyze(c: Circuit, expectedPin?: string, board: BoardId = 'uno'
       issues.push({ code: bypassed ? 'resistor-bypassed' : 'led-no-resistor', part: led.id, pin: pinName(bare.source) });
     }
     if (mine.some((p) => supplyVolts(p.source) !== null && !p.buttons.length)) issues.push({ code: 'led-always-on', part: led.id });
-    else if (expectedPin && !mine.some((p) => p.source === `${board}.${expectedPin}`)) {
-      issues.push({ code: 'wrong-pin', part: led.id, pin: pinName(mine[0].source), expectedPin });
+    else if (uses.led && !mine.some((p) => p.source === `${board}.${uses.led}`)) {
+      issues.push({ code: 'wrong-pin', part: led.id, pin: pinName(mine[0].source), expectedPin: uses.led });
     }
   }
-  issues.push(...others.filter((i) => !isDangerous(i)));
-  return { issues, paths };
+  const place = placement(c, uses, board, nets, paths);
+  issues.push(...place.issues, ...others.filter((i) => !isDangerous(i)));
+  return { issues, paths, used: place.used, complete: place.complete };
 }
 
 /** Con esta corriente, el ojo ya ve un LED a pleno brillo. */
@@ -367,6 +428,9 @@ export function brightness(p: LedPath, controls: Controls, power = 1) {
   const ohms = p.ohms - whole + mids;
   return power * Math.min(1, Math.max(0, ohms > 0 ? ((p.volts / ohms) * 1000) / FULL_MA : 1));
 }
+/** Brillo de un LED ahora, sumando sus caminos. `power`: qué parte del tiempo está en alto un pin. */
+export const glow = (paths: LedPath[], led: string, controls: Controls, power: (source: Point) => number) =>
+  Math.max(0, ...paths.filter((p) => p.led === led).map((p) => brightness(p, controls, supplyVolts(p.source) !== null ? 1 : power(p.source))));
 
 const DANGEROUS: IssueCode[] = ['short', 'led-no-resistor', 'resistor-bypassed', 'button-short', 'pot-short', 'over-voltage', 'power-reversed'];
 /** Errores con los que no se debe dar corriente al circuito. */

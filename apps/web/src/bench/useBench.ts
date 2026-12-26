@@ -20,7 +20,7 @@ export type Drag =
 export type BenchProps = {
   board: BoardId;
   /** El LED tal como lo pide la lección: dónde empieza el cursor y hacia qué lado va la pata corta. */
-  model: Extract<Part, { kind: 'led' }>;
+  model: Part;
   bench: Bench;
   onChange: (b: Bench) => void;
   onUndo: () => void;
@@ -72,7 +72,7 @@ export function useBench({ board, model, bench, onChange, onUndo, tool, setTool,
   const [wireFrom, setWireFrom] = useState<Point | null>(null);
   const [hover, setHover] = useState<XY | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const [cursor, setCursor] = useState<Point>(model.anode);
+  const [cursor, setCursor] = useState<Point>(firstLeg(model));
   const [keys, setKeys] = useState(false);
   const [message, setMessage] = useState('');
   const surface = useRef<Surface | null>(null);

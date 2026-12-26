@@ -6,7 +6,8 @@ export const pico02: Lesson = {
   board: 'pico',
   title: 'LED en GP15 con MicroPython',
   intro: 'Enciende y apaga un LED desde Python.',
-  pin: 'GP15',
+  uses: { led: 'GP15' },
+  goal: 'blink',
   file: 'main.py',
   steps: [
     { text: 'LED: pata larga en la columna 10, corta en la 11.', adds: 'led' },
@@ -85,7 +86,7 @@ export const pico02: Lesson = {
   },
   tip: { title: 'GP15 no es el pin 15', body: 'GP15 es el nombre; en la placa está en el pin físico 20.' },
   theory: [
-    { title: 'Corriente del LED', formula: ['I = (3,3 V − 2 V) / 220 Ω', 'I = 5,9 mA'], body: 'La Pico trabaja con 3,3 V, no con 5 V. Por eso el LED brilla algo menos que en un Arduino Uno.' },
+    { title: 'Corriente del LED', formula: ['I = (3,3 V − 2 V) / 220 Ω', 'I = 5,9 mA'], body: 'La Pico trabaja con 3,3 V, no con 5 V. Por eso el LED brilla algo menos que en un Arduino Uno.', ohm: true },
     { title: 'La pata larga es el +', body: 'Un LED solo deja pasar la corriente en un sentido: entra por la pata larga (ánodo) y sale por la corta (cátodo).' },
     { title: 'Python dentro de la placa', body: 'La Pico tiene MicroPython instalado: lee tu programa y lo ejecuta de arriba abajo. No hay que compilarlo antes.' },
     { title: 'La sangría cuenta', body: 'Lo que está cuatro espacios adentro de «while True:» se repite para siempre. Lo que no, se ejecuta una sola vez.' },

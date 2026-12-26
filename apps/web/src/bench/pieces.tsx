@@ -328,8 +328,8 @@ function longestRun(points: XY[]): XY {
 }
 
 const wireColor = (wire: BenchWire, role: ReturnType<typeof wireRole>) => (role === 'gnd' ? 'var(--cable-gnd)' : role === 'vcc' ? 'var(--cable-vcc)' : `var(${SIGNALS[wire.tone % SIGNALS.length]})`);
-/** Nombre del cable. Va encima de todos los cables, para que ninguno lo tape. */
-export function WireTag({ wire }: { wire: BenchWire }) {
+/** Texto y sitio del nombre de un cable. */
+function tagBox(wire: BenchWire) {
   const a = spot(wire.from);
   const b = spot(wire.to);
   const role = wireRole(wire);
@@ -345,8 +345,24 @@ export function WireTag({ wire }: { wire: BenchWire }) {
   const run = pin && sideOf(pin.id) ? longestRun(points) : null;
   const tagY = run ? run.y + (role === 'gnd' ? -33 : 11) : wire.bends?.length ? far.y - 11 : 292;
   const tagX = !pin ? 0 : run ? run.x - w / 2 : wire.bends?.length ? far.x + (role === 'gnd' ? -11 - w : 11) : role === 'gnd' ? Math.min(hole.x, pin.x) - 21 - w : Math.max(hole.x + 11, pin.x + 22);
-  return pin && (
-    <g transform={`translate(${tagX} ${tagY})`} className="wire-tag">
+  return { x: tagX, y: tagY, w, text, role } as const;
+}
+/** Cuánto se corre cada nombre a la derecha para no quedar encima de otro. */
+export function tagShifts(wires: BenchWire[]) {
+  const placed: { x: number; y: number; w: number }[] = [];
+  return new Map(wires.map((wire) => {
+    const { x, y, w } = tagBox(wire);
+    let at = x;
+    for (const p of placed.filter((p) => Math.abs(p.y - y) < 24).sort((p, q) => p.x - q.x)) if (at < p.x + p.w + 5 && p.x < at + w + 5) at = p.x + p.w + 5;
+    placed.push({ x: at, y, w });
+    return [wire.id, at - x];
+  }));
+}
+/** Nombre del cable. Va encima de todos los cables, para que ninguno lo tape. */
+export function WireTag({ wire, shift = 0 }: { wire: BenchWire; shift?: number }) {
+  const { x, y, w, text, role } = tagBox(wire);
+  return text && (
+    <g transform={`translate(${x + shift} ${y})`} className="wire-tag">
       <rect width={w} height={22} rx={4} fill={wireColor(wire, role)} stroke={role === 'gnd' ? '#fff' : '#10201c'} strokeWidth={1.5} />
       <text x={w / 2} y={15.5} textAnchor="middle" fill={role === 'signal' ? '#10201c' : '#fff'}>{text}</text>
     </g>

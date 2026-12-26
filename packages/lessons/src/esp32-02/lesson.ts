@@ -6,7 +6,8 @@ export const esp3202: Lesson = {
   board: 'esp32',
   title: 'LED en el GPIO 23',
   intro: 'El mismo parpadeo, ahora con una placa de 3,3 V.',
-  pin: 'D23',
+  uses: { led: 'D23' },
+  goal: 'blink',
   file: 'parpadeo_esp32.ino',
   steps: [
     { text: 'LED: pata larga en la columna 6, corta en la 5.', adds: 'led' },
@@ -85,7 +86,7 @@ export const esp3202: Lesson = {
   },
   tip: { title: 'Pines de 3,3 V', body: 'No conectes 5 V a un GPIO del ESP32. Los pines 34 a 39 solo sirven de entrada.' },
   theory: [
-    { title: 'Con 3,3 V hay menos corriente', formula: ['I = (3,3 V − 2 V) / 220 Ω', 'I = 5,9 mA'], body: 'El Arduino Uno da 5 V. Aquí el LED brilla algo menos con la misma resistencia.' },
+    { title: 'Con 3,3 V hay menos corriente', formula: ['I = (3,3 V − 2 V) / 220 Ω', 'I = 5,9 mA'], body: 'El Arduino Uno da 5 V. Aquí el LED brilla algo menos con la misma resistencia.', ohm: true },
     { title: 'D23, GPIO 23 o solo 23', body: 'Son el mismo pin. La placa lo llama D23, el fabricante GPIO 23, y en el código escribes 23.' },
     { title: 'La pata larga es el +', body: 'Un LED solo deja pasar la corriente en un sentido: entra por la pata larga (ánodo) y sale por la corta (cátodo).' },
     { title: 'El mismo lenguaje de Arduino', body: 'pinMode, digitalWrite y delay funcionan igual que en el Uno. Cambian el número del pin y la velocidad del monitor serial: 115200.' },

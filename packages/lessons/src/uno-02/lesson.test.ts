@@ -15,7 +15,7 @@ test('la solución es correcta y su programa parpadea cada segundo', () => {
   const uno = new Uno(readFileSync(new URL('./parpadeo.hex', import.meta.url), 'utf8'));
   const edges: number[] = [];
   const lines: string[] = [];
-  uno.onPin = (pin, _high, ms) => { if (pin === Number(lesson.pin)) edges.push(ms); };
+  uno.onPin = (pin, _high, ms) => { if (pin === Number(lesson.uses.led)) edges.push(ms); };
   uno.onSerial = (l) => lines.push(l.text);
   uno.runMs(3500);
   assert.deepEqual(lines, ['LED encendido', 'LED apagado', 'LED encendido', 'LED apagado']);
@@ -44,7 +44,7 @@ test('un circuito equivalente en otras columnas también vale', () => {
 test('el error sin resistencia nombra el pin y no se marca como hecho', () => {
   const c: Circuit = { parts: [led], wires: [{ ...signal, to: 'bb.j6' }, gnd] };
   assert.equal(isWired(lesson, c), false);
-  const [issue] = analyze(c, lesson.pin).issues;
+  const [issue] = analyze(c, lesson.uses).issues;
   assert.equal(helpFor(lesson, issue, c).title, 'Falta una resistencia');
   assert.match(helpFor(lesson, issue, c).body, /pin 13 y GND/);
 });

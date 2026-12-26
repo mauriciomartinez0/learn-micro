@@ -6,10 +6,10 @@ const w = (from: string, to: string): Wire => ({ id: `${from}>${to}`, from, to }
 const led: Part = { id: 'led', kind: 'led', anode: 'bb.e10', cathode: 'bb.e11' };
 const r: Part = { id: 'r', kind: 'resistor', a: 'bb.a5', b: 'bb.a10', ohms: 220 };
 const good: Circuit = { parts: [led, r], wires: [w('uno.13', 'bb.b5'), w('bb.a11', 'bb.t-3'), w('bb.t-9', 'uno.GND1')] };
-const codes = (c: Circuit, pin = '13') => analyze(c, pin).issues.map((i) => i.code);
+const codes = (c: Circuit, pin = '13') => analyze(c, { led: pin }).issues.map((i) => i.code);
 
 test('circuito correcto: sin avisos y corriente calculada', () => {
-  const a = analyze(good, '13');
+  const a = analyze(good, { led: '13' });
   assert.deepEqual(a.issues, []);
   assert.equal(a.paths[0].source, 'uno.13');
   assert.ok(Math.abs(a.paths[0].mA! - 13.6) < 0.1);
@@ -49,7 +49,7 @@ test('cortos: 5V-GND, pin-GND y pin-5V', () => {
 });
 test('pin distinto al del código y LED directo a 5 V', () => {
   const at = (p: string) => ({ ...good, wires: [w(p, 'bb.b5'), ...good.wires.slice(1)] });
-  assert.deepEqual(analyze(at('uno.12'), '13').issues, [{ code: 'wrong-pin', part: 'led', pin: '12', expectedPin: '13' }]);
+  assert.deepEqual(analyze(at('uno.12'), { led: '13' }).issues, [{ code: 'wrong-pin', part: 'led', pin: '12', expectedPin: '13' }]);
   assert.deepEqual(codes(at('uno.5V')), ['led-always-on']);
 });
 
@@ -57,7 +57,7 @@ const button: Part = { id: 'b', kind: 'button', at: 'bb.e3' };
 const pot: Part = { id: 'p', kind: 'pot', at: 'bb.g3', ohms: 10_000 };
 const sonar: Part = { id: 's', kind: 'sonar', at: 'bb.c8' };
 const servo: Part = { id: 'm', kind: 'servo', at: 'bb.a13', x: 0, y: 0 };
-const on = (c: Circuit, board: 'uno' | 'esp32' | 'pico' = 'uno') => analyze(c, undefined, board).issues.map((i) => i.code);
+const on = (c: Circuit, board: 'uno' | 'esp32' | 'pico' = 'uno') => analyze(c, {}, board).issues.map((i) => i.code);
 
 test('botón: une sus dos lados solo al pulsarlo, y cada lado cruza el canal', () => {
   const grid = new Grid({ parts: [button], wires: [w('uno.2', 'bb.a3'), w('uno.GND1', 'bb.j5')] }, 'uno');
@@ -121,7 +121,7 @@ test('HC-SR04: corriente, señales y polaridad', () => {
 });
 test('en una placa de 3,3 V, ECHO necesita dos resistencias', () => {
   const base = [w('esp32.VIN', 'bb.a8'), w('esp32.D5', 'bb.a9'), w('esp32.GND1', 'bb.a11')];
-  const straight = analyze({ parts: [sonar], wires: [...base, w('esp32.D18', 'bb.a10')] }, undefined, 'esp32').issues;
+  const straight = analyze({ parts: [sonar], wires: [...base, w('esp32.D18', 'bb.a10')] }, {}, 'esp32').issues;
   assert.deepEqual(straight, [{ code: 'over-voltage', pin: 'D18', part: 's' }]);
   const half: Part = { id: 'x', kind: 'resistor', a: 'bb.b10', b: 'bb.b15', ohms: 220 };
   const low: Part = { id: 'y', kind: 'resistor', a: 'bb.c15', b: 'bb.g15', ohms: 220 };

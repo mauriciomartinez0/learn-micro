@@ -12,10 +12,11 @@ const PARTS: { name: string; what: string; tool: Tool; Art: () => React.JSX.Elem
   { name: 'Servo SG90', what: 'Motor que gira de 0 a 180 grados', tool: 'servo', Art: ServoThumb },
 ];
 
-type Props = { /** En esta lección el LED va con la pata larga a la izquierda. */ longLegLeft: boolean; tool: Tool | null; setTool: (t: Tool | null) => void; setCarrying: (c: boolean) => void };
+type Props = { /** En esta lección el LED va con la pata larga a la izquierda. */ longLegLeft: boolean; /** Las piezas de la lección van primero: en el móvil no caben todas. */ first: Tool[]; tool: Tool | null; setTool: (t: Tool | null) => void; setCarrying: (c: boolean) => void };
 
-export function Drawer({ longLegLeft, tool, setTool, setCarrying }: Props) {
+export function Drawer({ longLegLeft, first, tool, setTool, setCarrying }: Props) {
   const [open, setOpen] = useState(false);
+  const parts = [...PARTS].sort((a, b) => Number(first.includes(b.tool)) - Number(first.includes(a.tool)));
   return (
     <section className="drawer" data-open={open || undefined} aria-label="Cajón de partes">
       <button className="drawer-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -24,7 +25,7 @@ export function Drawer({ longLegLeft, tool, setTool, setCarrying }: Props) {
       <div className="drawer-body">
         <div className="drawer-title"><h2>Cajón</h2><p>Arrastra al tapete</p></div>
         <div className="parts">
-          {PARTS.map(({ name, what, tool: kind, Art }) => (
+          {parts.map(({ name, what, tool: kind, Art }) => (
             <button
               key={name} className="part" aria-pressed={tool === kind} title={what}
               onPointerDown={(e) => {

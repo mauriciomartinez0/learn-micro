@@ -7,7 +7,7 @@ const PINS: Record<BoardId, { five: string; own: string; volts: string; analog: 
   esp32: { five: 'VIN', own: '3V3', volts: '3,3 V', analog: 'D34' },
   pico: { five: 'VBUS', own: '3V3', volts: '3,3 V', analog: 'GP26' },
 };
-const PART_CODES: PartIssueCode[] = ['button-short', 'pot-short', 'over-voltage', 'power-reversed', 'no-power', 'no-signal'];
+const PART_CODES: PartIssueCode[] = ['button-short', 'pot-short', 'over-voltage', 'power-reversed', 'no-power', 'no-signal', 'part-wrong-pin', 'button-no-ground', 'sonar-swapped'];
 export const isPartIssue = (i: Issue): i is Issue & { code: PartIssueCode } => (PART_CODES as string[]).includes(i.code);
 
 /** Explica lo que le pasa a un botón, una perilla, un sensor o un servo. Vale para cualquier lección. */
@@ -41,6 +41,23 @@ export function partHelp(i: Issue & { code: PartIssueCode }, kind: Part['kind'] 
       return kind === 'servo'
         ? { title: 'Al servo le falta corriente', body: 'Necesita 5 V y GND para moverse.', fix: `Une el cable rojo con ${five} y el café con GND.` }
         : { title: 'Al sensor le falta corriente', body: 'Necesita 5 V y GND para medir.', fix: `Une VCC con ${five}, y su GND con el de la placa.` };
+    case 'part-wrong-pin': {
+      const what = kind === 'button' ? 'El botón' : kind === 'pot' ? 'La pata de en medio de la perilla' : kind === 'servo' ? 'La señal del servo' : `La pata ${i.leg} del sensor`;
+      const does = kind === 'servo' ? 'mueve el servo desde' : i.leg === 'TRIG' ? 'da la orden por' : i.leg === 'ECHO' ? 'escucha por' : 'lee';
+      return i.pin
+        ? { title: `${kind === 'sonar' ? i.leg : kind === 'servo' ? 'El servo' : kind === 'pot' ? 'La perilla' : 'El botón'} está en otro pin`, body: `${what} va al pin ${i.pin}, pero el programa ${does} el pin ${i.expectedPin}.`, fix: `Mueve ese cable al pin ${i.expectedPin}.` }
+        : { title: `Falta unir el pin ${i.expectedPin}`, body: `${what} no llega a ningún pin, y el programa ${does} el pin ${i.expectedPin}.`, fix: `Lleva ese cable al pin ${i.expectedPin}.` };
+    }
+    case 'button-no-ground': return {
+      title: 'Al botón le falta GND',
+      body: `Al pulsarlo, el botón debe unir el pin ${i.pin} con GND. Así el programa nota la diferencia.`,
+      fix: 'Une el otro lado del botón con GND.',
+    };
+    case 'sonar-swapped': return {
+      title: 'TRIG y ECHO están al revés',
+      body: `El programa da la orden por el pin ${i.expectedPin} y escucha por el ${i.pin}.`,
+      fix: `TRIG va al pin ${i.expectedPin} y ECHO al ${i.pin}: cambia de sitio los dos cables.`,
+    };
     case 'no-signal':
       if (kind === 'button') return { title: 'El botón está a medio conectar', body: 'Las dos patas de un mismo lado ya están unidas por dentro. Al pulsarlo, el botón une un lado con el otro.', fix: 'Usa una pata de la izquierda y otra de la derecha.' };
       if (kind === 'pot') return { title: 'Falta la pata de en medio', body: 'Es la que cambia de voltaje al girar la perilla.', fix: `Únela con un pin que mida voltajes, como ${analog}.` };

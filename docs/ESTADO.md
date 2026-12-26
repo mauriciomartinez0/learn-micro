@@ -26,13 +26,18 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 - En Chrome (i5-9300H): tiempo real; máximo 2,6x en parpadeo y 1,9x en barrera. Con un hilo y 1 proceso compitiendo, barrera baja al 79 %; con 2, al 54 %.
 - Es código de prueba, no la app. Las filas x2/x4 de `measure.mjs` no miden el motor.
 
-**Piezas nuevas (2026-12-26), en local:** botón, potenciómetro de 10 kΩ, HC-SR04 y servo SG90, en las tres placas, en 2D y 3D.
+**Lecciones 04 a 07 del Uno (2026-12-26), en local:** «Botón que enciende», «Perilla y brillo», «Mide una distancia» y «Mueve un servo», en 2D y 3D.
+- Cada lección declara en qué pines espera sus piezas (`uses`) y qué debe verse para terminarla (`goal`): pulsar y soltar el botón, llevar la perilla de tope a tope, que el monitor muestre la distancia después de mover el objeto, que el servo vaya a 180 y vuelva. Están en `packages/lessons/src/goal.ts`.
+- Avisos nuevos: pieza en otro pin, «TRIG y ECHO están al revés», «Al botón le falta GND». Si la pieza es de la lección, «Muéstrame cómo» lleva al paso que lo arregla. Un pin al aire no deja terminar la lección.
+- Al completar una lección sale «Siguiente lección». De la 02 se pasa a la 04, porque la 03 no está hecha.
+- Para sumar una lección: su carpeta en `packages/lessons/src` (`lesson.ts` y el programa), `tools/compile-sketches.sh /uno-XX/`, exportarla en `index.ts` y añadirla en `apps/web/src/lib/lessons.ts`. `uno.test.ts` corre la solución con su programa real.
+
+**Piezas nuevas (2026-12-26), en `fase-2`:** botón, potenciómetro de 10 kΩ, HC-SR04 y servo SG90, en las tres placas, en 2D y 3D.
 - Con el programa corriendo, el botón se pulsa y la perilla se gira con ratón, dedo o teclado. La distancia del sensor se elige en su menú (2 a 400 cm). El servo gira a la velocidad del real y muestra su ángulo.
 - `core-circuit` resuelve los voltajes del protoboard con todas las piezas; `sim/src/harness.ts` los lleva a los pines y mueve los servos. El brillo del LED sigue al PWM y a las resistencias.
 - Avisos nuevos: 5 V en un pin de 3,3 V (ECHO en ESP32 y Pico), cortos por el botón o la perilla, corriente al revés, piezas a medio conectar y pin de botón al aire (`INPUT_PULLUP`). Textos en `lessons/src/parts-help.ts`, comunes a todas las lecciones.
 - El botón va siempre sobre el canal. El servo se conecta con un enchufe clavado en el protoboard y su cuerpo se mueve por el tapete: en Penpot los cables llegan directo.
 - Límites: un solo HC-SR04 por circuito; en el ESP32 un pin digital al aire no da lecturas al azar (el analógico sí); el compilador del ESP32 no trae `ESP32Servo`, así que allí el servo va con `ledcAttach` y `ledcWrite`.
-- Todavía no hay lecciones que las usen: las siguientes son las 04 a 07 del Uno.
 
 **ESP32 en la app (2026-12-26), en local:** lección 02 del ESP32, «LED en el GPIO 23», en 2D y 3D.
 - Programas de Arduino sin modificar, en el navegador y a la hora real. Al abrir la lección descarga unos 2,1 MB (comprimido); el navegador los guarda.
@@ -52,7 +57,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 **Lección 02 del Uno (fase 1):** `apps/web`, con `packages/{core-circuit,sim,lessons}`. `npm install`, `npm run dev`.
 - Cablear con ratón, dedo o teclado; ejecutar; monitor serial en los dos sentidos; error sin resistencia y otros ocho.
 - Escritorio, 1366x640, móvil y tema oscuro. El circuito y el avance se guardan en `localStorage`.
-- `npm test`: reglas eléctricas, motor y lección. `npm run test:e2e`: 16 recorridos del Uno, 7 del ESP32, 7 de la Pico y 5 de las piezas en Chrome, y 12 pruebas de los dos compiladores (antes, `npm run compiler` y `npm run compiler -- esp32`).
+- `npm test`: reglas eléctricas, motor y lección. `npm run test:e2e`: 16 recorridos de la lección 02 del Uno, 6 de las 04 a 07, 7 del ESP32, 7 de la Pico y 5 de las piezas en Chrome, y 12 pruebas de los dos compiladores (antes, `npm run compiler` y `npm run compiler -- esp32`). Van de dos en dos archivos: con más, el equipo se satura y fallan por tiempo.
 - `tools/compile-sketches.sh` recompila los `.ino` (necesita las imágenes `lm-s1-compiler` y `learn-micro-compiler-esp32`).
 - Se usan workspaces de npm, no pnpm: pnpm no está instalado.
 - Falta la prueba de aceptación de la fase 1: que un estudiante la termine sin ayuda.
@@ -79,12 +84,12 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 
 **Falta para desplegar el compilador:** decidir dónde. El proxy que se ponga delante debe mantener abiertas las conexiones (`keepAlive`, como en `apps/web/vite.config.ts`): si no, con el equipo cargado falla parte de las peticiones. Necesita un sitio con Docker donde el proxy y los dos compiladores compartan una carpeta (los sockets); el del ESP32 pide 1,5 GB de memoria y 3 procesadores para ir a este ritmo. La librería DHT se añade con su lección.
 
-**Limitaciones a propósito:** de cada placa solo existe la lección 02; no hay página de inicio ni biblioteca de componentes, así que no se enlazan. En la Pico no se probó guardar archivos, DHT11, `machine.Timer` ni el segundo núcleo.
+**Limitaciones a propósito:** del Uno existen las lecciones 02 y 04 a 07, y del ESP32 y la Pico solo la 02; no hay página de inicio ni biblioteca de componentes, así que no se enlazan. En la Pico no se probó guardar archivos, DHT11, `machine.Timer` ni el segundo núcleo.
 
-**Repositorio:** github.com/mauriciomartinez0/learn-micro (rama main). **GitHub lo muestra como público** (visto el 2026-12-25), aunque aquí constaba como privado: el usuario debe decidir. Nada desplegado.
+**Repositorio:** github.com/mauriciomartinez0/learn-micro (ramas `main` y `fase-2`; esta última tiene lo más reciente). **GitHub lo muestra como público** (visto el 2026-12-25), aunque aquí constaba como privado: el usuario debe decidir. Nada desplegado.
 
 ## Próximos pasos
-1. Seguir con las fases 3 a 5 de `PLAN.md` (de la 3 ya están las rutas y las piezas): lecciones 04 a 07 del Uno, que usan las piezas nuevas.
+1. Seguir con las fases 3 a 5 de `PLAN.md` (de la 3 ya están las rutas, las piezas y cinco lecciones del Uno): faltan la 01, la 03 (tres LED de colores) y la 08 (DHT11), y casi todas las del ESP32 y la Pico.
 2. Decidir dónde desplegar los compiladores (el del ESP32 necesita más disco y procesador).
 
 No hacer público el repositorio sin que el usuario lo pida.

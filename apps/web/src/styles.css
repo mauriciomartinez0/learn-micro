@@ -33,7 +33,7 @@ button:disabled { cursor: not-allowed; }
 
 .app { height: 100dvh; display: grid; grid-template: 56px minmax(0, 1fr) / 304px minmax(0, 1fr) 432px; grid-template-areas: 'top top top' 'lesson center right'; overflow: hidden; }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 8px; font-weight: 600; white-space: nowrap; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 8px; font-weight: 600; white-space: nowrap; text-decoration: none; }
 .btn.action { background: var(--accion); color: var(--sobre-accion); }
 .btn.action:hover { background: var(--accion-hover); }
 .btn.stop { background: #10201C; color: #fff; }
