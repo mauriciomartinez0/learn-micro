@@ -1,4 +1,4 @@
-import { BOARDS, parsePin, terminals, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
+import { BOARDS, LED_COLORS, ledColor, parsePin, terminals, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
 import type { BenchWire } from '../lib/progress';
 import { spot } from '../bench/points';
 import { wireRole } from '../bench/pieces';
@@ -129,7 +129,7 @@ export function spotInfo(p: Point, high: boolean): Info {
 }
 const where = (p: Point) => (parsePin(p) ? pinInfo(p).title.replace(/^Pin/, 'pin') : spot(p).name.toLowerCase());
 
-export const partName = (p: Part) => ({ led: 'LED', resistor: `${p.kind === 'resistor' ? p.ohms : ''} Ω`, button: 'Botón', pot: 'Potenciómetro', sonar: 'HC-SR04', servo: 'Servo SG90' })[p.kind];
+export const partName = (p: Part) => ({ led: p.kind === 'led' && p.color ? `LED ${LED_COLORS[p.color]}` : 'LED', resistor: `${p.kind === 'resistor' ? p.ohms : ''} Ω`, button: 'Botón', pot: 'Potenciómetro', sonar: 'HC-SR04', servo: 'Servo SG90' })[p.kind];
 const columns = (part: Part) => terminals(part).map((t) => spot(t).name.replace(/^Columna (\d+).*/, '$1'));
 
 /** `value`: brillo, posición de la perilla, centímetros o grados, según la pieza. */
@@ -144,7 +144,7 @@ export function partInfo(part: Part, value: number, running: boolean): Info {
   if (part.kind === 'servo') return { title: `Servo SG90 (${value}°)`, body: 'Un motor que gira hasta el ángulo que se le pide, de 0 a 180 grados. Café: GND. Rojo: 5 V. Naranja: la señal.' };
   if (part.kind === 'resistor') return { title: `Resistencia de ${part.ohms} Ω`, body: 'Limita la corriente para que el LED no se queme. Sus franjas son rojo, rojo y marrón.' };
   return {
-    title: `LED rojo${lit ? ' (encendido)' : ''}`,
+    title: `LED ${LED_COLORS[ledColor(part)]}${lit ? ' (encendido)' : ''}`,
     body: lit ? 'Le llega corriente por la pata larga (+) y sale por la corta.' : 'Se enciende si la corriente entra por la pata larga (+) y sale por la corta.',
   };
 }

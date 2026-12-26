@@ -1,7 +1,8 @@
 import { memo } from 'react';
-import { isGround, parsePin, supplyVolts, terminals, type BoardId, type Button, type Part, type Point, type Pot, type Servo, type Sonar } from '@learn-micro/core-circuit';
+import { isGround, ledColor, Nets, parsePin, supplyVolts, terminals, type BoardId, type Button, type Part, type Point, type Pot, type Servo, type Sonar } from '@learn-micro/core-circuit';
 import { ButtonArt, Esp32BoardArt, PicoArt, ProtoArt, UnoArt } from '../art/art';
-import type { BenchWire, XY } from '../lib/progress';
+import { LED_ART } from '../art/led';
+import type { Bench, BenchWire, XY } from '../lib/progress';
 import { ESP32, HEADER_BOTTOM, HEADER_TOP, HOLES, PICO, PINS, PITCH, POT, SIDE, SWEEP, isFlipped, knobAt, pinLabel, sideOf, spot, type Spot } from './points';
 
 export const Protoboard = memo(() => (
@@ -82,10 +83,11 @@ function Led({ part, lit }: { part: Extract<Part, { kind: 'led' }>; lit: number 
   const plus = isFlipped(part) ? -1 : 1;
   // El ojo nota más los cambios cuando hay poca luz.
   const glow = Math.round(Math.sqrt(lit) * 100) / 100;
-  const color = `color-mix(in srgb, #ff3b30 ${glow * 100}%, #c6403a)`;
+  const art = LED_ART[ledColor(part)];
+  const color = `color-mix(in srgb, ${art.on} ${glow * 100}%, ${art.off})`;
   return (
     <g transform={`translate(${x} ${a.y})`}>
-      {lit > 0 && <g opacity={glow}><circle cy={-63} r={52} fill="#ff4d42" opacity={0.22} /><circle cy={-63} r={34} fill="#ff8a80" opacity={0.4} /></g>}
+      {lit > 0 && <g opacity={glow}><circle cy={-63} r={52} fill={art.halo} opacity={0.22} /><circle cy={-63} r={34} fill={art.core} opacity={0.4} /></g>}
       <path d="M-7 -37V0M7 -37V0" stroke="#8d989c" strokeWidth={2.5} />
       <text x={plus * 15} y={-20} textAnchor="middle" className="led-plus">+</text>
       <path d="M-15 -64A15 15 0 0 1 15 -64V-38H-15Z" fill={color} />
@@ -231,10 +233,22 @@ export function partBox(part: Part) {
 export const plugBox = (part: Servo) => { const [a] = legs(part); return { x: a.x - 7, y: a.y - 9, w: 2 * PITCH + 14, h: 18 }; };
 
 const SIGNALS = ['--cable-senal-1', '--cable-senal-2', '--cable-senal-3', '--cable-senal-4', '--cable-senal-5'];
-export const wireRole = (w: { from: Point; to: Point }) => {
+type Role = 'gnd' | 'vcc' | 'signal';
+export const wireRole = (w: { from: Point; to: Point; role?: Role }): Role => {
+  if (w.role) return w.role;
   const ends = [w.from, w.to];
   return ends.some(isGround) ? 'gnd' : ends.some((p) => supplyVolts(p) !== null) ? 'vcc' : 'signal';
 };
+/** Un cable entre dos agujeros toma el color de lo que lleva: negro si está unido a GND, rojo si está unido a la corriente. */
+export function dressed(bench: Bench): (BenchWire & { role?: Role })[] {
+  const nets = new Nets(bench);
+  const joined = (p: Point, is: (q: Point) => boolean) => [...nets.points].some((q) => is(q) && nets.same(p, q));
+  return bench.wires.map((w) => {
+    if (parsePin(w.from) || parsePin(w.to)) return w;
+    const role = joined(w.from, isGround) ? 'gnd' : joined(w.from, (q) => supplyVolts(q) !== null) ? 'vcc' : null;
+    return role ? { ...w, role } : w;
+  });
+}
 const LANES = [317, 309, 325, 293, 333];
 
 /** Por dónde pasan los cables de cada placa: entre ella y el protoboard, por fuera, por debajo de la placa y del protoboard. */
@@ -265,7 +279,8 @@ function sideBends(a: Spot, b: Spot, n: number): XY[] {
 function autoBends(a: XY, b: XY, lane: number): XY[] {
   if (Math.abs(a.x - b.x) < 1) return [];
   const [top, low] = a.y <= b.y ? [a, b] : [b, a];
-  const mid = low.y - top.y < 30 ? low.y + 14 : top.y < 280 && low.y > 340 ? lane : (top.y + low.y) / 2;
+  // Entre dos agujeros de la misma fila pasa justo por debajo de ella, sin tapar la siguiente.
+  const mid = low.y === top.y && low.y < 280 ? low.y + PITCH / 2 : low.y - top.y < 30 ? low.y + 14 : top.y < 280 && low.y > 340 ? lane : (top.y + low.y) / 2;
   return [{ x: a.x, y: mid }, { x: b.x, y: mid }];
 }
 /** Línea por los puntos dados, con las esquinas redondeadas. */
@@ -350,7 +365,7 @@ function tagBox(wire: BenchWire) {
 /** Cuánto se corre cada nombre a la derecha para no quedar encima de otro. */
 export function tagShifts(wires: BenchWire[]) {
   const placed: { x: number; y: number; w: number }[] = [];
-  return new Map(wires.map((wire) => {
+  return new Map(wires.filter((w) => parsePin(w.from) || parsePin(w.to)).map((wire) => {
     const { x, y, w } = tagBox(wire);
     let at = x;
     for (const p of placed.filter((p) => Math.abs(p.y - y) < 24).sort((p, q) => p.x - q.x)) if (at < p.x + p.w + 5 && p.x < at + w + 5) at = p.x + p.w + 5;

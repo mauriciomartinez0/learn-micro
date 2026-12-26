@@ -1,4 +1,4 @@
-import { parsePin, type Circuit, type Part, type Point, type Wire } from '@learn-micro/core-circuit';
+import { LED_COLORS, parsePin, type Circuit, type Part, type Point, type Wire } from '@learn-micro/core-circuit';
 import { fits, isPoint, isRigid, onMat } from '../bench/points';
 import { MAX_CODE } from './compile';
 
@@ -17,7 +17,7 @@ const inBench = (lesson: string) => (p: unknown): p is Point => isPoint(p) && (p
 const isOhms = (n: unknown) => typeof n === 'number' && n > 0;
 function isPart(p: Part, isPoint: ReturnType<typeof inBench>) {
   if (typeof p?.id !== 'string') return false;
-  if (p.kind === 'led') return isPoint(p.anode) && isPoint(p.cathode);
+  if (p.kind === 'led') return isPoint(p.anode) && isPoint(p.cathode) && (p.color === undefined || Object.hasOwn(LED_COLORS, p.color));
   if (p.kind === 'resistor') return isPoint(p.a) && isPoint(p.b) && isOhms(p.ohms);
   if (!isRigid(p) || typeof p.at !== 'string' || !fits(p)) return false;
   if (p.kind === 'servo') { const m = onMat(p); return m.x === p.x && m.y === p.y; }

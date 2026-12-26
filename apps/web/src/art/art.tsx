@@ -1,5 +1,7 @@
 // Arte exportado del archivo de Penpot. Coordenadas del tapete de 704x680. No editar a mano.
 
+import { LED_ART } from './led';
+
 export const UnoArt = () => (
   <>
     <path d="M181 638L186.59 643.59L545 643.59L545 629.59L559 615.59L559 435L545 421L545 358L536.6 349.6L186.59 349.6L181 355.2Z" fill="#003b40"/>
@@ -44,13 +46,13 @@ export const ProtoArt = () => (
   </>
 );
 
-export const LedThumb = () => (
+export const LedThumb = ({ fill = LED_ART.red.thumb }: { fill?: string }) => (
   <>
     <rect x="23.33" y="24.27" width="1.87" height="19.6" fill="#aeb8bb"/>
     <path d="M30.8 24.26L32.66 24.26L32.66 36.4L32.66 41.06L30.8 41.06Z" fill="#aeb8bb"/>
     <rect x="30.8" y="24.27" width="1.87" height="15.87" fill="#aeb8bb"/>
-    <path d="M20.53 15.86C20.53 11.74 23.87 8.4 28 8.4C32.12 8.4 35.46 11.74 35.46 15.86L35.46 23.33L20.53 23.33Z" fill="#ff4d42"/>
-    <rect x="18.67" y="22.4" width="18.67" height="3.73" rx="2" fill="#ff4d42"/>
+    <path d="M20.53 15.86C20.53 11.74 23.87 8.4 28 8.4C32.12 8.4 35.46 11.74 35.46 15.86L35.46 23.33L20.53 23.33Z" fill={fill}/>
+    <rect x="18.67" y="22.4" width="18.67" height="3.73" rx="2" fill={fill}/>
     <rect x="18.67" y="24.27" width="18.67" height="1.87" rx="2" fill="#000" opacity="0.22"/>
     <rect x="23.33" y="12.13" width="2.33" height="6.53" rx="2.5" fill="#ffffff" opacity="0.65"/>
   </>

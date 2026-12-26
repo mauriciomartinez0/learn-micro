@@ -3,7 +3,8 @@ import {
   ExtrudeGeometry, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, Path, PlaneGeometry, Quaternion, RepeatWrapping,
   RingGeometry, Shape, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry, TubeGeometry, Vector3, type Material, type Texture,
 } from 'three';
-import { parsePin, terminals, type BoardId, type Button, type Part, type Point, type Pot, type Servo, type Sonar } from '@learn-micro/core-circuit';
+import { ledColor, parsePin, terminals, type BoardId, type Button, type Part, type Point, type Pot, type Servo, type Sonar } from '@learn-micro/core-circuit';
+import { LED_ART } from '../art/led';
 import type { BenchWire } from '../lib/progress';
 import { ESP32, HOLES, PICO, PINS, PITCH, POT, SIDE, SWEEP, knobAt, pinLabel, spot } from '../bench/points';
 import { servoSide, wireRole } from '../bench/pieces';
@@ -354,8 +355,9 @@ function buildLed(part: Extract<Part, { kind: 'led' }>, level: number) {
   const dir = a.clone().sub(k).normalize();
   const base = Y.proto + 24;
   const metal = lambert('#aeb8bb');
-  const color = lit ? '#ff5a4d' : '#d0413a';
-  const lens = () => lambert(color, { transparent: true, opacity: lit ? 0.95 : 0.88, emissive: new Color(lit ? '#ff2a1c' : '#000'), emissiveIntensity: lit ? 0.9 * light : 1 });
+  const art = LED_ART[ledColor(part)];
+  const color = lit ? art.on3 : art.off3;
+  const lens = () => lambert(color, { transparent: true, opacity: lit ? 0.95 : 0.88, emissive: new Color(lit ? art.deep : '#000'), emissiveIntensity: lit ? 0.9 * light : 1 });
   const leg = (from: Vector3, side: number, up: number) => rod(from.clone().setY(Y.proto - 6), mid.clone().addScaledVector(dir, side * 7).setY(up), 1.7, metal);
   const dome = new Mesh(new SphereGeometry(15, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), lens());
   dome.castShadow = true;
@@ -365,7 +367,7 @@ function buildLed(part: Extract<Part, { kind: 'led' }>, level: number) {
   const plus = lambert('#b3261e');
   const p = mid.clone().addScaledVector(dir, 17);
   g.add(box(p.x - 4, p.z - 1, 8, 2, Y.proto, 0.8, plus, 0), box(p.x - 1, p.z - 4, 2, 8, Y.proto, 0.8, plus, 0));
-  if (lit) g.add(place(glow(190, '#ff4d42', 0.55 * light), mid.x, base + 24, mid.z), place(glow(70, '#ffd0c8', 0.8 * light), mid.x, base + 26, mid.z));
+  if (lit) g.add(place(glow(190, art.halo, 0.55 * light), mid.x, base + 24, mid.z), place(glow(70, art.core3, 0.8 * light), mid.x, base + 26, mid.z));
   g.add(place(target(new CylinderGeometry(20, 14, 78, 10)), mid.x, Y.proto + 36, mid.z));
   return g;
 }
@@ -520,7 +522,9 @@ export function buildWire(w: BenchWire, colors: { signals: string[]; vcc: string
   const a = at(p[0], topOf(w.from));
   const b = at(p[p.length - 1], topOf(w.to));
   const role = wireRole(w);
-  const curve = wireCurve(a, p.slice(1, -1), b, role === 'gnd' ? 0 : 7 + (w.tone % 5) * 7);
+  // Un puente entre agujeros va más bajo, para no tapar las piezas.
+  const low = parsePin(w.from) || parsePin(w.to) ? 0 : -22;
+  const curve = wireCurve(a, p.slice(1, -1), b, low + (role === 'gnd' ? 0 : 7 + (w.tone % 5) * 7));
   const parts = Math.min(180, 32 + p.length * 14);
   let skin: Material;
   if (role === 'gnd') {

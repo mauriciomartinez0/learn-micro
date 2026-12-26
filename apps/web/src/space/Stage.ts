@@ -143,11 +143,11 @@ export class Stage {
     this.renderer.shadowMap.needsUpdate = true;
     this.invalidate();
   }
-  lights(on: boolean, tx: boolean, led: Vector3 | null, level = 1) {
+  lights(on: boolean, tx: boolean, led: Vector3 | null, level = 1, color = '#ff5a4d') {
     this.board.lamps.l.emissive.set(on ? LAMP[this.kind] : '#000');
     this.board.lamps.tx?.emissive.set(tx ? '#ffb000' : '#000');
     this.lamp.intensity = led ? 150 * level : 0;
-    if (led) this.lamp.position.copy(led);
+    if (led) { this.lamp.position.copy(led); this.lamp.color.set(color); }
     this.invalidate();
   }
   /** Aclara la pieza que se está señalando. */

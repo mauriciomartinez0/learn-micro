@@ -1,22 +1,27 @@
 import { useState } from 'react';
+import { LED_COLORS, type LedColor } from '@learn-micro/core-circuit';
 import { ButtonThumb, LedThumb, PotThumb, ResistorThumb, ServoThumb, SonarThumb } from '../art/art';
 import { Icon } from '../art/icons';
-import type { Tool } from '../bench/points';
+import { LED_ART } from '../art/led';
+import { toolKind, type Tool } from '../bench/points';
 
 const PARTS: { name: string; what: string; tool: Tool; Art: () => React.JSX.Element }[] = [
-  { name: 'LED', what: 'LED rojo', tool: 'led', Art: LedThumb },
+  { name: 'LED', what: 'LED rojo', tool: 'led', Art: () => <LedThumb /> },
   { name: 'Resistencia', what: 'Resistencia de 220 Ω', tool: 'resistor', Art: ResistorThumb },
   { name: 'Botón', what: 'Botón pulsador', tool: 'button', Art: ButtonThumb },
   { name: 'Potenciómetro', what: 'Potenciómetro de 10 kΩ', tool: 'pot', Art: PotThumb },
   { name: 'HC-SR04', what: 'Sensor de distancia por ultrasonido', tool: 'sonar', Art: SonarThumb },
   { name: 'Servo SG90', what: 'Motor que gira de 0 a 180 grados', tool: 'servo', Art: ServoThumb },
 ];
+const LEDS = (Object.keys(LED_COLORS) as LedColor[]).map((c): (typeof PARTS)[number] => ({ name: `LED ${LED_COLORS[c]}`, what: `LED ${LED_COLORS[c]}`, tool: `led-${c}`, Art: () => <LedThumb fill={LED_ART[c].thumb} /> }));
 
 type Props = { /** En esta lección el LED va con la pata larga a la izquierda. */ longLegLeft: boolean; /** Las piezas de la lección van primero: en el móvil no caben todas. */ first: Tool[]; tool: Tool | null; setTool: (t: Tool | null) => void; setCarrying: (c: boolean) => void };
 
 export function Drawer({ longLegLeft, first, tool, setTool, setCarrying }: Props) {
   const [open, setOpen] = useState(false);
-  const parts = [...PARTS].sort((a, b) => Number(first.includes(b.tool)) - Number(first.includes(a.tool)));
+  // Si la lección usa varios colores, cada LED sale aparte.
+  const all = PARTS.flatMap((p) => (p.tool === 'led' && !first.includes('led') ? LEDS.filter((l) => first.includes(l.tool)).concat(first.some((t) => toolKind(t) === 'led') ? [] : p) : p));
+  const parts = all.sort((a, b) => Number(first.includes(b.tool)) - Number(first.includes(a.tool)));
   return (
     <section className="drawer" data-open={open || undefined} aria-label="Cajón de partes">
       <button className="drawer-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -41,7 +46,7 @@ export function Drawer({ longLegLeft, first, tool, setTool, setCarrying }: Props
                 document.querySelector<SVGSVGElement | HTMLElement>('[data-bench]')?.focus();
               }}
             >
-              <svg width={56} height={45} viewBox="0 0 56 44.8" aria-hidden="true"><g transform={kind === 'led' && !longLegLeft ? 'translate(56 0) scale(-1 1)' : undefined}><Art /></g></svg>
+              <svg width={56} height={45} viewBox="0 0 56 44.8" aria-hidden="true"><g transform={toolKind(kind) === 'led' && !longLegLeft ? 'translate(56 0) scale(-1 1)' : undefined}><Art /></g></svg>
               {name}
             </button>
           ))}

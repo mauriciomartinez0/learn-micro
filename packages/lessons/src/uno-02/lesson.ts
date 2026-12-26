@@ -82,7 +82,7 @@ export const uno02: Lesson = {
   },
   success: {
     running: 'El LED cambia cada segundo. Toca Comprobar para terminar la lección.',
-    done: 'Ya sabes controlar una salida digital. La lección 03 todavía no está lista: puedes seguir con la 04.',
+    done: 'Ya sabes controlar una salida digital.',
   },
   theory: [
     { title: '¿Por qué 220 Ω?', formula: ['I = (5 V − 2 V) / 220 Ω', 'I = 13,6 mA'], body: 'Menos de 20 mA, lo recomendado para un pin del Uno.', ohm: true },

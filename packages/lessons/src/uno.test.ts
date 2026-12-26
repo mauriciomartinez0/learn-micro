@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { analyze, gpioNumber, isDangerous, parsePin, type Circuit, type Controls, type Part, type Wire } from '@learn-micro/core-circuit';
+import { analyze, gpioNumber, isDangerous, parsePin, type Circuit, type Controls, type LedColor, type Part, type Wire } from '@learn-micro/core-circuit';
 import { Harness } from '../../sim/src/harness.ts';
 import { Uno } from '../../sim/src/uno.ts';
-import { doneSteps, helpFor, isWired, observe, reached, uno02, uno04, uno05, uno06, uno07, UNSEEN, watch, type Lesson } from './index.ts';
+import { doneSteps, helpFor, isWired, itemsOf, missing, observe, reached, uno02, uno03, uno04, uno05, uno06, uno07, UNSEEN, watch, type Lesson } from './index.ts';
 
-const LESSONS = [uno02, uno04, uno05, uno06, uno07];
+const LESSONS = [uno02, uno03, uno04, uno05, uno06, uno07];
 const ticks = (l: Lesson, c: Circuit) => doneSteps(l, c).map(Number).join('');
 const wire = (l: Lesson, id: string) => l.solution.wires.find((w) => w.id === id)!;
 /** La solución con algunos cables cambiados. */
@@ -40,14 +40,16 @@ for (const l of LESSONS) {
     assert.ok(isWired(l, l.solution));
     assert.deepEqual(analyze(l.solution, l.uses).issues, []);
     assert.equal(l.steps.at(-1)!.adds, undefined);
-    assert.deepEqual(l.steps.slice(0, -1).map((s) => s.adds).sort(), [...parts, ...wires].map((x) => x.id).sort(), 'cada pieza y cada cable tiene su paso');
+    assert.deepEqual(l.steps.flatMap(itemsOf).sort(), [...parts, ...wires].map((x) => x.id).sort(), 'cada pieza y cada cable tiene su paso');
     const flip = (p: string) => p.replace(/^bb\.(.)/, (_, r: string) => `bb.${'jihgfedcba'['abcdefghij'.indexOf(r)]}`);
     const turned = (p: Part): Part => (p.kind === 'button' ? p : Object.fromEntries(Object.entries(p).map(([k, v]) => [k, typeof v === 'string' ? flip(v) : v])) as Part);
-    const swap: Circuit = { parts: parts.map(turned), wires: wires.map((w) => ({ ...w, to: flip(w.to) })) };
+    const swap: Circuit = { parts: parts.map(turned), wires: wires.map((w) => ({ ...w, from: flip(w.from), to: flip(w.to) })) };
     for (const whole of [l.solution, swap]) {
       const c: Circuit = { parts: [], wires: [] };
-      l.steps.slice(0, -1).forEach(({ adds }, i) => {
-        c.parts.push(...whole.parts.filter((p) => p.id === adds)); c.wires.push(...whole.wires.filter((w) => w.id === adds));
+      l.steps.slice(0, -1).forEach((s, i) => {
+        const adds = itemsOf(s);
+        assert.deepEqual(missing(l, c, i), adds);
+        c.parts.push(...whole.parts.filter((p) => adds.includes(p.id))); c.wires.push(...whole.wires.filter((w) => adds.includes(w.id)));
         assert.equal(ticks(l, c), '1'.repeat(i + 1).padEnd(l.steps.length, '0'), `paso ${i + 1}`);
         assert.ok(!analyze(c, l.uses).issues.some(isDangerous), 'ningún paso intermedio es peligroso');
         assert.equal(isWired(l, c), i === l.steps.length - 2);
@@ -55,6 +57,42 @@ for (const l of LESSONS) {
     }
   });
 }
+
+test('03: rojo, verde y amarillo, uno a la vez', () => {
+  const p = play(uno03);
+  assert.equal(p.run(3900), false, 'falta el amarillo');
+  assert.equal(p.run(300), true);
+  assert.deepEqual(p.lines, ['Rojo', 'Verde', 'Amarillo']);
+  assert.deepEqual([13, 12, 11].map((n) => p.uno.output(n)), [false, true, false]);
+  // El orden importa, y dos luces a la vez no cuentan.
+  const see = (...turns: string[]) => turns.reduce((s, t) => watch('lights', s, { led: 0, pressed: false, cm: 0, read: null, angle: 0, lights: t.split('+').filter(Boolean) as LedColor[] }), UNSEEN);
+  assert.ok(reached('lights', see('red', '', 'green', 'green', 'yellow')));
+  assert.ok(reached('lights', see('yellow', 'red', 'red+yellow', 'green', 'yellow')), 'vale empezar por otra luz');
+  assert.ok(!reached('lights', see('red', 'yellow', 'green', 'red', 'yellow', 'green')));
+  assert.ok(!reached('lights', see('red', 'red+green', 'red+green+yellow')));
+});
+test('03: cada color va en su pin, y se nombra el LED que falla', () => {
+  const swapped = rewire(uno03, { 'senal-rojo': { from: 'uno.12' }, 'senal-amarillo': { from: 'uno.13' } });
+  assert.equal(isWired(uno03, swapped), false);
+  assert.deepEqual([says(uno03, swapped).title, says(uno03, swapped).body, says(uno03, swapped).step],
+    ['El LED rojo está en otro pin', 'El LED rojo va al pin 12, pero el programa lo enciende desde el pin 13.', 4]);
+  // Dos LED con los colores cambiados dan el mismo problema: cada uno recibe el pin del otro.
+  const parts = uno03.solution.parts.map((p): Part => (p.kind !== 'led' ? p : { ...p, color: p.color === 'red' ? 'green' : p.color === 'green' ? 'red' : p.color }));
+  assert.match(says(uno03, { ...uno03.solution, parts }).body, /LED rojo va al pin 11, pero el programa lo enciende desde el pin 13/);
+  assert.equal(ticks(uno03, { ...uno03.solution, parts })[0], '0');
+  const without = (id: string): Circuit => ({ parts: uno03.solution.parts, wires: uno03.solution.wires.filter((w) => w.id !== id) });
+  assert.deepEqual([says(uno03, without('puente-2')).title, says(uno03, without('puente-2')).step], ['Al LED verde le falta el camino a GND', 8]);
+  assert.deepEqual(missing(uno03, without('puente-2'), 8), ['puente-2']);
+  const direct: Circuit = { parts: uno03.solution.parts.filter((p) => p.id !== 'resistencia-amarillo'), wires: uno03.solution.wires.map((w) => (w.id === 'senal-amarillo' ? { ...w, to: 'bb.a8' } : w)) };
+  assert.ok(analyze(direct, uno03.uses).issues.some(isDangerous));
+  assert.match(says(uno03, direct).body, /El LED amarillo está conectado directo entre el pin 12 y GND/);
+  // Sin puentes también vale: cada LED con su propio GND.
+  assert.ok(isWired(uno03, rewire(uno03, { 'puente-1': { from: 'uno.GND2' }, 'puente-2': { from: 'uno.GND3' } })));
+  // En las demás lecciones el color da igual.
+  const blue = uno02.solution.parts.map((p): Part => (p.kind === 'led' ? { ...p, color: 'green' } : p));
+  assert.ok(isWired(uno02, { ...uno02.solution, parts: blue }));
+  assert.equal(ticks(uno02, { parts: blue, wires: [] }), '11000');
+});
 
 test('04: el LED enciende al pulsar y se apaga al soltar', () => {
   const p = play(uno04);

@@ -1,8 +1,9 @@
-// Lecciones 04 a 07 del Uno: se arman con el ratón siguiendo sus pasos, se usan y se terminan. Uso: npm run test:e2e
+// Lecciones 03 a 07 del Uno: se arman con el ratón siguiendo sus pasos, se usan y se terminan. Uso: npm run test:e2e
 import { describe, it as test } from 'node:test';
 import assert from 'node:assert/strict';
 import { firstLeg, knobAt, spot } from '../../apps/web/src/bench/points.ts';
-import { uno04, uno05, uno06, uno07 } from '../../packages/lessons/src/index.ts';
+import { LED_COLORS, terminals } from '../../packages/core-circuit/src/index.ts';
+import { itemsOf, uno03, uno04, uno05, uno06, uno07 } from '../../packages/lessons/src/index.ts';
 import { on, open as visit, seed, stored, to3d, useBrowser } from './helpers.mjs';
 
 useBrowser();
@@ -22,15 +23,19 @@ const slide = (page, value) => page.$eval('.item-menu input[type=range]', (el, v
 async function build(v, lesson) {
   const { page, at, drag, done, settled } = v;
   const where = async (p) => { const s = spot(p); return at(s.x, s.y); };
-  for (const [i, { adds }] of lesson.steps.slice(0, -1).entries()) {
-    const p = lesson.solution.parts.find((x) => x.id === adds);
-    const w = lesson.solution.wires.find((x) => x.id === adds);
-    if (p) {
-      const tile = await page.evaluateHandle((n) => [...document.querySelectorAll('.part')].find((b) => b.innerText.trim() === n), NAME[p.kind]);
-      const b = await tile.boundingBox();
-      await drag({ x: b.x + b.width / 2, y: b.y + b.height / 2 }, await where(firstLeg(p)));
-    } else await drag(await where(w.from), await where(w.to));
-    await settled();
+  for (const [i, step] of lesson.steps.slice(0, -1).entries()) {
+    for (const id of itemsOf(step)) {
+      assert.equal(await done(), i, `${lesson.id}: el paso ${i + 1} no se marca antes de tiempo`);
+      const p = lesson.solution.parts.find((x) => x.id === id);
+      const w = lesson.solution.wires.find((x) => x.id === id);
+      if (p) {
+        const name = p.color ? `LED ${LED_COLORS[p.color]}` : NAME[p.kind];
+        const tile = await page.evaluateHandle((n) => { const b = [...document.querySelectorAll('.part')].find((b) => b.innerText.trim() === n); b.scrollIntoView({ inline: 'nearest' }); return b; }, name);
+        const b = await tile.boundingBox();
+        await drag({ x: b.x + b.width / 2, y: b.y + b.height / 2 }, await where(firstLeg(p)));
+      } else await drag(await where(w.from), await where(w.to));
+      await settled();
+    }
     assert.equal(await done(), i + 1, `${lesson.id}, paso ${i + 1}: ${lesson.steps[i].text}`);
   }
 }
@@ -43,6 +48,53 @@ async function finish(v, lesson) {
 }
 
 describe('Lecciones del Uno', { concurrency: 3 }, () => {
+test('03: semáforo con tres LED, en orden', async (t) => {
+  const v = await visit(t, 'uno-03', 1440, 900);
+  const { page, shot, button, waitText } = v;
+  assert.deepEqual((await page.$$eval('.part', (b) => b.map((x) => x.innerText.trim()))).slice(0, 4), ['LED rojo', 'LED amarillo', 'LED verde', 'Resistencia']);
+  await build(v, uno03);
+  // Las resistencias salen de pie, como en la lección.
+  const bench = (await stored(page)).benches['uno-03'];
+  assert.deepEqual(bench.parts.filter((p) => p.kind === 'resistor').map((p) => [p.a, p.b]), [['bb.e3', 'bb.h3'], ['bb.e8', 'bb.h8'], ['bb.e13', 'bb.h13']]);
+  await shot('l3-armada');
+  await button('Ejecutar');
+  const says = (s) => page.waitForFunction((s) => document.querySelector('.output').innerText.includes(s), { timeout: 5000 }, s);
+  await says('Rojo');
+  await shot('l3-rojo');
+  await says('Verde');
+  await button('Comprobar');
+  await waitText('Mira el semáforo un momento');
+  await shot('l3-verde');
+  await finish(v, uno03);
+  await shot('l3-completada');
+});
+test('03: colores cambiados, guía con lo que falta y girar una resistencia', async (t) => {
+  const v = await visit(t, 'uno-03', 1366, 640);
+  const { page, shot, at, button, waitText } = v;
+  await seed(page, seeded(uno03, { 'senal-rojo': { from: 'uno.12' }, 'senal-amarillo': { from: 'uno.13' } }));
+  await button('Ejecutar');
+  await waitText('El LED rojo está en otro pin');
+  await button('Muéstrame cómo');
+  await page.waitForSelector('.guide');
+  await shot('l3-cruzados');
+  // Un paso con tres piezas: la guía solo muestra las que faltan.
+  const { parts, wires } = uno03.solution;
+  await seed(page, { version: 1, done: [], code: {}, benches: { 'uno-03': { parts: parts.filter((p) => !/-(amarillo|verde)$/.test(p.id)), wires: [] } } });
+  await button('Comprobar');
+  await waitText('Te falta el paso 4');
+  await button('Muéstrame cómo');
+  await page.waitForSelector('.guide');
+  assert.equal(await page.$$eval('.guide circle', (c) => c.length) > 0, true);
+  await shot('l3-guia');
+  const mid = async () => at(spot('bb.e3').x, 184);
+  await page.mouse.click((await mid()).x, (await mid()).y);
+  await button('Girar');
+  const legs = async () => terminals((await stored(page)).benches['uno-03'].parts.find((p) => p.id === 'resistencia-rojo'));
+  assert.deepEqual(await legs(), ['bb.e3', 'bb.e8']);
+  await button('Girar');
+  assert.deepEqual(await legs(), ['bb.e3', 'bb.h3']);
+  assert.equal(wires.length, 6);
+});
 test('04: botón que enciende, y de ahí a la siguiente', async (t) => {
   const v = await visit(t, 'uno-04', 1440, 900);
   const { page, shot, at, button, waitText } = v;
@@ -114,6 +166,20 @@ test('07: mueve un servo, y en 3D', async (t) => {
   await shot('l7-3d');
   await finish(v, uno07);
   assert.ok(await on(page, 'bb.a1'));
+});
+test('móvil: 03, sin que el interruptor 2D/3D tape un LED', async (t) => {
+  const { page, shot, button, settled, waitText } = await visit(t, 'uno-03', 390, 844, true);
+  await seed(page, seeded(uno03));
+  await button('Circuito'); await settled();
+  const over = await page.evaluate(() => {
+    const s = document.querySelector('.view-switch').getBoundingClientRect();
+    return [...document.querySelectorAll('[data-item="rojo"] .item-box')].some((e) => { const r = e.getBoundingClientRect(); return r.left < s.right && r.right > s.left && r.top < s.bottom && r.bottom > s.top; });
+  });
+  assert.equal(over, false);
+  assert.ok(await page.$eval('.mobile-title .mono', (e) => e.scrollWidth <= e.clientWidth), 'cabe el número de la lección, aunque vaya por el paso 10');
+  await button('Ejecutar');
+  await waitText('Corriendo');
+  await shot('l3-movil');
 });
 test('un pin al aire no cuenta como lección hecha', async (t) => {
   const { page, button, waitText, shot, text } = await visit(t, 'uno-04', 1366, 640);

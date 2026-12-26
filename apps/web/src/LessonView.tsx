@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { analyze, glow, isDangerous, isUnfinished, type Controls } from '@learn-micro/core-circuit';
-import { doneSteps, floatingHelp, GOALS, helpFor, isWired, observe, reached, ROUTES, UNSEEN, watch } from '@learn-micro/lessons';
+import { doneSteps, floatingHelp, GOALS, helpFor, isWired, itemsOf, missing, observe, reached, ROUTES, UNSEEN, watch } from '@learn-micro/lessons';
 import { Icon, type IconName } from './art/icons';
 import { Canvas } from './bench/Canvas';
-import { wireRole } from './bench/pieces';
-import { isFlipped, type Tool } from './bench/points';
+import { dressed, wireRole } from './bench/pieces';
+import { firstLeg, poseOf, toolOf, type Tool } from './bench/points';
 import { compile, type CodeError } from './lib/compile';
 import { BOARD_UI, nextLesson, type Entry } from './lib/lessons';
 import { empty, emptyBench, type Bench, type Progress } from './lib/progress';
@@ -31,8 +31,8 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   const RUN_STEP = lesson.steps.length - 1;
   const route = ROUTES.find((r) => lesson.id.startsWith(`${r.id}-`))!;
   const goal = GOALS[lesson.goal];
-  /** Pieza con la que se empieza. Si es un LED, los nuevos salen orientados como en la lección. */
-  const [model] = lesson.solution.parts;
+  /** Las piezas nuevas salen orientadas como en la lección. */
+  const pose = useMemo(() => poseOf(lesson.solution.parts), []);
   const [past, setPast] = useState<Bench[]>([]);
   const [tool, setTool] = useState<Tool | null>(null);
   const [carrying, setCarrying] = useState(false);
@@ -177,12 +177,15 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
 
   const show = (i: number) => { setGuide(i); setPane('circuito'); };
   const shownGuide = guide ?? (back !== null && back < RUN_STEP ? back : null);
-  const adds = shownGuide === null ? undefined : lesson.steps[shownGuide].adds;
   const guideItem = useMemo(() => {
-    if (!adds) return null;
-    const wire = lesson.solution.wires.find((w) => w.id === adds);
-    return { part: lesson.solution.parts.find((p) => p.id === adds), wire: wire && { ...wire, id: 'guia', tone: Math.max(0, lesson.solution.wires.filter((w) => wireRole(w) === 'signal').indexOf(wire)) } };
-  }, [adds]);
+    if (shownGuide === null) return null;
+    const left = missing(lesson, bench, shownGuide);
+    const ids = left.length ? left : itemsOf(lesson.steps[shownGuide]);
+    const wires = dressed({ parts: lesson.solution.parts, wires: lesson.solution.wires.map((w) => ({ ...w, tone: 0 })) });
+    const signals = wires.filter((w) => wireRole(w) === 'signal');
+    const mine = <T extends { id: string }>(xs: T[]) => xs.filter((x) => ids.includes(x.id)).map((x) => ({ ...x, id: `guia-${x.id}` }));
+    return { parts: mine(lesson.solution.parts), wires: mine(wires.map((w) => ({ ...w, tone: Math.max(0, signals.indexOf(w)) }))) };
+  }, [shownGuide, bench]);
 
   const broken = codeErrors.length > 0 || codeFail !== null;
   const status = compiling ? { tone: '', icon: 'code' as const, text: 'Compilando…' }
@@ -220,7 +223,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
           <p className={`status ${status.tone}`}><Icon name={status.icon} size={16} />{status.text}</p>
         </div>
         <Canvas
-          board={lesson.board} model={model} bench={bench} onChange={change} onUndo={undo} tool={tool} setTool={setTool} carrying={carrying} setCarrying={setCarrying}
+          board={lesson.board} start={firstLeg(lesson.solution.parts[0])} pose={pose} bench={bench} onChange={change} onUndo={undo} tool={tool} setTool={setTool} carrying={carrying} setCarrying={setCarrying}
           running={running} controls={controls} setControl={setControl} angles={sim.angles}
           lit={lit} lamps={{ on: pinIsHigh(sim.levels, ui.lamp), tx: sim.tx }}
           theme={theme} isHigh={(pin) => running && pinIsHigh(sim.levels, pin)} onReset={() => { if (running) run(); }}
@@ -233,7 +236,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
           <span className="mono">{last ? <><time>{clock(last.ms)}</time> {last.text}</> : 'Sin datos todavía'}</span>
           {busy && <em><Icon name="play" size={16} />Corriendo</em>}
         </button>
-        <Drawer longLegLeft={isFlipped(model)} first={lesson.solution.parts.map((p) => p.kind)} tool={tool} setTool={setTool} setCarrying={setCarrying} />
+        <Drawer longLegLeft={pose.flipped} first={lesson.solution.parts.map(toolOf)} tool={tool} setTool={setTool} setCarrying={setCarrying} />
       </main>
       <div className="right">
         <Editor

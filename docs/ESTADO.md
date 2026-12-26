@@ -26,10 +26,16 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 - En Chrome (i5-9300H): tiempo real; máximo 2,6x en parpadeo y 1,9x en barrera. Con un hilo y 1 proceso compitiendo, barrera baja al 79 %; con 2, al 54 %.
 - Es código de prueba, no la app. Las filas x2/x4 de `measure.mjs` no miden el motor.
 
-**Lecciones 04 a 07 del Uno (2026-12-26), en local:** «Botón que enciende», «Perilla y brillo», «Mide una distancia» y «Mueve un servo», en 2D y 3D.
+**Lección 03 del Uno (2026-12-26), en local:** «Semáforo con tres LED», en 2D y 3D. LED rojo, amarillo y verde en los pines 13, 12 y 11, una resistencia para cada uno cruzando el canal y un GND compartido con dos puentes. Se completa al ver rojo, verde y amarillo en ese orden, uno a la vez. Es un montaje propuesto por Claude: Penpot solo trae el título y «3 LED · 3 resistencias».
+- Un LED puede ser rojo, amarillo o verde. En las lecciones con varios colores (`uses.lights`) el cajón muestra uno por color y los avisos dicen cuál falla; en las demás, el color no importa.
+- Un paso puede poner varias cosas (`adds` admite una lista); «Muéstrame cómo» enseña solo las que faltan.
+- La resistencia también tiene «Girar» (o la tecla G): acostada, o de pie sobre el canal.
+- Un cable entre dos agujeros se ve negro si está unido a GND, y rojo si está unido a la corriente.
+
+**Lecciones 04 a 07 del Uno (2026-12-26), en `fase-2`:** «Botón que enciende», «Perilla y brillo», «Mide una distancia» y «Mueve un servo», en 2D y 3D.
 - Cada lección declara en qué pines espera sus piezas (`uses`) y qué debe verse para terminarla (`goal`): pulsar y soltar el botón, llevar la perilla de tope a tope, que el monitor muestre la distancia después de mover el objeto, que el servo vaya a 180 y vuelva. Están en `packages/lessons/src/goal.ts`.
 - Avisos nuevos: pieza en otro pin, «TRIG y ECHO están al revés», «Al botón le falta GND». Si la pieza es de la lección, «Muéstrame cómo» lleva al paso que lo arregla. Un pin al aire no deja terminar la lección.
-- Al completar una lección sale «Siguiente lección». De la 02 se pasa a la 04, porque la 03 no está hecha.
+- Al completar una lección sale «Siguiente lección». En orden: de la 02 a la 07.
 - Para sumar una lección: su carpeta en `packages/lessons/src` (`lesson.ts` y el programa), `tools/compile-sketches.sh /uno-XX/`, exportarla en `index.ts` y añadirla en `apps/web/src/lib/lessons.ts`. `uno.test.ts` corre la solución con su programa real.
 
 **Piezas nuevas (2026-12-26), en `fase-2`:** botón, potenciómetro de 10 kΩ, HC-SR04 y servo SG90, en las tres placas, en 2D y 3D.
@@ -57,7 +63,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 **Lección 02 del Uno (fase 1):** `apps/web`, con `packages/{core-circuit,sim,lessons}`. `npm install`, `npm run dev`.
 - Cablear con ratón, dedo o teclado; ejecutar; monitor serial en los dos sentidos; error sin resistencia y otros ocho.
 - Escritorio, 1366x640, móvil y tema oscuro. El circuito y el avance se guardan en `localStorage`.
-- `npm test`: reglas eléctricas, motor y lección. `npm run test:e2e`: 16 recorridos de la lección 02 del Uno, 6 de las 04 a 07, 7 del ESP32, 7 de la Pico y 5 de las piezas en Chrome, y 12 pruebas de los dos compiladores (antes, `npm run compiler` y `npm run compiler -- esp32`). Van de dos en dos archivos: con más, el equipo se satura y fallan por tiempo.
+- `npm test`: reglas eléctricas, motor y lección. `npm run test:e2e`: 16 recorridos de la lección 02 del Uno, 9 de las 03 a 07, 7 del ESP32, 7 de la Pico y 5 de las piezas en Chrome, y 12 pruebas de los dos compiladores (antes, `npm run compiler` y `npm run compiler -- esp32`). Van de dos en dos archivos: con más, el equipo se satura y fallan por tiempo.
 - `tools/compile-sketches.sh` recompila los `.ino` (necesita las imágenes `lm-s1-compiler` y `learn-micro-compiler-esp32`).
 - Se usan workspaces de npm, no pnpm: pnpm no está instalado.
 - Falta la prueba de aceptación de la fase 1: que un estudiante la termine sin ayuda.
@@ -84,12 +90,12 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 
 **Falta para desplegar el compilador:** decidir dónde. El proxy que se ponga delante debe mantener abiertas las conexiones (`keepAlive`, como en `apps/web/vite.config.ts`): si no, con el equipo cargado falla parte de las peticiones. Necesita un sitio con Docker donde el proxy y los dos compiladores compartan una carpeta (los sockets); el del ESP32 pide 1,5 GB de memoria y 3 procesadores para ir a este ritmo. La librería DHT se añade con su lección.
 
-**Limitaciones a propósito:** del Uno existen las lecciones 02 y 04 a 07, y del ESP32 y la Pico solo la 02; no hay página de inicio ni biblioteca de componentes, así que no se enlazan. En la Pico no se probó guardar archivos, DHT11, `machine.Timer` ni el segundo núcleo.
+**Limitaciones a propósito:** del Uno existen las lecciones 02 a 07, y del ESP32 y la Pico solo la 02; no hay página de inicio ni biblioteca de componentes, así que no se enlazan. En la Pico no se probó guardar archivos, DHT11, `machine.Timer` ni el segundo núcleo.
 
 **Repositorio:** github.com/mauriciomartinez0/learn-micro (ramas `main` y `fase-2`; esta última tiene lo más reciente). **GitHub lo muestra como público** (visto el 2026-12-25), aunque aquí constaba como privado: el usuario debe decidir. Nada desplegado.
 
 ## Próximos pasos
-1. Seguir con las fases 3 a 5 de `PLAN.md` (de la 3 ya están las rutas, las piezas y cinco lecciones del Uno): faltan la 01, la 03 (tres LED de colores) y la 08 (DHT11), y casi todas las del ESP32 y la Pico.
+1. Seguir con las fases 3 a 5 de `PLAN.md` (de la 3 ya están las rutas, las piezas y seis lecciones del Uno): faltan la 01 y la 08 (DHT11), y casi todas las del ESP32 y la Pico.
 2. Decidir dónde desplegar los compiladores (el del ESP32 necesita más disco y procesador).
 
 No hacer público el repositorio sin que el usuario lo pida.

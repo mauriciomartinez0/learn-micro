@@ -1,4 +1,4 @@
-import { parsePin, pinName, terminals, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
+import { parsePin, pinName, terminals, type BoardId, type LedColor, type Part, type Point } from '@learn-micro/core-circuit';
 import type { XY } from '../lib/progress';
 
 /** Posición de cada agujero y pin en el tapete. El protoboard no se mueve; la placa va debajo (Uno) o al lado (ESP32 y Pico). */
@@ -88,7 +88,12 @@ export function neighbor(from: Point, dx: number, dy: number, among: Spot[]): Po
 }
 
 const RESISTOR_SPAN = 5;
-export type Tool = Part['kind'];
+/** Lo que se toma del cajón. En las lecciones con varios colores, cada LED es una pieza distinta. */
+export type Tool = Part['kind'] | `led-${LedColor}`;
+export const toolKind = (t: Tool) => (t.startsWith('led') ? 'led' : t) as Part['kind'];
+export const toolOf = (p: Part): Tool => (p.kind === 'led' && p.color ? `led-${p.color}` : p.kind);
+/** Cómo se ponen las piezas nuevas: el LED con la pata larga a la izquierda, la resistencia de pie sobre el canal. */
+export type Pose = { flipped: boolean; upright: boolean };
 /** Piezas de forma fija: cuántas columnas ocupan a la derecha de su primera pata. */
 const REACH = { button: 2, pot: 2, sonar: 3, servo: 2 };
 export type Rigid = Extract<Part, { at: Point }>;
@@ -110,21 +115,38 @@ const rigidAt = (kind: Rigid['kind'], row: number, col: number) => hole(kind ===
 /** ¿Está en un sitio donde cabe? */
 export const fits = (p: Rigid) => { const c = cell(p.at); return !!c && rigidAt(p.kind, c.row, c.col) === p.at; };
 
+/** Una resistencia de pie va de una mitad a la otra: en vertical, dentro de la misma columna, no serviría de nada. */
+const CROSS = 3;
+const upright = (id: string, row: number, col: number): Part => { const r = Math.min(4, Math.max(2, row)); return { id, kind: 'resistor', a: hole(r, col), b: hole(r + CROSS, col), ohms: 220 }; };
+
 /** Coloca una pieza con su primera pata en `at` (en el LED, la larga). La ajusta si se sale del protoboard. */
-export function place(kind: Tool, at: Point, id: string, board: BoardId, flipped = false): Part | null {
+export function place(tool: Tool, at: Point, id: string, board: BoardId, pose: Pose): Part | null {
   const c = cell(at);
   if (!c) return null;
+  const kind = toolKind(tool);
+  const { flipped } = pose;
+  if (kind === 'resistor' && pose.upright) return upright(id, c.row, c.col);
   if (kind === 'led' || kind === 'resistor') {
     const span = kind === 'resistor' ? RESISTOR_SPAN : flipped ? 1 : -1;
     const col = Math.min(COLS - Math.max(0, span), Math.max(1 - Math.min(0, span), c.col));
     const [first, second] = [hole(c.row, col), hole(c.row, col + span)];
-    return kind === 'led' ? { id, kind, anode: first, cathode: second } : { id, kind, a: first, b: second, ohms: 220 };
+    const color = tool.slice(4) as LedColor | '';
+    return kind === 'led' ? { id, kind, anode: first, cathode: second, ...(color && { color }) } : { id, kind, a: first, b: second, ohms: 220 };
   }
   const where = rigidAt(kind, c.row, c.col);
   if (kind === 'servo') return { id, kind, at: where, ...SERVO_HOME[board] };
   return kind === 'pot' ? { id, kind, at: where, ohms: 10_000 } : { id, kind, at: where };
 }
 export const firstLeg = (p: Part) => terminals(p)[0];
+const isUpright = (p: Part) => p.kind === 'resistor' && spot(p.a).x === spot(p.b).x;
+/** Cómo pone las piezas esta lección. */
+export const poseOf = (parts: Part[]): Pose => ({ flipped: parts.some(isFlipped), upright: parts.some(isUpright) });
+/** Gira la pieza: el LED cambia de lado, la resistencia se acuesta o se pone de pie sobre el canal. */
+export function turned(p: Part, board: BoardId): Part {
+  if (p.kind === 'led') return { ...p, anode: p.cathode, cathode: p.anode };
+  if (p.kind !== 'resistor') return p;
+  return { ...place('resistor', p.a, p.id, board, { flipped: false, upright: !isUpright(p) }), ohms: p.ohms } as Part;
+}
 export const isFlipped = (p: Part) => p.kind === 'led' && spot(p.anode).x < spot(p.cathode).x;
 
 /** Lleva la primera pata a otro agujero sin cambiar la forma de la pieza, y la mantiene dentro del protoboard. */

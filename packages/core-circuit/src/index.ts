@@ -11,7 +11,12 @@
  */
 export type Point = string;
 export type Wire = { id: string; from: Point; to: Point };
-export type Led = { id: string; kind: 'led'; anode: Point; cathode: Point };
+/** Color de un LED, y su nombre. */
+export const LED_COLORS = { red: 'rojo', yellow: 'amarillo', green: 'verde' } as const;
+export type LedColor = keyof typeof LED_COLORS;
+/** Sin color, es rojo. */
+export type Led = { id: string; kind: 'led'; anode: Point; cathode: Point; color?: LedColor };
+export const ledColor = (p: Led): LedColor => p.color ?? 'red';
 export type Resistor = { id: string; kind: 'resistor'; a: Point; b: Point; ohms: number };
 /** Botón de cuatro patas, montado sobre el canal central. `at`: su pata de arriba a la izquierda, siempre en la fila e. */
 export type Button = { id: string; kind: 'button'; at: Point };
@@ -41,7 +46,7 @@ export type PartIssueCode =
 export type IssueCode = LedIssueCode | PartIssueCode;
 export type Issue = { code: IssueCode; part?: string; pin?: string; expectedPin?: string; /** De un HC-SR04, qué pata. */ leg?: 'TRIG' | 'ECHO' };
 /** En qué pin espera el programa a cada pieza. */
-export type Uses = { led?: string; button?: string; pot?: string; servo?: string; trig?: string; echo?: string };
+export type Uses = { led?: string; /** Varios LED, cada color en su pin. */ lights?: Partial<Record<LedColor, string>>; button?: string; pot?: string; servo?: string; trig?: string; echo?: string };
 
 /** Camino que enciende un LED: desde `source` hasta GND. `ohms` es la resistencia que tiene siempre, aunque se gire una perilla. */
 export type LedPath = {
@@ -57,6 +62,8 @@ export type Analysis = {
   issues: Issue[]; paths: LedPath[];
   /** Piezas que están donde el programa las espera, por tipo. */
   used: Partial<Record<Part['kind'], string>>;
+  /** De los LED que el programa distingue por color, los que están en su sitio. */
+  lights: Partial<Record<LedColor, string>>;
   /** Están todas las que el programa necesita. */
   complete: boolean;
 };
@@ -344,13 +351,21 @@ function placement(c: Circuit, uses: Uses, board: BoardId, nets: Nets, paths: Le
   };
   const lit = uses.led && paths.find((p) => p.source === `${board}.${uses.led}`);
   if (lit) used.led = lit.led;
+  const lights: Analysis['lights'] = {};
+  const wanted = Object.entries(uses.lights ?? {}) as [LedColor, string][];
+  for (const [color, expectedPin] of wanted) {
+    const mine = c.parts.filter((p): p is Led => p.kind === 'led' && ledColor(p) === color).map((led) => ({ id: led.id, from: paths.filter((p) => p.led === led.id && isGpio(p.source)).map((p) => p.source) }));
+    const good = mine.find((l) => l.from.includes(`${board}.${expectedPin}`));
+    if (good) lights[color] = good.id;
+    else for (const l of mine) if (l.from.length) issues.push({ code: 'wrong-pin', part: l.id, pin: pinName(l.from[0]), expectedPin });
+  }
   for (const kind of ['button', 'pot', 'sonar', 'servo'] as const) {
     const all = c.parts.filter((p) => p.kind === kind).map((p) => ({ id: p.id, wrong: problems(p) }));
     const good = all.find((p) => p.wrong?.length === 0);
     if (good) used[kind] = good.id; else issues.push(...all.flatMap((p) => p.wrong ?? []));
   }
-  const complete = (['led', 'button', 'pot', 'servo'] as const).every((k) => !uses[k] || used[k]) && (!uses.trig || !!used.sonar);
-  return { issues, used, complete };
+  const complete = (['led', 'button', 'pot', 'servo'] as const).every((k) => !uses[k] || used[k]) && (!uses.trig || !!used.sonar) && wanted.every(([color]) => lights[color]);
+  return { issues, used, lights, complete };
 }
 
 /** Lo que está mal en un circuito, y por dónde se enciende cada LED. `uses`: en qué pines espera el programa sus piezas. */
@@ -415,7 +430,7 @@ export function analyze(c: Circuit, uses: Uses = {}, board: BoardId = 'uno'): An
   }
   const place = placement(c, uses, board, nets, paths);
   issues.push(...place.issues, ...others.filter((i) => !isDangerous(i)));
-  return { issues, paths, used: place.used, complete: place.complete };
+  return { issues, paths, used: place.used, lights: place.lights, complete: place.complete };
 }
 
 /** Con esta corriente, el ojo ya ve un LED a pleno brillo. */

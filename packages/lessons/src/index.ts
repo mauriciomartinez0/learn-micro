@@ -1,12 +1,12 @@
-import { analyze, isUnfinished, Nets, terminals, type BoardId, type Circuit, type Issue, type LedIssueCode, type Part, type Point, type Uses, type Wire } from '@learn-micro/core-circuit';
+import { analyze, isUnfinished, LED_COLORS, ledColor, Nets, terminals, type BoardId, type Circuit, type Issue, type LedIssueCode, type Part, type Point, type Uses, type Wire } from '@learn-micro/core-circuit';
 import type { Goal } from './goal.ts';
 import { LED_HELP } from './led-help.ts';
 import { isPartIssue, partHelp } from './parts-help.ts';
 
 export type Step = {
   text: string;
-  /** Pieza o cable del circuito de la solución que se coloca en este paso. Sin él, el paso es ejecutar. */
-  adds?: string;
+  /** Piezas o cables del circuito de la solución que se colocan en este paso. Sin ellos, el paso es ejecutar. */
+  adds?: string | string[];
 };
 export type Help = { title: string; body: string; fix?: string; /** Paso cuya guía resuelve el problema. */ step?: number };
 export type Lesson = {
@@ -30,6 +30,8 @@ export type Lesson = {
   pins: { pin: string; use: string }[];
 };
 
+export const itemsOf = ({ adds }: Step) => (adds === undefined ? [] : [adds].flat());
+
 const ROWS = 'abcdefghij';
 /** El mismo agujero en la otra mitad del protoboard. */
 const otherHalf = (p: Point) => p.replace(/^bb\.([a-j])(\d+)$/, (_, row: string, col: string) => `bb.${ROWS[9 - ROWS.indexOf(row)]}${col}`);
@@ -43,6 +45,8 @@ function hasPart(c: Circuit, want: Part, map: (p: Point) => Point, same: Same) {
   const legs = terminals(want).map(want.kind === 'button' ? (p) => p : map);
   return c.parts.some((p) => {
     if (p.kind !== want.kind || (p.kind === 'resistor' && want.kind === 'resistor' && p.ohms !== want.ohms)) return false;
+    // El color solo importa en las lecciones que lo piden.
+    if (p.kind === 'led' && want.kind === 'led' && want.color && ledColor(p) !== want.color) return false;
     const mine = terminals(p);
     return p.kind === 'resistor' ? samePair(same, [p.a, p.b], [legs[0], legs[1]], false) : mine.every((t, i) => same(t, legs[i]));
   });
@@ -57,41 +61,54 @@ export const isWired = (lesson: Lesson, c: Circuit) => {
   return issues.every(isUnfinished) && complete;
 };
 
-/** Pasos de cableado hechos. Vale montarlo en cualquiera de las dos mitades de la protoboard, pero todo en la misma. */
-export function doneSteps(lesson: Lesson, c: Circuit): boolean[] {
-  const wired = isWired(lesson, c);
+/** Qué piezas y cables de la solución ya están. Vale montarlo en cualquiera de las dos mitades de la protoboard, pero todo en la misma. */
+function placed(lesson: Lesson, c: Circuit): Set<string> {
+  const ids = lesson.steps.flatMap(itemsOf);
+  if (isWired(lesson, c)) return new Set(ids);
   const metal = new Nets({ parts: c.parts.filter((p) => p.kind === 'button'), wires: [] });
   const same: Same = (a, b) => metal.same(a, b);
-  const inHalf = (map: (p: Point) => Point) => lesson.steps.map(({ adds }) => {
-    if (!adds) return false;
-    if (wired) return true;
-    const part = lesson.solution.parts.find((p) => p.id === adds);
+  const inHalf = (map: (p: Point) => Point) => ids.map((id) => {
+    const part = lesson.solution.parts.find((p) => p.id === id);
     if (part) return hasPart(c, part, map, same);
-    const wire = lesson.solution.wires.find((w) => w.id === adds);
+    const wire = lesson.solution.wires.find((w) => w.id === id);
     return !!wire && hasWire(c, wire, map, same);
   });
   const shown = inHalf((p) => p);
   const other = inHalf(otherHalf);
   const count = (d: boolean[]) => d.filter(Boolean).length;
   // En empate manda la primera pieza colocada: es a la que se conectan las demás.
-  if (count(other) === count(shown)) return other.indexOf(true) !== -1 && other.indexOf(true) < shown.indexOf(true) ? other : shown;
-  return count(other) > count(shown) ? other : shown;
+  const best = count(other) !== count(shown) ? (count(other) > count(shown) ? other : shown)
+    : other.indexOf(true) !== -1 && other.indexOf(true) < shown.indexOf(true) ? other : shown;
+  return new Set(ids.filter((_, i) => best[i]));
+}
+/** Pasos de cableado hechos. */
+export function doneSteps(lesson: Lesson, c: Circuit): boolean[] {
+  const there = placed(lesson, c);
+  return lesson.steps.map((s) => !!s.adds && itemsOf(s).every((id) => there.has(id)));
+}
+/** Lo que falta poner en un paso. */
+export function missing(lesson: Lesson, c: Circuit, step: number): string[] {
+  const there = placed(lesson, c);
+  return itemsOf(lesson.steps[step]).filter((id) => !there.has(id));
 }
 
 /** Explica un problema de este circuito. */
 export const helpFor = (lesson: Lesson, i: Issue, c: Circuit): Help => {
-  if (isPartIssue(i)) {
-    const kind = c.parts.find((p) => p.id === i.part)?.kind;
-    // Si la pieza es de la lección, el primer paso que falta es el que lo arregla.
-    const left = lesson.solution.parts.some((p) => p.kind === kind) ? doneSteps(lesson, c).slice(0, -1).indexOf(false) : -1;
-    return { ...partHelp(i, kind, lesson.board), ...(left !== -1 && { step: left }) };
-  }
+  const part = c.parts.find((p) => p.id === i.part);
+  // Si la pieza es de la lección, el primer paso que falta es el que lo arregla.
+  const left = lesson.solution.parts.some((p) => p.kind === part?.kind) ? doneSteps(lesson, c).slice(0, -1).indexOf(false) : -1;
+  const first = left === -1 ? {} : { step: left };
+  if (isPartIssue(i)) return { ...first, ...partHelp(i, part?.kind, lesson.board) };
   const code = i.code as LedIssueCode;
   const h = lesson.help?.[code] ?? LED_HELP[code];
-  const fill = (s: string) => s.replaceAll('{pin}', i.pin ?? '').replaceAll('{esperado}', i.expectedPin ?? '');
-  return { ...h, title: fill(h.title), body: fill(h.body), fix: h.fix && fill(h.fix) };
+  const name = part?.kind === 'led' && lesson.uses.lights ? `LED ${LED_COLORS[ledColor(part)]}` : 'LED';
+  const fill = (s: string) => s.replaceAll('{LED}', name).replaceAll('{pin}', i.pin ?? '').replaceAll('{esperado}', i.expectedPin ?? '');
+  // Cuando sobra un cable, no hay paso que lo arregle.
+  const extra = code === 'short' || code === 'resistor-bypassed';
+  return { ...(!extra && first), ...h, title: fill(h.title), body: fill(h.body), fix: h.fix && fill(h.fix) };
 };
 export { uno02 } from './uno-02/lesson.ts';
+export { uno03 } from './uno-03/lesson.ts';
 export { uno04 } from './uno-04/lesson.ts';
 export { uno05 } from './uno-05/lesson.ts';
 export { uno06 } from './uno-06/lesson.ts';

@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Vector3 } from 'three';
-import { isGpio, parsePin, terminals, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
+import { isGpio, ledColor, parsePin, terminals, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
 import { Icon } from '../art/icons';
+import { LED_ART } from '../art/led';
 import { HOLES, nearest, pinAt, spot } from '../bench/points';
 import { ItemMenu, menuHalf, type SpaceProps } from '../bench/Canvas';
 import { boardPart, PARTS, partInfo, partName, spotInfo, wireInfo, type Info } from './info';
@@ -79,7 +80,7 @@ export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onR
         const away = (drag?.kind === 'part' || drag?.kind === 'leg') && drag.id === p.id && drag.moved;
         slot(p.id, [p, on, away], () => { const o = buildPart(p, on); if (away) return fade(o, 0.25); o.userData.item = p.id; return o; });
       }
-      for (const w of bench.wires.map(b.live)) {
+      for (const w of b.wires.map(b.live)) {
         const away = drag?.kind === 'end' && drag.moved && drag.id === w.id;
         slot(w.id, [w, selected === w.id, away], () => { const o = buildWire(w, colors, selected === w.id); if (away) return fade(o, 0.25); o.userData.item = w.id; return o; });
       }
@@ -98,9 +99,9 @@ export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onR
       }
       [b.pending, b.moving].forEach((w, i) => w && slot(`nuevo${i}`, w, () => buildPending(at(spot(w.from), topOf(w.from)), at(w, surfaceY(b.board, w)))));
       if (b.wireFrom) slot('desde', b.wireFrom, () => buildRing(b.wireFrom!));
-      if (guide?.part) slot('guia', guide.part, () => fade(buildPart(guide.part!), 0.6));
-      if (guide?.wire) slot('guia', guide.wire, () => fade(buildWire(guide.wire!, colors), 0.6));
-      (guide?.part ? terminals(guide.part) : guide?.wire ? [guide.wire.from, guide.wire.to] : []).forEach((t, i) => slot(`g${i}`, t, () => buildRing(t)));
+      for (const p of guide?.parts ?? []) slot(p.id, p, () => fade(buildPart(p), 0.6));
+      for (const w of guide?.wires ?? []) slot(w.id, w, () => fade(buildWire(w, colors), 0.6));
+      [...(guide?.parts ?? []).flatMap(terminals), ...(guide?.wires ?? []).flatMap((w) => [w.from, w.to])].forEach((t, i) => slot(`g${i}`, t, () => buildRing(t)));
       if (dangerPart) slot('peligro', dangerPart, () => buildDanger(partTop(dangerPart).add(new Vector3(0, -24, 0))));
       if (strip) slot('tira', strip, () => buildStrip(strip));
       if (b.keys) slot('cursor', b.cursor, () => buildCursor(b.cursor));
@@ -111,7 +112,7 @@ export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onR
   });
   const litLed = bench.parts.find((p) => p.kind === 'led' && lit(p.id) > 0);
   const level = litLed ? Math.ceil(lit(litLed.id) * 10) / 10 : 0;
-  useEffect(() => { stage.current?.lights(lamps.on, lamps.tx, litLed ? partTop(litLed).add(new Vector3(0, -10, 14)) : null, level); }, [lamps.on, lamps.tx, litLed, level]);
+  useEffect(() => { stage.current?.lights(lamps.on, lamps.tx, litLed ? partTop(litLed).add(new Vector3(0, -10, 14)) : null, level, litLed?.kind === 'led' ? LED_ART[ledColor(litLed)].on3 : undefined); }, [lamps.on, lamps.tx, litLed, level]);
   const shownTip: Tip | null = busy ? null : b.keys ? { key: b.cursor, spot: b.cursor, info: spotInfo(b.cursor, high(b.cursor)) } : tip;
   useEffect(() => { stage.current?.tint(busy || b.keys ? null : tip?.key ?? null); }, [tip?.key, busy, b.keys]);
 
@@ -121,7 +122,7 @@ export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onR
     if (!hit || hit.handle) return null;
     if (hit.item) {
       const part = bench.parts.find((p) => p.id === hit.item);
-      const wire = bench.wires.find((w) => w.id === hit.item);
+      const wire = b.wires.find((w) => w.id === hit.item);
       return part ? { key: part.id, info: about(part) } : wire ? { key: wire.id, info: wireInfo(wire) } : null;
     }
     const { x, z } = hit.point;
@@ -207,7 +208,7 @@ export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onR
     const start = { x: e.clientX, y: e.clientY, moved: false, tip: null, reset: false };
     if (e.button !== 0 || e.shiftKey) { move.current = { ...start, mode: 'pan' }; return; }
     const hit = s.hit(e);
-    const wire = bench.wires.find((w) => w.id === hit?.item) ?? (hit?.handle?.startsWith('bend') ? selWire : undefined);
+    const wire = b.wires.find((w) => w.id === hit?.item) ?? (hit?.handle?.startsWith('bend') ? selWire : undefined);
     const took = b.press({
       at: s.surface(e, hit), grab: s.plane(e, wire ? Y.wire : hit?.zone ? GRIP[hit.zone] : Y.proto), zone: hit?.zone ?? null, reach: (e.pointerType === 'touch' ? 14 : 9) / Math.min(1, s.scale), item: hit?.item ?? null, handle: hit?.handle ?? null,
       path: wire && wirePath3(wire),

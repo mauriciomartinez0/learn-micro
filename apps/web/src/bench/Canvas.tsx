@@ -12,7 +12,8 @@ export type ViewProps = {
   /** Luces de la placa. */
   lamps: { on: boolean; tx: boolean };
   danger: string | null;
-  guide: { part?: Part; wire?: BenchWire } | null;
+  /** Lo que falta poner en el paso que se está mostrando. */
+  guide: { parts: Part[]; wires: BenchWire[] } | null;
 };
 export type SpaceProps = ViewProps & {
   theme: Theme;
@@ -99,7 +100,7 @@ export function ItemMenu({ b, style }: { b: BenchApi; style?: CSSProperties }) {
   const { sel } = b;
   return (
     <div className="item-menu" style={style}>
-      {sel?.kind === 'led' && <button onClick={() => b.flip(sel.id)}>Girar</button>}
+      {(sel?.kind === 'led' || sel?.kind === 'resistor') && <button onClick={() => b.rotate(sel.id)}>Girar</button>}
       {sel?.kind === 'button' && b.running && <Push b={b} id={sel.id} />}
       {sel?.kind === 'pot' && (
         <label>

@@ -20,16 +20,17 @@ function frameFor(board: BoardId, { parts, wires }: Bench) {
   const f = FRAMES[board];
   const edges = { l: f.x - f.w / 2, r: f.x + f.w / 2, t: f.y - f.h / 2, b: f.y + f.h / 2 };
   const around = wires.filter((w) => !w.bends?.length).flatMap(wirePoints).map((p) => ({ ...p, w: 0, h: 0 }));
-  for (const q of [...parts.filter((p) => p.kind === 'sonar' || p.kind === 'servo').map(partBox), ...around]) {
+  for (const q of [...parts.filter((p) => p.kind === 'sonar' || p.kind === 'servo' || p.kind === 'led').map(partBox), ...around]) {
     Object.assign(edges, { l: Math.min(edges.l, q.x - 12), r: Math.max(edges.r, q.x + q.w + 12), t: Math.min(edges.t, q.y - 12), b: Math.max(edges.b, q.y + q.h + 12) });
   }
   return { x: (edges.l + edges.r) / 2, y: (edges.t + edges.b) / 2, w: edges.r - edges.l, h: edges.b - edges.t };
 }
 
 export function Flat({ b, lit, lamps, danger, guide }: ViewProps) {
-  const { bench, drag, selected, sel, selWire, tool, wireFrom } = b;
+  const { bench, wires, drag, selected, sel, selWire, tool, wireFrom } = b;
   const frame = useMemo(() => frameFor(b.board, bench), [b.board, bench]);
   const tall = bench.parts.some((p) => p.kind === 'sonar');
+  const peeks = bench.parts.some((p) => p.kind === 'led' && partBox(p).y < 60);
   const Board = BoardView[b.board];
   const box = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -40,10 +41,11 @@ export function Flat({ b, lit, lamps, danger, guide }: ViewProps) {
 
   const fit = useCallback((w: number, h: number) => {
     // El sensor llega hasta el borde: se deja una franja arriba para su menú y el interruptor 2D/3D.
-    const band = tall ? 56 : 0;
+    // Un LED alto solo la necesita en el móvil, donde el interruptor queda encima del protoboard.
+    const band = tall ? 56 : peeks && w < 600 ? 68 : 0;
     const k = Math.min(1, w / frame.w, (h - band) / frame.h);
     setView({ k, x: w / 2 - frame.x * k, y: Math.max(band, (h - frame.h * k) / 2) - (frame.y - frame.h / 2) * k });
-  }, [frame, tall]);
+  }, [frame, tall, peeks]);
   useLayoutEffect(() => {
     const el = box.current!;
     const ro = new ResizeObserver(() => {
@@ -122,15 +124,15 @@ export function Flat({ b, lit, lamps, danger, guide }: ViewProps) {
   const away = (w: BenchWire) => (drag?.kind === 'end' && drag.moved && drag.id === w.id ? 0.3 : 1);
   // Se nombra una señal, un GND y cada salida de corriente, además del cable elegido: con todos no se vería el circuito.
   const label = (w: BenchWire) => { const pin = [w.from, w.to].find((p) => parsePin(p)); const role = wireRole(w); return pin && (role === 'vcc' ? pin : role); };
-  const named = (w: BenchWire) => w.id === selected || (!!label(w) && bench.wires.find((x) => label(x) === label(w)) === w);
-  const names = bench.wires.filter(named).map(b.live);
-  const shifts = tagShifts(guide?.wire ? [...names, guide.wire] : names);
+  const named = (w: BenchWire) => w.id === selected || (!!label(w) && wires.find((x) => label(x) === label(w)) === w);
+  const names = wires.filter(named).map(b.live);
+  const shifts = tagShifts([...names, ...(guide?.wires ?? [])]);
 
   return (
     <div className="flat" ref={box}>
       <svg
         ref={svg} data-bench width={size.w} height={size.h} tabIndex={0} role="application"
-        aria-label="Tapete de trabajo. Flechas para moverte entre agujeros y pines, Enter para poner una pieza o un cable, Suprimir para quitar, G para girar el LED, Mayúsculas y flechas para mover la pieza elegida."
+        aria-label="Tapete de trabajo. Flechas para moverte entre agujeros y pines, Enter para poner una pieza o un cable, Suprimir para quitar, G para girar el LED o la resistencia, Mayúsculas y flechas para mover la pieza elegida."
         aria-describedby="cursor-tapete"
         data-running={b.running || undefined} data-tool={tool ?? (wireFrom ? 'wire' : undefined)}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { b.cancel(); setPan(null); }}
@@ -152,13 +154,13 @@ export function Flat({ b, lit, lamps, danger, guide }: ViewProps) {
           <Protoboard />
           <Board on={lamps.on} tx={lamps.tx} />
           {bench.parts.filter(isFlat).map(item)}
-          {bench.wires.map((w) => <g key={w.id} data-item={w.id} className="item" opacity={away(w)}><WireView wire={b.live(w)} selected={w.id === selected} /></g>)}
+          {wires.map((w) => <g key={w.id} data-item={w.id} className="item" opacity={away(w)}><WireView wire={b.live(w)} selected={w.id === selected} /></g>)}
           {names.map((w) => <g key={w.id} data-item={w.id} className="item" opacity={away(w)}><WireTag wire={w} shift={shifts.get(w.id)} /></g>)}
           <PinTags wires={bench.wires} />
           {bench.parts.filter((p) => !isFlat(p)).sort((p, q) => partBox(p).y - partBox(q).y).map(item)}
           {selWire && !tool && !wireFrom && <WireHandles wire={b.live(selWire)} />}
           {sel?.kind === 'resistor' && !tool && !(drag?.moved) && (['a', 'b'] as const).map((leg) => <Handle key={leg} id={`leg:${leg}`} x={spot(sel[leg]).x} y={spot(sel[leg]).y} />)}
-          {guide && <Guide {...guide} shift={guide.wire && shifts.get(guide.wire.id)} />}
+          {guide && <Guide {...guide} shifts={shifts} />}
           {dangerPart && (() => { const p = partBox(dangerPart); return <circle className="danger-ring" cx={p.x + p.w / 2} cy={p.y + Math.min(47, p.h / 2)} r={dangerPart.kind === 'sonar' ? 84 : 44} />; })()}
           {b.ghost && <g opacity={b.free(b.ghost, b.ghost.id) ? 0.65 : 0.25} pointerEvents="none"><PartView part={b.ghost} />{terminals(b.ghost).map((t) => <Ring key={t} at={t} />)}</g>}
           {[b.pending, b.moving].map((w, i) => w && <path key={i} className="pending" d={pendingPath(b.board, spot(w.from), w)} />)}
@@ -220,11 +222,14 @@ function Item({ part, drag, selected, now }: { part: Part; drag: Drag | null; se
   );
 }
 
-function Guide({ part, wire, shift }: { part?: Part; wire?: BenchWire; shift?: number }) {
-  const ends = part ? terminals(part) : wire ? [wire.from, wire.to] : [];
+function Guide({ parts, wires, shifts }: { parts: Part[]; wires: BenchWire[]; shifts: Map<string, number> }) {
+  const ends = [...parts.flatMap(terminals), ...wires.flatMap((w) => [w.from, w.to])];
   return (
     <g className="guide" pointerEvents="none">
-      <g opacity={0.6}>{part ? <PartView part={part} /> : wire && <><WireView wire={wire} selected={false} /><WireTag wire={wire} shift={shift} /></>}</g>
+      <g opacity={0.6}>
+        {parts.map((p) => <PartView key={p.id} part={p} />)}
+        {wires.map((w) => <g key={w.id}><WireView wire={w} selected={false} /><WireTag wire={w} shift={shifts.get(w.id)} /></g>)}
+      </g>
       {ends.map((p) => <Ring key={p} at={p} />)}
     </g>
   );
