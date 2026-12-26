@@ -13,5 +13,5 @@ COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY src/*.ts /app/
 WORKDIR /app
 EXPOSE 8787
-HEALTHCHECK --interval=30s --start-period=60s CMD curl -fs http://127.0.0.1:8787/api/salud || exit 1
+HEALTHCHECK --interval=30s --start-period=60s CMD curl -fs ${SOCKET:+--unix-socket $SOCKET} http://127.0.0.1:8787/api/salud || exit 1
 CMD ["node", "server.ts"]

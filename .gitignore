@@ -4,3 +4,6 @@ dist/
 *.log
 # Generados con esbuild (ver README del spike)
 spikes/*/public/*.js
+.run/
+spikes/*/public/*.bin
+spikes/*/build/

@@ -1,6 +1,6 @@
 # Learn Micro: estado y próximos pasos
 
-Actualizado: 2026-12-25. Leer primero este archivo; luego `docs/PLAN.md` y `docs/adr/0001-motor-uno.md`.
+Actualizado: 2026-12-26. Leer primero este archivo; luego `docs/PLAN.md` y `docs/adr/`.
 
 ## Qué es
 Simulador web de circuitos y lecciones (Arduino, ESP32, Pico, Robótica) para estudiantes de 10 y 11, y pieza de portafolio.
@@ -29,7 +29,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 **Lección 02 del Uno (fase 1):** `apps/web`, con `packages/{core-circuit,sim,lessons}`. `npm install`, `npm run dev`.
 - Cablear con ratón, dedo o teclado; ejecutar; monitor serial en los dos sentidos; error sin resistencia y otros ocho.
 - Escritorio, 1366x640, móvil y tema oscuro. El circuito y el avance se guardan en `localStorage`.
-- `npm test`: reglas eléctricas, motor y lección. `npm run test:e2e`: 16 recorridos en Chrome y 6 pruebas del compilador (antes, `npm run compiler`).
+- `npm test`: reglas eléctricas, motor y lección. `npm run test:e2e`: 16 recorridos en Chrome y 8 pruebas del compilador (antes, `npm run compiler`).
 - `tools/compile-sketches.sh` recompila los `.ino` (necesita la imagen `lm-s1-compiler`).
 - Se usan workspaces de npm, no pnpm: pnpm no está instalado.
 - Falta la prueba de aceptación de la fase 1: que un estudiante la termine sin ayuda.
@@ -37,8 +37,8 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 **Mover y doblar (2026-12-25):** las piezas se arrastran o van con Mayús+flechas; la resistencia gira por sus patas; los cables se doblan arrastrándolos (hasta 12 dobleces) y sus extremos se reconectan.
 
 **Fase 2 (2026-12-25), en local:**
-- `apps/compiler`: servicio con arduino-cli. `npm run compiler` lo arranca en Docker en 127.0.0.1:8787; Vite le pasa `/api`. Compila en 1 a 2 s y guarda en memoria lo ya compilado.
-- Aislamiento: sin privilegios, disco de solo lectura con `/tmp` temporal, límites de CPU, memoria, procesos y tiempo, solo Servo y librerías básicas, 120 peticiones por minuto e IP.
+- `apps/compiler`: servicio con arduino-cli. `npm run compiler` lo arranca en Docker; Vite le pasa `/api` por el socket `.run/compilador.sock`. Compila en 1 a 2 s y guarda en memoria lo ya compilado.
+- Aislamiento: **sin red** (solo se le habla por el socket), sin privilegios, disco de solo lectura con `/tmp` temporal, límites de CPU, memoria, procesos y tiempo, solo Servo y librerías básicas, 120 peticiones por minuto e IP (la que anota el proxy, no la que diga el navegador).
 - Editor con CodeMirror: errores en español con su línea, Restaurar, y el código cambiado se guarda. Sin servidor, el programa original de la lección sigue funcionando.
 - Exportar e importar progreso en Ajustes. Un archivo se acepta entero o se rechaza; importar nunca ejecuta el código.
 
@@ -50,16 +50,21 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 - Solo está el Arduino Uno: el ESP32 en 3D llega con su lección.
 - Falta medirlo en un equipo modesto con gráfica integrada.
 
-**Falta antes de desplegar el compilador:** el contenedor conserva acceso a la red (el plan pide «sin red»); detrás de un proxy, el límite por IP vería solo la del proxy; falta DHT.
+**Prueba S2, Pico (2026-12-26): pasa.** MicroPython oficial en el navegador, 301 kB y 90 ms de arranque; sin servidor. Ver `docs/adr/0002-motor-pico.md`. Aún no está en la app.
+
+**Prueba S3, ESP32 (2026-12-26): pasa; puede entrar en la v1.** Programas de Arduino sin modificar en el navegador, en tiempo real. Descarga de 1,5 a 2,1 MB comprimida; compilar tarda 6 s (14 a 20 la primera vez). Ver `docs/adr/0003-motor-esp32.md`. Aún no está en la app. La imagen local `lm-s3-compiler` ocupa 7,2 GB.
+
+**Falta para desplegar el compilador:** decidir dónde. Necesita un sitio con Docker donde el proxy y el compilador compartan una carpeta (el socket). La librería DHT se añade con su lección.
 
 **Limitaciones a propósito:** Botón, Potenciómetro, HC-SR04 y Servo salen apagados en el cajón; no hay inicio ni lección 03, y por eso no está la flecha de volver.
 
-**Sin hacer todavía:** S2 (Pico), S3 (ESP32). Repositorio: github.com/mauriciomartinez0/learn-micro (rama main). **GitHub lo muestra como público** (visto el 2026-12-25), aunque aquí constaba como privado: el usuario debe decidir. Nada desplegado.
+**Repositorio:** github.com/mauriciomartinez0/learn-micro (rama main). **GitHub lo muestra como público** (visto el 2026-12-25), aunque aquí constaba como privado: el usuario debe decidir. Nada desplegado.
 
 ## Próximos pasos
-1. **Cerrar la fase 2:** quitar la red al compilador y decidir dónde desplegarlo.
-2. **S2, Pico** y **S3, ESP32:** pruebas de motor, con ADR 0002 y 0003. Si el ESP32 falla, v1.1.
-3. Seguir con las fases 3 a 5 de `PLAN.md`.
+1. **Pico en la app:** motor en `packages/sim`, placa en 2D y 3D, y su primera lección. Va primero porque no necesita compilador.
+2. **ESP32 en la app:** lo mismo, más su imagen de compilador recortada.
+3. Decidir dónde desplegar el compilador (con el ESP32 necesita más disco y procesador).
+4. Seguir con las fases 3 a 5 de `PLAN.md`.
 
 No hacer público el repositorio sin que el usuario lo pida.
 

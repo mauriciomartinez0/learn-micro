@@ -1,0 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { Pico } from './pico.ts';
+const f = (n: string) => new Uint8Array(readFileSync(new URL(`../public/${n}`, import.meta.url)));
+const p = new Pico(f('bootrom.bin'), f('micropython.bin'));
+p.slow = Number(process.env.SLOW ?? 1);
+while (!p.ready) p.runNanos(1e6);
+p.start('from machine import Pin\nb = Pin(14, Pin.IN, Pin.PULL_UP)\nl = Pin(15, Pin.OUT)\nwhile True:\n    l.value(b.value())\n');
+p.runNanos(100e6);
+const t = performance.now(), i = p.insns; p.runNanos(600e6); const ms = performance.now() - t;
+console.log((600 / ms).toFixed(3) + 'x', ((p.insns - i) / ms / 1000).toFixed(1) + ' Minsn/s');

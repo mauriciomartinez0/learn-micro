@@ -8,12 +8,12 @@ Estado: **aprobado** (propuesto el 2026-11-29). Diseño: archivo de Penpot `Lear
 |---|---|---|
 | Lecciones abiertas, sin candados | Sí | Sí |
 | Simulador Uno y Pico | Sí | Sí |
-| Simulador ESP32 | Solo si pasa el spike S3 | Sí |
+| Simulador ESP32 | Sí: S3 pasó (ADR 0003) | Sí |
 | Robótica (sobre Uno) | Sí | Sí |
 | Cuentas | No: progreso en el navegador, exportar e importar | Código de clase + apodo + PIN |
 | Panel del profesor | No | Sí |
 
-Fuera de la v1: edición libre con cualquier librería de Arduino, Wi-Fi y Bluetooth simulados, 3D.
+Fuera de la v1: edición libre con cualquier librería de Arduino, Wi-Fi y Bluetooth simulados. (El 3D se añadió a petición del usuario el 2026-12-25.)
 Las cantidades de lecciones del diseño (8/6/6/5) son propuesta; se ajustan al plan de clase.
 
 ## 2. Qué se comprobó (2026-11-29)
@@ -22,7 +22,7 @@ Las cantidades de lecciones del diseño (8/6/6/5) son propuesta; se ajustan al p
 |---|---|---|
 | `wokwi/avr8js` | MIT, activo. Ejecuta código máquina AVR ya compilado; no compila | Motor del Uno |
 | `wokwi/rp2040js` | MIT, activo. Corre MicroPython (documentado en Node). Sistema de archivos de solo lectura | Motor de la Pico, sujeto a S2 |
-| `mikroverk/esp32sim` | MIT, Rust → WASM. ESP32 clásico "early" según un artículo de terceros; no leímos su documentación | Candidato ESP32, sujeto a S3 |
+| `mikroverk/esp32sim` | MIT, Rust → WASM. ESP32 clásico "early" según su documentación | Motor ESP32 propuesto (ADR 0003) |
 | `davidmonterocrespo24/velxio` | AGPLv3 según su artículo. ESP32 corre en el servidor con QEMU | No usar su código |
 | `sfranzyshen/ASTI` | Licencia de código disponible o AGPLv3 | No usar |
 | `vittascience/local-arduino-compilator` | avr-gcc en v86; sin licencia visible, inmaduro | No usar |
@@ -64,7 +64,7 @@ Recibe código no confiable: contenedor sin red, usuario sin privilegios, disco 
 | S2 | ¿MicroPython en rp2040js dentro del navegador? | Parpadeo en GP15; arranque y descarga medidos y tolerables |
 | S3 | ¿ESP32 clásico con esp32sim y firmware de Arduino? | GPIO23 parpadea y Serial funciona sin parches propios grandes |
 
-Si S3 falla, la ruta ESP32 sale en la v1.1 y en la v1 se anuncia como "próximamente"; no se finge con otro motor.
+S3 pasó el 2026-12-26 (ADR 0003). El plan si hubiera fallado: la ruta ESP32 sale en la v1.1 y en la v1 se anuncia como "próximamente"; no se finge con otro motor.
 
 ## 5. Fases
 

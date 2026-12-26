@@ -1,0 +1,2 @@
+{ "name": "s3-esp32", "private": true, "type": "module",
+  "scripts": { "engine": "engine/build.sh", "compile": "for s in parpadeo pulso extras sinpausa; do ./compile.sh $s || exit 1; done", "test": "node --test src/*.test.mjs" } }

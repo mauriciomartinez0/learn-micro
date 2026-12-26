@@ -1,7 +1,10 @@
+import { chmodSync, rmSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { MAX_SOURCE } from './check.ts';
 import { Busy, compile } from './compile.ts';
 
+/** Con SOCKET no hace falta red: solo el proxy de al lado puede hablar con el compilador. */
+const SOCKET = process.env.SOCKET;
 const PORT = Number(process.env.PORT ?? 8787);
 /** Un colegio entero puede salir por una sola IP, por eso el límite es holgado. */
 const PER_MINUTE = Number(process.env.PER_MINUTE ?? 120);
@@ -9,6 +12,13 @@ const MAX_BODY = MAX_SOURCE * 4;
 
 const hits = new Map<string, number>();
 setInterval(() => hits.clear(), 60_000).unref();
+
+/**
+ * Quién pide. Por el socket solo llega el proxy, que anota al final la dirección que él vio;
+ * lo anterior lo puede inventar el navegador. Por TCP la cabecera no se cree.
+ */
+const client = (req: IncomingMessage) =>
+  SOCKET ? String(req.headers['x-forwarded-for'] ?? '').split(',').at(-1)!.trim() : req.socket.remoteAddress ?? '';
 
 const reply = (res: ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
@@ -28,7 +38,7 @@ const server = createServer(async (req, res) => {
     if (req.url !== '/api/compilar') return reply(res, 404, { error: 'No existe' });
     if (req.method !== 'POST') return reply(res, 405, { error: 'Usa POST' });
     if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) return reply(res, 415, { error: 'Se espera JSON' });
-    const ip = req.socket.remoteAddress ?? '';
+    const ip = client(req);
     const n = (hits.get(ip) ?? 0) + 1;
     hits.set(ip, n);
     if (n > PER_MINUTE) return reply(res, 429, { error: 'Demasiadas compilaciones seguidas. Espera un minuto.' });
@@ -46,7 +56,10 @@ const server = createServer(async (req, res) => {
   }
 });
 server.requestTimeout = 10_000;
-server.listen(PORT, () => console.log(`compilador en :${PORT}`));
+if (SOCKET) {
+  rmSync(SOCKET, { force: true });
+  server.listen(SOCKET, () => { chmodSync(SOCKET, 0o666); console.log(`compilador en ${SOCKET}`); });
+} else server.listen(PORT, () => console.log(`compilador en :${PORT}`));
 
 // Compila el núcleo de Arduino al arrancar, para que el primer estudiante no espere.
 compile('#include <Servo.h>\nServo s;\nvoid setup() { s.attach(9); Serial.begin(9600); }\nvoid loop() {}\n')

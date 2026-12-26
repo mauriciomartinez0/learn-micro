@@ -1,0 +1,90 @@
+diff -ruN a/esp32/src/adc.rs b/esp32/src/adc.rs
+--- a/esp32/src/adc.rs	2026-12-26 13:13:26.310608818 -0500
++++ b/esp32/src/adc.rs	2026-12-26 13:13:26.325070611 -0500
+@@ -110,6 +110,16 @@
+         })
+     }
+ 
++    /// RTC_IO pulls as (up, down) masks: RUE and, on the next bit, RDE (rtc_io_reg.h).
++    pub fn rtc_pulls(&self) -> (u64, u64) {
++        const PULLS: [(u8, u32, u32); 12] = [(25, 0x84, 27), (26, 0x88, 27), (32, 0x8c, 22), (33, 0x8c, 27),
++            (4, 0x94, 27), (0, 0x98, 27), (2, 0x9c, 27), (15, 0xa0, 27), (13, 0xa4, 27), (12, 0xa8, 27), (14, 0xac, 27), (27, 0xb0, 27)];
++        PULLS.iter().fold((0, 0), |(up, down), &(pin, off, rue)| {
++            let v = u64::from(self.rtc_io.read(off) >> rue);
++            (up | (v & 1) << pin, down | (v >> 1 & 1) << pin)
++        })
++    }
++
+     pub fn dac_outputs(&self) -> Vec<(u8, u32)> {
+         (0..2)
+             .filter_map(|channel| {
+diff -ruN a/esp32/src/board/mod.rs b/esp32/src/board/mod.rs
+--- a/esp32/src/board/mod.rs	2026-12-26 13:13:26.312262839 -0500
++++ b/esp32/src/board/mod.rs	2026-12-26 13:13:26.324594234 -0500
+@@ -6,6 +6,7 @@
+ //! - `RosDriver` — Waveshare's ROS Driver for Robots (UGV Rover): motors, encoders, OLED, INA219, pan-tilt servos
+ //! - `NoBoard` — a bare module (`none`, `bare`, `esp32dev`): nothing on the pins, console only
+ //! - `esp32dev-loopback` — the SPI loopback fixture in `crate::spi`
++pub mod learn;
+ pub mod tdisplay;
+ pub mod aithinker;
+ pub mod ulanzi;
+@@ -44,6 +45,7 @@
+         { let _ = addr; return None; }
+     }
+     match name {
++        "learn" => Some(Box::new(learn::Learn::default())),
+         "none" | "bare" | "esp32dev" => Some(Box::new(esp_soc::NoBoard)),
+         "wroom32" | "esp32-wroom-32" => Some(Box::new(Wroom32)),
+         "ttgo-tdisplay" | "tdisplay" => Some(Box::new(TtgoTDisplay::new())),
+diff -ruN a/esp32/src/periph.rs b/esp32/src/periph.rs
+--- a/esp32/src/periph.rs	2026-12-26 13:13:26.309661829 -0500
++++ b/esp32/src/periph.rs	2026-12-26 13:13:26.325502035 -0500
+@@ -236,6 +236,7 @@
+     signal_out: [bool; 256],
+     signal_oe: [bool; 256],
+     rtc_pads: u64,
++    rtc_pulls: (u64, u64),
+     // Derived on pad/configuration changes, never by the IRQ polling path.
+     level_pins: u64,
+     level_status: u64,
+@@ -262,6 +263,7 @@
+             signal_out: [false; 256],
+             signal_oe: [false; 256],
+             rtc_pads: 0,
++            rtc_pulls: (0, 0),
+             level_pins: 0,
+             level_status: 0,
+             irq_routes: [0; 4],
+@@ -437,6 +439,8 @@
+     /// RTC_IO's, not modelled) and on GPIO 34 and up (no pulls).
+     fn pull_level(&self, pin: usize) -> Option<bool> {
+         if pin >= 34 || self.rtc_pads & (1 << pin) != 0 { return None; }
++        if self.rtc_pulls.0 & (1 << pin) != 0 { return Some(true); }
++        if self.rtc_pulls.1 & (1 << pin) != 0 { return Some(false); }
+         let cfg = self.mux(pin);
+         if cfg & (1 << 8) != 0 { Some(true) } else if cfg & (1 << 7) != 0 { Some(false) } else { None }
+     }
+@@ -1070,6 +1074,10 @@
+                 let old = self.gpio.driven_levels();
+                 mmio::write32(self, addr, v);
+                 self.gpio.rtc_pads = self.adc.rtc_pad_mask();
++                let pulls = self.adc.rtc_pulls();
++                let changed = (pulls.0 ^ self.gpio.rtc_pulls.0) | (pulls.1 ^ self.gpio.rtc_pulls.1);
++                self.gpio.rtc_pulls = pulls;
++                for pin in 0..34 { if changed & (1 << pin) != 0 { self.gpio.sync_pull(pin); } }
+                 self.gpio.refresh_level_status();
+                 self.gpio.note_driven(old);
+                 return;
+diff -ruN a/wasm/src/lib.rs b/wasm/src/lib.rs
+--- a/wasm/src/lib.rs	2026-12-26 13:13:26.311425276 -0500
++++ b/wasm/src/lib.rs	2026-12-26 13:13:26.324895316 -0500
+@@ -15,6 +15,8 @@
+ mod network;
+ mod ethernet;
+ mod nat;
++mod learn;
++pub use learn::*;
+ mod ble;
+ pub use ble::*;
+ pub use ethernet::*;

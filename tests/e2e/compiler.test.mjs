@@ -1,11 +1,23 @@
 // Prueba el compilador real. Necesita `npm run compiler`.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { request } from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { Uno } from '../../packages/sim/src/uno.ts';
 
-const URL_ = process.env.COMPILER ?? 'http://127.0.0.1:8787';
-const post = (body, headers = { 'content-type': 'application/json' }) => fetch(`${URL_}/api/compilar`, { method: 'POST', headers, body });
+const socketPath = fileURLToPath(new URL('../../.run/compilador.sock', import.meta.url));
+const ask = (method, body, headers = {}) => new Promise((resolve, reject) => {
+  const req = request({ socketPath, path: '/api/compilar', method, headers }, async (res) => {
+    let text = '';
+    for await (const c of res) text += c;
+    resolve({ status: res.statusCode, ok: res.statusCode === 200, json: () => JSON.parse(text) });
+  });
+  req.on('error', reject);
+  req.end(body);
+});
+const post = (body, headers = { 'content-type': 'application/json' }) => ask('POST', body, headers);
 const compile = async (source) => { const r = await post(JSON.stringify({ source })); assert.equal(r.status, 200); return r.json(); };
 const wrap = (loop, top = '') => `${top}\nvoid setup() { Serial.begin(9600); }\nvoid loop() { ${loop} }\n`;
 
@@ -52,6 +64,18 @@ describe('compilador', { concurrency: 2 }, () => {
     assert.equal((await post('no json')).status, 400);
     assert.equal((await post('{}', { 'content-type': 'text/plain' })).status, 415);
     assert.equal((await post(JSON.stringify({ source: 'a'.repeat(30_000) }))).status, 413);
-    assert.equal((await fetch(`${URL_}/api/compilar`)).status, 405);
+    assert.equal((await ask('GET')).status, 405);
+  });
+  it('no tiene red', () => {
+    const inside = (...a) => execFileSync('docker', ['exec', 'learn-micro-compiler', ...a], { encoding: 'utf8' }).trim();
+    assert.equal(inside('ls', '/sys/class/net'), 'lo');
+  });
+  it('el límite por minuto es de cada estudiante, y no se esquiva con cabeceras', async () => {
+    const from = (ip) => post('{}', { 'content-type': 'application/json', 'x-forwarded-for': ip });
+    const seen = [];
+    for (let i = 0; i < 125; i++) seen.push((await from(`10.0.0.${i}, 203.0.113.7`)).status);
+    assert.equal(seen[0], 400);
+    assert.equal(seen.at(-1), 429);
+    assert.equal((await from('203.0.113.8')).status, 400, 'los demás siguen');
   });
 });

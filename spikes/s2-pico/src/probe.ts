@@ -1,0 +1,17 @@
+import { readFileSync } from 'node:fs';
+import { Pico } from './pico.ts';
+const f = (n: string) => new Uint8Array(readFileSync(new URL(`../public/${n}`, import.meta.url)));
+let t = performance.now();
+const p = new Pico(f('bootrom.bin'), f('micropython.bin'));
+const limit = Date.now() + 40_000;
+while (!p.ready && Date.now() < limit) p.runNanos(1e6);
+console.log('arranque:', p.ready, 'sim ms', (p.clock.nanos / 1e6).toFixed(0), 'real ms', (performance.now() - t).toFixed(0), 'insns', p.insns);
+const lines: string[] = [], pins: string[] = [];
+p.onSerial = (l) => lines.push(`${l.ms.toFixed(1)} ${l.text}`);
+p.onPin = (n, h, ms) => { if (n === 15) pins.push(`${ms.toFixed(1)}:${h ? 1 : 0}`); };
+let end: string | null = null; p.onEnd = (e) => { end = e; };
+p.start('from machine import Pin\nfrom time import sleep\nled = Pin(15, Pin.OUT)\nwhile True:\n    led.on()\n    print("LED encendido")\n    sleep(1)\n    led.off()\n    print("LED apagado")\n    sleep(1)\n');
+t = performance.now(); const i0 = p.insns, n0 = p.clock.nanos;
+for (let i = 0; i < 5000 && end === null; i++) p.runNanos(1e6);
+const real = performance.now() - t;
+console.log({ lines, pins, end, real: Math.round(real), vel: ((p.clock.nanos - n0) / 1e6 / real).toFixed(1), insns: p.insns - i0 });
