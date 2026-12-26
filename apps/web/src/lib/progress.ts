@@ -1,16 +1,17 @@
 import type { Circuit, Part, Wire } from '@learn-micro/core-circuit';
 import { isPoint } from '../bench/points';
+import { MAX_CODE } from './compile';
 
 export type XY = { x: number; y: number };
 /** `bends`: dobleces que puso el estudiante, de `from` a `to`. Sin ellos, el cable se traza solo. */
 export type BenchWire = Wire & { tone: number; bends?: XY[] };
 export const MAX_BENDS = 12;
 export type Bench = { parts: Part[]; wires: BenchWire[] };
-export type Progress = { version: 1; done: string[]; benches: Record<string, Bench> };
+export type Progress = { version: 1; done: string[]; benches: Record<string, Bench>; /** Programas cambiados por el estudiante. */ code: Record<string, string> };
 
 const KEY = 'learn-micro';
 export const emptyBench = (): Bench => ({ parts: [], wires: [] });
-const empty = (): Progress => ({ version: 1, done: [], benches: {} });
+export const empty = (): Progress => ({ version: 1, done: [], benches: {}, code: {} });
 
 const isPart = (p: Part) => typeof p?.id === 'string' && (p.kind === 'led'
   ? isPoint(p.anode) && isPoint(p.cathode)
@@ -19,23 +20,49 @@ const isBend = (b: XY) => [b?.x, b?.y].every((n) => typeof n === 'number' && Mat
 const isWire = (w: BenchWire) => typeof w?.id === 'string' && isPoint(w.from) && isPoint(w.to) && Number.isInteger(w.tone)
   && (w.bends === undefined || (Array.isArray(w.bends) && w.bends.length <= MAX_BENDS && w.bends.every(isBend)));
 
+const LESSON = /^[a-z]+-\d\d$/;
+const entries = (o: unknown) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.entries(o as Record<string, unknown>) : []);
+const unique = (xs: { id: string }[]) => new Set(xs.map((x) => x.id)).size === xs.length;
+
+/** Valida un progreso. `clean` es falso si hubo que descartar algo. */
+export function readProgress(raw: unknown): { progress: Progress; clean: boolean } | null {
+  const r = raw as Partial<Record<keyof Progress, unknown>> | null;
+  if (r?.version !== 1) return null;
+  const progress = empty();
+  let clean = Array.isArray(r.done) && !!r.benches && typeof r.benches === 'object';
+  for (const d of Array.isArray(r.done) ? r.done : []) {
+    if (typeof d === 'string' && LESSON.test(d) && !progress.done.includes(d)) progress.done.push(d); else clean = false;
+  }
+  for (const [id, b] of entries(r.benches)) {
+    const { parts, wires } = (b ?? {}) as Partial<Circuit>;
+    if (!LESSON.test(id) || !Array.isArray(parts) || !Array.isArray(wires)) { clean = false; continue; }
+    const bench = { parts: parts.filter(isPart), wires: (wires as BenchWire[]).filter(isWire) };
+    if (bench.parts.length !== parts.length || bench.wires.length !== wires.length || !unique(bench.parts) || !unique(bench.wires)) clean = false;
+    progress.benches[id] = bench;
+  }
+  for (const [id, c] of entries(r.code)) {
+    if (LESSON.test(id) && typeof c === 'string' && c.length <= MAX_CODE) progress.code[id] = c; else clean = false;
+  }
+  return { progress, clean };
+}
 /** Lee el progreso guardado. Lo que no sea válido se descarta en vez de romper la página. */
 export function loadProgress(): Progress {
-  try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    if (raw?.version !== 1) return empty();
-    const benches: Progress['benches'] = {};
-    for (const [id, b] of Object.entries((raw.benches ?? {}) as Record<string, Circuit>)) {
-      if (Array.isArray(b?.parts) && Array.isArray(b?.wires)) {
-        benches[id] = { parts: b.parts.filter(isPart), wires: (b.wires as BenchWire[]).filter(isWire) };
-      }
-    }
-    return { version: 1, done: Array.isArray(raw.done) ? raw.done.filter((d: unknown) => typeof d === 'string') : [], benches };
-  } catch { return empty(); }
+  try { return readProgress(JSON.parse(localStorage.getItem(KEY) ?? 'null'))?.progress ?? empty(); } catch { return empty(); }
+}
+
+export const FILE_NAME = 'progreso-learn-micro.json';
+const MAX_FILE = 1_000_000;
+export function exportProgress(p: Progress) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = FILE_NAME; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+/** Un archivo se acepta entero o no se acepta: importar a medias haría perder trabajo sin avisar. */
+export async function readFile(file: File): Promise<Progress | null> {
+  if (file.size > MAX_FILE) return null;
+  try { const r = readProgress(JSON.parse(await file.text())); return r?.clean ? r.progress : null; } catch { return null; }
 }
 export function saveProgress(p: Progress) {
   try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* Sin almacenamiento, la lección sigue funcionando. */ }
-}
-export function clearProgress() {
-  try { localStorage.removeItem(KEY); } catch { /* nada que borrar */ }
 }

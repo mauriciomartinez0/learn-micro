@@ -29,17 +29,35 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 **Lección 02 del Uno (fase 1):** `apps/web`, con `packages/{core-circuit,sim,lessons}`. `npm install`, `npm run dev`.
 - Cablear con ratón, dedo o teclado; ejecutar; monitor serial en los dos sentidos; error sin resistencia y otros ocho.
 - Escritorio, 1366x640, móvil y tema oscuro. El circuito y el avance se guardan en `localStorage`.
-- `npm test`: reglas eléctricas, motor y lección. `npm run test:e2e`: 6 recorridos en Chrome.
+- `npm test`: reglas eléctricas, motor y lección. `npm run test:e2e`: 16 recorridos en Chrome y 6 pruebas del compilador (antes, `npm run compiler`).
 - `tools/compile-sketches.sh` recompila los `.ino` (necesita la imagen `lm-s1-compiler`).
 - Se usan workspaces de npm, no pnpm: pnpm no está instalado.
 - Falta la prueba de aceptación de la fase 1: que un estudiante la termine sin ayuda.
 
-**Limitaciones a propósito:** el código es de solo lectura (editar necesita el compilador, fase 2); Botón, Potenciómetro, HC-SR04 y Servo salen apagados en el cajón; no hay inicio ni lección 03, y por eso no está la flecha de volver.
+**Mover y doblar (2026-12-25):** las piezas se arrastran o van con Mayús+flechas; la resistencia gira por sus patas; los cables se doblan arrastrándolos (hasta 12 dobleces) y sus extremos se reconectan.
 
-**Sin hacer todavía:** S2 (Pico), S3 (ESP32). Repositorio privado: github.com/mauriciomartinez0/learn-micro (rama main). Nada desplegado.
+**Fase 2 (2026-12-25), en local:**
+- `apps/compiler`: servicio con arduino-cli. `npm run compiler` lo arranca en Docker en 127.0.0.1:8787; Vite le pasa `/api`. Compila en 1 a 2 s y guarda en memoria lo ya compilado.
+- Aislamiento: sin privilegios, disco de solo lectura con `/tmp` temporal, límites de CPU, memoria, procesos y tiempo, solo Servo y librerías básicas, 120 peticiones por minuto e IP.
+- Editor con CodeMirror: errores en español con su línea, Restaurar, y el código cambiado se guarda. Sin servidor, el programa original de la lección sigue funcionando.
+- Exportar e importar progreso en Ajustes. Un archivo se acepta entero o se rechaza; importar nunca ejecuta el código.
+
+**Vista 3D (2026-12-25):** interruptor 2D/3D sobre el tapete; se recuerda la elección. `apps/web/src/space`, con three.js (se descarga solo al pasar a 3D, unos 160 kB).
+- Referencia del usuario: learn-esp32.vercel.app. Modelos y textos propios, hechos con código y a escala.
+- Al pasar el cursor (o tocar, o con el teclado) se explica cada pin, agujero, componente y cable. En el protoboard se iluminan los cinco agujeros unidos.
+- Se arma igual que en 2D: `bench/useBench.ts` tiene la lógica común; `Flat.tsx` y `Space.tsx` solo dibujan. Arrastrar el fondo gira, botón derecho o Mayús desplaza, rueda o dos dedos acercan, Q y E giran.
+- El botón RESET de la placa reinicia el programa en marcha.
+- Solo está el Arduino Uno: el ESP32 en 3D llega con su lección.
+- Falta medirlo en un equipo modesto con gráfica integrada.
+
+**Falta antes de desplegar el compilador:** el contenedor conserva acceso a la red (el plan pide «sin red»); detrás de un proxy, el límite por IP vería solo la del proxy; falta DHT.
+
+**Limitaciones a propósito:** Botón, Potenciómetro, HC-SR04 y Servo salen apagados en el cajón; no hay inicio ni lección 03, y por eso no está la flecha de volver.
+
+**Sin hacer todavía:** S2 (Pico), S3 (ESP32). Repositorio: github.com/mauriciomartinez0/learn-micro (rama main). **GitHub lo muestra como público** (visto el 2026-12-25), aunque aquí constaba como privado: el usuario debe decidir. Nada desplegado.
 
 ## Próximos pasos
-1. **Fase 2:** servicio de compilación, editor con CodeMirror, exportar e importar progreso.
+1. **Cerrar la fase 2:** quitar la red al compilador y decidir dónde desplegarlo.
 2. **S2, Pico** y **S3, ESP32:** pruebas de motor, con ADR 0002 y 0003. Si el ESP32 falla, v1.1.
 3. Seguir con las fases 3 a 5 de `PLAN.md`.
 

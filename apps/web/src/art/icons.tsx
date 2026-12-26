@@ -12,6 +12,7 @@ const ICONS = {
   plus: { size: 22, art: <><path d="M11 4.58L11 17.41M4.59 11L17.42 11" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></> },
   minus: { size: 22, art: <><path d="M4.59 11L17.42 11" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></> },
   fit: { size: 22, art: <><path d="M3.67 8.25L3.67 3.66L8.25 3.66M13.75 3.66L18.34 3.66L18.34 8.25M18.34 13.75L18.34 18.33L13.75 18.33M8.25 18.33L3.67 18.33L3.67 13.75" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></> },
+  tag: { size: 20, art: <><path d="M3.2 3.2L10 3.2L17 10.2L10.2 17L3.2 10Z" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round"/><ellipse cx="7" cy="7" rx="1.5" ry="1.5" fill="currentColor"/></> },
   list: { size: 20, art: <><path d="M7.5 5L17.5 5M7.5 10L17.5 10M7.5 15L17.5 15M3.33 5L3.75 5M3.33 10L3.75 10M3.33 15L3.75 15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></> },
   chip: { size: 20, art: <><rect x="5.83" y="5.83" width="8.33" height="8.33" rx="1.5" fill="currentColor"/><path d="M7.5 2.5L7.5 5.83M12.5 2.5L12.5 5.83M7.5 14.16L7.5 17.5M12.5 14.16L12.5 17.5M2.5 7.5L5.83 7.5M2.5 12.5L5.83 12.5M14.16 7.5L17.5 7.5M14.16 12.5L17.5 12.5" fill="none" stroke="currentColor" strokeWidth="2"/></> },
 };

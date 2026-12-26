@@ -1,0 +1,29 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { checkSource, parseErrors } from './check.ts';
+
+const err = (line: number, col: number, m: string) => `/tmp/c-1/programa/programa.ino:${line}:${col}: error: ${m}`;
+
+test('solo se incluyen librerías conocidas', () => {
+  assert.deepEqual(checkSource('#include <Servo.h>\n  #  include "Servo.h" // ok\n// #include "/etc/passwd"\nvoid setup(){}'), []);
+  for (const bad of ['#include "/etc/passwd"', '#include </proc/self/environ>', '%:include "/etc/passwd"', '#include RUTA', '/**/#include "../x.h"', '#include_next <x>']) {
+    assert.equal(checkSource(`int a;\n${bad}`)[0]?.line, 2, bad);
+  }
+  assert.equal(checkSource('#inc\\\nlude "/etc/passwd"').length, 1);
+});
+test('ensamblador no, pero la palabra en un texto sí', () => {
+  assert.equal(checkSource('void setup(){ asm("nop"); }').length, 1);
+  assert.deepEqual(checkSource('void setup(){ Serial.println("asm es ensamblador"); }'), []);
+});
+test('el punto y coma se señala en la línea donde falta', () => {
+  const src = 'void setup() {\n  pinMode(13, OUTPUT)\n  // nota\n\n  Serial.begin(9600);\n}';
+  assert.deepEqual(parseErrors(err(5, 3, "expected ';' before 'Serial'"), src), [{ line: 2, column: 22, message: 'Falta un punto y coma (;) al final de esta línea.' }]);
+});
+test('errores traducidos, sin repetir línea y sin rutas del servidor', () => {
+  const src = 'a\nb\nc';
+  const out = [err(2, 1, "'digitalwrite' was not declared in this scope"), err(2, 9, 'otro'), '/home/builder/x.h:1:1: error: secreto', err(3, 1, 'algo raro')].join('\n');
+  const got = parseErrors(out, src);
+  assert.deepEqual(got.map((e) => e.line), [2, 3]);
+  assert.match(got[0].message, /«digitalwrite» no existe/);
+  assert.ok(!JSON.stringify(got).includes('secreto'));
+});

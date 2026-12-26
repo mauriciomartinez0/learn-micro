@@ -1,0 +1,390 @@
+import {
+  AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, EdgesGeometry,
+  ExtrudeGeometry, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, Path, Quaternion, RepeatWrapping,
+  RingGeometry, Shape, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry, TubeGeometry, Vector3, type Material, type Texture,
+} from 'three';
+import type { Part, Point } from '@learn-micro/core-circuit';
+import type { BenchWire } from '../lib/progress';
+import { HOLES, spot } from '../bench/points';
+import { pinLabel, wireRole } from '../bench/pieces';
+
+/**
+ * Modelos propios, en las mismas coordenadas del tapete: x a la derecha, z hacia abajo del dibujo, y hacia arriba.
+ * Un paso (14) son 2,54 mm, así que todo está a escala.
+ */
+export const Y = { pcb: 23, header: 70, proto: 47, wire: 118 };
+/** Altura de un agujero o un pin. */
+export const topOf = (p: Point) => (p.startsWith('uno.') ? Y.header : Y.proto);
+export const at = (p: { x: number; y: number }, y: number) => new Vector3(p.x, y, p.y);
+
+const TEXT = '"Atkinson Hyperlegible Mono Variable", ui-monospace, monospace';
+const TITLE = '"Bricolage Grotesque Variable", system-ui, sans-serif';
+export const noRay = <T extends Object3D>(o: T): T => { o.raycast = () => {}; return o; };
+const lambert = (color: string, more = {}) => new MeshLambertMaterial({ color, ...more });
+
+/** Sólido con sombra y aristas marcadas. */
+function solid(geometry: BufferGeometry, material: Material | Material[], edges = 0.4): Mesh {
+  const m = new Mesh(geometry, material);
+  m.castShadow = m.receiveShadow = true;
+  if (edges) m.add(noRay(new LineSegments(new EdgesGeometry(geometry, 35), new LineBasicMaterial({ color: '#06100e', transparent: true, opacity: edges }))));
+  return m;
+}
+const place = <T extends Object3D>(o: T, x: number, y: number, z: number): T => { o.position.set(x, y, z); return o; };
+/** Caja dada por su rectángulo en el tapete, su base y su alto. */
+const box = (x: number, z: number, w: number, d: number, y: number, h: number, m: Material | Material[], edges?: number) =>
+  place(solid(new BoxGeometry(w, h, d), m, edges), x + w / 2, y + h / 2, z + d / 2);
+const tube = (x: number, z: number, r: number, y: number, h: number, color: string, sides = 28) =>
+  place(solid(new CylinderGeometry(r, r, h, sides), lambert(color)), x, y + h / 2, z);
+function rod(a: Vector3, b: Vector3, r: number, m: Material) {
+  const o = new Mesh(new CylinderGeometry(r, r, a.distanceTo(b), 8), m);
+  o.position.copy(a).add(b).multiplyScalar(0.5);
+  o.quaternion.copy(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), b.clone().sub(a).normalize()));
+  o.castShadow = true;
+  return o;
+}
+
+type Draw = (c: CanvasRenderingContext2D) => void;
+/** Texturas dibujadas aquí mismo. Se vuelven a dibujar cuando llegan las fuentes. */
+export class Prints {
+  private all: (() => void)[] = [];
+  make(w: number, h: number, scale: number, draw: Draw): CanvasTexture {
+    const el = document.createElement('canvas');
+    el.width = Math.round(w * scale);
+    el.height = Math.round(h * scale);
+    const c = el.getContext('2d')!;
+    const t = new CanvasTexture(el);
+    t.colorSpace = SRGBColorSpace;
+    t.anisotropy = 8;
+    const paint = () => { c.setTransform(scale, 0, 0, scale, 0, 0); c.clearRect(0, 0, w, h); draw(c); t.needsUpdate = true; };
+    paint();
+    this.all.push(paint);
+    return t;
+  }
+  async fonts() {
+    await Promise.all([document.fonts.load(`600 10px ${TEXT}`), document.fonts.load(`700 20px ${TITLE}`)]).catch(() => {});
+    this.all.forEach((p) => p());
+  }
+}
+
+const roundRect = (x: number, z: number, w: number, d: number, r: [number, number, number, number]) => {
+  // Las figuras se dibujan con y = -z, porque al acostarlas el eje se invierte.
+  const s = new Shape();
+  const [nw, ne, se, sw] = r;
+  s.moveTo(x + nw, -z); s.lineTo(x + w - ne, -z); s.quadraticCurveTo(x + w, -z, x + w, -z - ne);
+  s.lineTo(x + w, -z - d + se); s.quadraticCurveTo(x + w, -z - d, x + w - se, -z - d);
+  s.lineTo(x + sw, -z - d); s.quadraticCurveTo(x, -z - d, x, -z - d + sw);
+  s.lineTo(x, -z - nw); s.quadraticCurveTo(x, -z, x + nw, -z);
+  return s;
+};
+function slab(shape: Shape, y: number, h: number, top: Material, side: Material, edges?: number) {
+  const g = new ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments: 10 });
+  g.rotateX(-Math.PI / 2);
+  return place(solid(g, [top, side], edges), 0, y, 0);
+}
+/** Ajusta una textura para que cubra ese rectángulo del tapete en una figura extruida. */
+function cover(t: Texture, x: number, z: number, w: number, d: number) {
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.repeat.set(1 / w, 1 / d);
+  t.offset.set(-x / w, (z + d) / d);
+  return t;
+}
+const named = (info: string, ...children: Object3D[]) => { const g = new Group(); g.userData.info = info; g.add(...children); return g; };
+
+const TEAL = '#00727a';
+const METAL = '#c3cbce';
+const GOLD = '#e0b64a';
+
+const HEADERS: { x: number; z: number; pins: (Point | null)[] }[] = [
+  { x: 277.6, z: 351, pins: ['SCL', 'SDA', 'AREF', 'GND1', '13', '12', '11', '10', '9', '8'] },
+  { x: 426, z: 351, pins: ['7', '6', '5', '4', '3', '2', '1', '0'] },
+  { x: 328, z: 617, pins: [null, 'IOREF', 'RESET', '3V3', '5V', 'GND2', 'GND3', 'VIN'] },
+  { x: 454, z: 617, pins: ['A0', 'A1', 'A2', 'A3', 'A4', 'A5'] },
+];
+
+export type Board = { group: Group; lamps: Record<'l' | 'tx' | 'on', MeshLambertMaterial> };
+export function buildUno(prints: Prints): Board {
+  const group = new Group();
+  const face = prints.make(378, 294, 5, (c) => {
+    c.translate(-181, -344);
+    c.fillStyle = TEAL; c.fillRect(181, 344, 378, 294);
+    c.strokeStyle = '#1b8a91'; c.lineWidth = 1.7;
+    c.stroke(new Path2D('M197.8 477L279 477L307 505L503 505M349 463L468 463M293 540L265 565.2L265 596M430 380L430 410L500 410M250 500L262 512L262 535'));
+    c.fillStyle = '#fff';
+    c.font = `600 10px ${TEXT}`;
+    for (const h of HEADERS) h.pins.forEach((p, i) => {
+      if (!p) return;
+      c.save();
+      c.translate(h.x + 7 + i * 14 + 3, h.z < 400 ? 369 : 613);
+      c.rotate(-Math.PI / 2);
+      c.textAlign = h.z < 400 ? 'right' : 'left';
+      c.fillText(pinLabel(`uno.${p}`), 0, 0);
+      c.restore();
+    });
+    c.textAlign = 'left';
+    c.font = `700 20px ${TITLE}`; c.fillText('UNO', 401, 451);
+    c.font = `600 8px ${TEXT}`;
+    for (const [t, x, y] of [['L', 349, 404], ['TX', 349, 431], ['RX', 349, 445], ['ON', 518, 434]] as const) c.fillText(t, x, y);
+    c.font = `600 7px ${TEXT}`; c.fillText('RESET', 200, 391);
+    c.strokeStyle = '#d9e4e5'; c.lineWidth = 3;
+    for (const [x, y] of MOUNTS) { c.beginPath(); c.arc(x, y, 10, 0, 7); c.stroke(); }
+  });
+  const outline = new Shape();
+  ([[181, 632.4], [186.59, 638], [545, 638], [545, 624], [559, 610], [559, 429.4], [545, 415.4], [545, 352.39], [536.6, 344], [186.59, 344], [181, 349.6]] as const)
+    .forEach(([x, z], i) => (i ? outline.lineTo(x, -z) : outline.moveTo(x, -z)));
+  for (const [x, z] of MOUNTS) { const h = new Path(); h.absarc(x, -z, 7.5, 0, Math.PI * 2, true); outline.holes.push(h); }
+  group.add(named('pcb', slab(outline, 14, 9, lambert('#fff', { map: cover(face, 181, 344, 378, 294) }), lambert('#003b40')),
+    ...[[200, 362], [200, 620], [530, 362], [530, 620]].map(([x, z]) => tube(x, z, 7, 0, 14, '#2a3033', 16))));
+
+  // Regletas: agujeros por arriba y el nombre de cada pin en los costados, como en la placa real.
+  for (const h of HEADERS) {
+    const w = h.pins.length * 14;
+    const top = prints.make(w, 14, 5, (c) => {
+      c.fillStyle = '#1a1f22'; c.fillRect(0, 0, w, 14);
+      h.pins.forEach((_, i) => { c.fillStyle = '#050707'; c.fillRect(i * 14 + 3, 3, 8, 8); c.fillStyle = '#8a7430'; c.fillRect(i * 14 + 5, 5, 4, 4); });
+    });
+    const side = (reverse: boolean) => prints.make(w, 47, 5, (c) => {
+      c.fillStyle = '#1a1f22'; c.fillRect(0, 0, w, 47);
+      c.fillStyle = '#fff'; c.font = `600 10.5px ${TEXT}`;
+      (reverse ? [...h.pins].reverse() : h.pins).forEach((p, i) => {
+        if (!p) return;
+        c.save(); c.translate(i * 14 + 10.5, 43); c.rotate(-Math.PI / 2); c.fillText(pinLabel(`uno.${p}`), 0, 0); c.restore();
+      });
+    });
+    const dark = lambert('#15191b');
+    group.add(named('header', box(h.x, h.z, w, 14, Y.pcb, Y.header - Y.pcb, [dark, dark, lambert('#fff', { map: top }), dark, lambert('#fff', { map: side(false) }), lambert('#fff', { map: side(true) })])));
+  }
+
+  const usbBody = box(146, 393, 91, 66.5, Y.pcb, 58, lambert(METAL));
+  group.add(named('usb', usbBody, box(145.4, 401, 2, 50.5, Y.pcb + 9, 40, lambert('#1c2225')), box(144.8, 413, 2, 26, Y.pcb + 20, 18, lambert('#f2f4f4'))));
+  const mouth = solid(new CylinderGeometry(17, 17, 3, 28), lambert('#050707'));
+  mouth.rotation.z = Math.PI / 2;
+  const needle = solid(new CylinderGeometry(3.5, 3.5, 6, 12), lambert(METAL));
+  needle.rotation.z = Math.PI / 2;
+  group.add(named('jack', box(170.5, 571.5, 18, 49, Y.pcb, 60, lambert('#22282b')), box(188.5, 574, 55.5, 44, Y.pcb, 50, lambert('#15191b')), place(mouth, 169.8, Y.pcb + 32, 596), place(needle, 168, Y.pcb + 32, 596)));
+
+  const legs = Array.from({ length: 14 }, (_, i) => [513.5, 560].map((z) => box(339.2 + i * 14, z, 5.6, 6, Y.pcb, 20, lambert(METAL), 0))).flat();
+  const label = prints.make(199, 36.4, 5, (c) => {
+    c.fillStyle = '#1c2225'; c.fillRect(0, 0, 199, 36.4);
+    c.fillStyle = '#aab6ba'; c.font = `600 12px ${TEXT}`; c.fillText('ATMEGA328P-PU', 42, 22);
+    c.fillStyle = '#0b0f10'; c.beginPath(); c.arc(0, 18, 7, 0, 7); c.fill();
+  });
+  const black = lambert('#1c2225');
+  group.add(named('chip', box(333.6, 514.8, 198.8, 50.4, Y.pcb, 12, lambert('#0b1012')), ...legs, box(333.6, 521.8, 198.8, 36.4, Y.pcb + 12, 17, [black, black, lambert('#fff', { map: label }), black, black, black])));
+  group.add(named('usbchip', box(270.6, 419.6, 30.8, 30.8, Y.pcb + 1, 6, lambert('#1c2225')),
+    ...Array.from({ length: 7 }, (_, i) => [box(272.5 + i * 4, 415.6, 2, 38.8, Y.pcb, 2.5, lambert(METAL), 0), box(266.6, 421.5 + i * 4, 38.8, 2, Y.pcb, 2.5, lambert(METAL), 0)]).flat()));
+  group.add(named('crystal', slab(roundRect(259.4, 465.8, 42, 18.2, [9, 9, 9, 9]), Y.pcb, 18, lambert(METAL), lambert('#aeb8bb'))));
+  group.add(named('reset', box(197.8, 351, 30.8, 30.8, Y.pcb, 15, lambert(METAL)), tube(213.2, 366.4, 8.4, Y.pcb + 15, 8, '#b3261e')));
+  group.add(named('caps', ...[272, 300].flatMap((x) => [tube(x, 559.6, 10.5, Y.pcb, 28, '#d5dbdd'), tube(x, 559.6, 10.6, Y.pcb, 4, '#15191b'), box(x - 9, 551.5, 18, 4, Y.pcb + 27.8, 0.8, lambert('#15191b'), 0)])));
+  group.add(named('regulator', box(196, 524, 36, 19, Y.pcb + 1, 9, lambert('#1c2225')), box(205, 516, 18, 9, Y.pcb, 3, lambert(METAL), 0),
+    ...[199, 211, 223].map((x) => box(x, 542, 5, 9, Y.pcb, 3, lambert(METAL), 0))));
+  group.add(named('icsp', box(524, 461.6, 30.8, 44.8, Y.pcb, 14, lambert('#15191b')),
+    ...[531.7, 545.7].flatMap((x) => [470, 484, 498].map((z) => box(x - 1.8, z - 1.8, 3.6, 3.6, Y.pcb + 14, 28, lambert(GOLD), 0)))));
+
+  const lamp = (color: string) => lambert(color, { emissive: new Color('#000') });
+  const lamps = { l: lamp('#e7ecee'), tx: lamp('#e7ecee'), on: lamp('#9adb6a') };
+  lamps.on.emissive.set('#3f7a1c');
+  group.add(named('led-l', box(336, 398.4, 9, 6, Y.pcb, 4, lamps.l)), named('led-tx', box(336.6, 425.5, 8, 5, Y.pcb, 4, lamps.tx)),
+    named('led-rx', box(336.6, 439.5, 8, 5, Y.pcb, 4, lamp('#e7ecee'))), named('led-on', box(506, 428.3, 8, 5, Y.pcb, 4, lamps.on)));
+  return { group, lamps };
+}
+const MOUNTS = [[545, 540], [545, 456], [258, 358]] as const;
+
+export function buildProto(prints: Prints) {
+  const face = prints.make(266, 196, 6, (c) => {
+    c.translate(-212, -72);
+    c.fillStyle = '#f7f5ef'; c.fillRect(212, 72, 266, 196);
+    for (const h of HOLES) {
+      c.fillStyle = '#fff'; c.fillRect(h.x - 3.4, h.y - 3.4, 6.8, 7.6);
+      c.fillStyle = '#4a4f4c'; c.fillRect(h.x - 3, h.y - 3, 6, 6);
+      c.fillStyle = '#23282a'; c.fillRect(h.x - 3, h.y - 3, 6, 2.6);
+    }
+    c.fillStyle = '#3c5049'; c.font = `500 9.5px ${TEXT}`; c.textAlign = 'center';
+    for (const n of [1, 5, 10, 15]) c.fillText(String(n), spot(`bb.a${n}`).x, 85);
+    for (const h of HOLES) if (/^bb\.[a-j]1$/.test(h.id)) c.fillText(h.id[3], 220.5, h.y + 3);
+  });
+  const map = cover(face, 212, 72, 266, 196);
+  const side = lambert('#dcdad0');
+  const top = () => lambert('#fff', { map });
+  return named('proto',
+    slab(roundRect(212, 72, 266, 91.7, [7, 7, 0, 0]), 0, Y.proto, top(), side),
+    slab(roundRect(212, 176.3, 266, 91.7, [0, 0, 7, 7]), 0, Y.proto, top(), side),
+    box(212.4, 163, 265.2, 14, 0, 30, lambert('#cfccc0'), 0));
+}
+
+/** Destello redondo, suave en el borde. */
+let halo: CanvasTexture | null = null;
+function glow(size: number, color: string, opacity: number) {
+  halo ??= (() => {
+    const el = document.createElement('canvas'); el.width = el.height = 128;
+    const c = el.getContext('2d')!;
+    const g = c.createRadialGradient(64, 64, 4, 64, 64, 64);
+    g.addColorStop(0, '#fff'); g.addColorStop(0.35, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+    return new CanvasTexture(el);
+  })();
+  const s = noRay(new Sprite(new SpriteMaterial({ map: halo, color, opacity, blending: AdditiveBlending, depthWrite: false, transparent: true })));
+  s.scale.set(size, size, 1);
+  return s;
+}
+/** Zona invisible que hace más fácil acertar. Se puede tocar, pero no se dibuja. */
+const target = (g: BufferGeometry) => { const m = new Mesh(g, new MeshBasicMaterial()); m.visible = false; return m; };
+
+function buildLed(part: Extract<Part, { kind: 'led' }>, lit: boolean) {
+  const g = new Group();
+  const a = at(spot(part.anode), Y.proto);
+  const k = at(spot(part.cathode), Y.proto);
+  const mid = a.clone().add(k).multiplyScalar(0.5);
+  const dir = a.clone().sub(k).normalize();
+  const base = Y.proto + 24;
+  const metal = lambert('#aeb8bb');
+  const color = lit ? '#ff5a4d' : '#d0413a';
+  const lens = () => lambert(color, { transparent: true, opacity: lit ? 0.95 : 0.88, emissive: new Color(lit ? '#ff2a1c' : '#000'), emissiveIntensity: lit ? 0.9 : 1 });
+  const leg = (from: Vector3, side: number, up: number) => rod(from.clone().setY(Y.proto - 6), mid.clone().addScaledVector(dir, side * 7).setY(up), 1.7, metal);
+  const dome = new Mesh(new SphereGeometry(15, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), lens());
+  dome.castShadow = true;
+  g.add(leg(a, 1, base + 14), leg(k, -1, base + 10), place(solid(new CylinderGeometry(18.5, 18.5, 6, 32), lens(), 0.3), mid.x, base + 3, mid.z),
+    place(solid(new CylinderGeometry(15, 15, 24, 32, 1, true), lens(), 0), mid.x, base + 18, mid.z), place(dome, mid.x, base + 30, mid.z));
+  // Signo + en la pata larga, como en la vista 2D.
+  const plus = lambert('#b3261e');
+  const p = mid.clone().addScaledVector(dir, 17);
+  g.add(box(p.x - 4, p.z - 1, 8, 2, Y.proto, 0.8, plus, 0), box(p.x - 1, p.z - 4, 2, 8, Y.proto, 0.8, plus, 0));
+  if (lit) g.add(place(glow(190, '#ff4d42', 0.55), mid.x, base + 24, mid.z), place(glow(70, '#ffd0c8', 0.8), mid.x, base + 26, mid.z));
+  g.add(place(target(new CylinderGeometry(20, 14, 78, 10)), mid.x, Y.proto + 36, mid.z));
+  return g;
+}
+function buildResistor(part: Extract<Part, { kind: 'resistor' }>) {
+  const g = new Group();
+  const a = at(spot(part.a), Y.proto);
+  const b = at(spot(part.b), Y.proto);
+  const metal = lambert('#aeb8bb');
+  const y = Y.proto + 9;
+  const dir = b.clone().sub(a).normalize();
+  const mid = a.clone().add(b).multiplyScalar(0.5).setY(y);
+  const wire = new CatmullRomCurve3([a.clone().setY(Y.proto - 6), a.clone().setY(y - 4), a.clone().addScaledVector(dir, 4).setY(y), b.clone().addScaledVector(dir, -4).setY(y), b.clone().setY(y - 4), b.clone().setY(Y.proto - 6)], false, 'catmullrom', 0.2);
+  const lead = new Mesh(new TubeGeometry(wire, 40, 1.4, 6), metal);
+  lead.castShadow = true;
+  const body = new Group();
+  const beige = lambert('#e5cfa0');
+  const core = new Mesh(new CapsuleGeometry(5.4, 26, 6, 18), beige);
+  core.castShadow = true;
+  body.add(core, ...[-13, 13].map((v) => { const s = new Mesh(new SphereGeometry(6.6, 16, 12), beige); s.scale.y = 0.85; s.castShadow = true; return place(s, 0, v, 0); }));
+  for (const [v, c, r] of [[-12.5, '#d32f2f', 6.9], [-5, '#d32f2f', 5.7], [2, '#7a4a21', 5.7], [12, '#cfa53a', 6.9]] as const) body.add(place(new Mesh(new CylinderGeometry(r, r, 3.4, 18), lambert(c)), 0, v, 0));
+  body.position.copy(mid);
+  body.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), dir);
+  const zone = target(new CapsuleGeometry(10, a.distanceTo(b) - 16, 4, 8));
+  zone.position.copy(mid); zone.quaternion.copy(body.quaternion);
+  g.add(lead, body, zone);
+  return g;
+}
+export const buildPart = (p: Part, lit = false) => (p.kind === 'led' ? buildLed(p, lit) : buildResistor(p));
+/** Punto alto de la pieza, para colgarle el menú y el nombre. */
+export function partTop(p: Part) {
+  const [a, b] = p.kind === 'led' ? [spot(p.anode), spot(p.cathode)] : [spot(p.a), spot(p.b)];
+  return new Vector3((a.x + b.x) / 2, p.kind === 'led' ? Y.proto + 72 : Y.proto + 18, (a.y + b.y) / 2);
+}
+
+const PLUG = 30;
+/** Extremos y dobleces del cable. Sin dobleces hace un arco, así que no necesita el recorrido automático de 2D. */
+export const wirePath3 = (w: BenchWire) => [spot(w.from), ...(w.bends ?? []), spot(w.to)].map(({ x, y }) => ({ x, y }));
+/** El cable pasa por los mismos dobleces que en 2D, levantado del tapete. `lift` separa los arcos entre sí. */
+function wireCurve(from: Vector3, bends: { x: number; y: number }[], to: Vector3, lift: number) {
+  const apex = () => from.clone().add(to).multiplyScalar(0.5).setY(Math.max(from.y, to.y) + PLUG + 16 + Math.min(60, from.distanceTo(to) * 0.22) + lift);
+  const middle = bends.length ? bends.map((b) => at(b, Y.wire)) : [apex()];
+  const up = (v: Vector3, d: number) => v.clone().setY(v.y + d);
+  return new CatmullRomCurve3([up(from, PLUG - 4), up(from, PLUG + 5), ...middle, up(to, PLUG + 5), up(to, PLUG - 4)], false, 'centripetal');
+}
+const plug = (v: Vector3) => place(solid(new BoxGeometry(10.5, PLUG, 10.5), lambert('#1a1f22')), v.x, v.y + PLUG / 2, v.z);
+
+let dashes: CanvasTexture | null = null;
+export function buildWire(w: BenchWire, colors: { signals: string[]; vcc: string }, selected = false) {
+  const g = new Group();
+  const p = wirePath3(w);
+  const a = at(p[0], topOf(w.from));
+  const b = at(p[p.length - 1], topOf(w.to));
+  const role = wireRole(w);
+  const curve = wireCurve(a, p.slice(1, -1), b, role === 'gnd' ? 0 : 7 + (w.tone % 5) * 7);
+  const parts = Math.min(180, 32 + p.length * 14);
+  let skin: Material;
+  if (role === 'gnd') {
+    // Negro con guiones blancos, igual que en 2D: el negro solo se pierde sobre el tapete.
+    dashes ??= (() => {
+      const el = document.createElement('canvas'); el.width = 64; el.height = 64;
+      const c = el.getContext('2d')!;
+      c.fillStyle = '#17191a'; c.fillRect(0, 0, 64, 64); c.fillStyle = '#fff';
+      for (const v of [4, 25, 46]) c.fillRect(8, v, 30, 6);
+      const t = new CanvasTexture(el); t.colorSpace = SRGBColorSpace; t.wrapS = t.wrapT = RepeatWrapping;
+      return t;
+    })();
+    const map = dashes.clone();
+    map.repeat.set(Math.round(curve.getLength() / 16), 1);
+    skin = lambert('#fff', { map });
+  } else skin = lambert(role === 'vcc' ? colors.vcc : colors.signals[w.tone % colors.signals.length]);
+  const cable = new Mesh(new TubeGeometry(curve, parts, 3.6, 10), skin);
+  cable.castShadow = cable.receiveShadow = true;
+  g.add(cable, plug(a), plug(b), target(new TubeGeometry(curve, 40, 5.5, 6)));
+  if (selected) g.add(noRay(new Mesh(new TubeGeometry(curve, parts, 7, 10), new MeshBasicMaterial({ color: '#ffc928', transparent: true, opacity: 0.4, depthWrite: false }))));
+  return g;
+}
+export function buildPending(from: Vector3, to: Vector3) {
+  const curve = new CatmullRomCurve3([from, from.clone().setY(from.y + 34), to.clone().setY(to.y + 34), to]);
+  return noRay(new Mesh(new TubeGeometry(curve, 40, 3.6, 8), new MeshBasicMaterial({ color: '#ffc928', transparent: true, opacity: 0.85 })));
+}
+
+const accent = (more = {}) => new MeshBasicMaterial({ color: '#ffc928', transparent: true, depthTest: false, ...more });
+const above = <T extends Object3D>(o: T) => { o.renderOrder = 10; return noRay(o); };
+export function buildRing(p: Point) {
+  const r = above(new Mesh(new TorusGeometry(8.5, 1.5, 8, 28), accent()));
+  r.rotation.x = Math.PI / 2;
+  return place(r, spot(p).x, topOf(p) + 1, spot(p).y);
+}
+export function buildCursor(p: Point) {
+  const g = new Group();
+  for (const [r0, r1, color, order] of [[8, 13.5, '#10201c', 10], [9, 12.5, '#ffc928', 11]] as const) {
+    const m = noRay(new Mesh(new RingGeometry(r0, r1, 4, 1, Math.PI / 4), accent({ color, side: DoubleSide })));
+    m.rotation.x = -Math.PI / 2; m.renderOrder = order;
+    g.add(m);
+  }
+  return place(g, spot(p).x, topOf(p) + 1.5, spot(p).y);
+}
+/** Los cinco agujeros que están unidos por dentro con el que se señala. */
+export function buildStrip(p: Point) {
+  const [, row, col] = /^bb\.([a-j])(\d+)$/.exec(p)!;
+  const m = above(new Mesh(new BoxGeometry(12, 1, 68), accent({ opacity: 0.5 })));
+  return place(m, spot(`bb.a${col}`).x, Y.proto + 0.5, row <= 'e' ? 121 : 219);
+}
+export function buildHandle(id: string, v: Vector3, small = false) {
+  const g = new Group();
+  g.userData.handle = id;
+  const ball = (r: number, color: string, order: number) => { const m = noRay(new Mesh(new SphereGeometry(r, 16, 12), accent({ color }))); m.renderOrder = order; return m; };
+  if (small) g.add(ball(3.4, '#10201c', 10), ball(2.6, '#fff', 11));
+  else { g.add(ball(6.2, '#10201c', 10), ball(4.8, '#fff', 11), target(new SphereGeometry(12, 8, 6))); }
+  g.position.copy(v);
+  return g;
+}
+export function buildDanger(v: Vector3) {
+  const g = new Group();
+  g.add(above(new Mesh(new TorusGeometry(44, 3.4, 8, 48), accent({ color: '#fff' }))), above(new Mesh(new TorusGeometry(44, 2.2, 8, 48), accent({ color: '#b3261e' }))));
+  g.children[1].renderOrder = 11;
+  g.userData.billboard = true;
+  g.position.copy(v);
+  return g;
+}
+
+/** Vuelve translúcida una pieza y la quita del alcance del puntero. */
+export function fade(o: Object3D, opacity: number) {
+  o.traverse((c) => {
+    noRay(c);
+    c.castShadow = false;
+    const m = (c as Mesh).material as Material | Material[] | undefined;
+    for (const x of m ? [m].flat() : []) { x.transparent = true; x.opacity *= opacity; }
+  });
+  return o;
+}
+export function dispose(o: Object3D) {
+  o.traverse((c) => {
+    const { geometry, material } = c as Mesh;
+    // Los destellos comparten geometría y textura entre sí.
+    if (geometry && !(c instanceof Sprite)) geometry.dispose();
+    for (const m of material ? [material].flat() : []) { const map = (m as MeshLambertMaterial).map; if (map && map !== halo) map.dispose(); m.dispose(); }
+  });
+}

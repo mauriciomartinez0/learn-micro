@@ -1,6 +1,7 @@
-import { memo, useEffect, useRef, useState, type FormEvent } from 'react';
+import { lazy, memo, Suspense, useEffect, useRef, useState, type ComponentType, type FormEvent } from 'react';
 import { Icon } from '../art/icons';
 import { clock, type Line } from '../lib/useSim';
+import type { EditorProps } from './CodeEditor';
 
 const TOKEN = /(\/\/.*)|("(?:[^"\\]|\\.)*")|\b(const|int|void|bool|float|long|if|else|for|while|return)\b|\b(\d+|HIGH|LOW|OUTPUT|INPUT|INPUT_PULLUP)\b|\b([A-Za-z_]\w*)(?=\()/g;
 const KINDS = ['comment', 'string', 'keyword', 'number', 'function'];
@@ -16,16 +17,38 @@ function paint(line: string) {
   return [...out, line.slice(last)];
 }
 
-export const Editor = memo(({ file, code }: { file: string; code: string }) => (
-  <section className="editor" data-pane="codigo" aria-label={`Código de ${file}`}>
-    <header className="bar"><Icon name="code" /><h2 className="mono">{file}</h2><span>Solo lectura</span></header>
-    <pre tabIndex={0}><code>{code.trimEnd().split('\n').map((l, i) => <span className="line" key={i}>{paint(l)}{'\n'}</span>)}</code></pre>
-  </section>
-));
+const ReadOnly = ({ code }: Pick<EditorProps, 'code'>) => (
+  <pre tabIndex={0}><code>{code.trimEnd().split('\n').map((l, i) => <span className="line" key={i}>{paint(l)}{'\n'}</span>)}</code></pre>
+);
+// El editor pesa; mientras llega (o si no llega) se ve el código igual.
+const CodeEditor = lazy<ComponentType<EditorProps>>(() => import('./CodeEditor').catch(() => ({ default: ReadOnly })));
 
-type Props = { baud: number; lines: Line[]; running: boolean; blocked: boolean; error: string | null; onSend: (t: string) => void };
+type EditorPanel = Omit<EditorProps, 'goTo'> & { changed: boolean; stale: boolean; fail: string | null; onRestore: () => void };
+export const Editor = memo(({ file, code, onChange, errors, fail, changed, stale, onRestore }: EditorPanel) => {
+  const [goTo, setGoTo] = useState<EditorProps['goTo']>(null);
+  return (
+    <section className="editor" data-pane="codigo" aria-label={`Código de ${file}`}>
+      <header className="bar">
+        <Icon name="code" /><h2 className="mono">{file}</h2>
+        {stale && <span>Cambios sin ejecutar</span>}
+        {changed && <button onClick={onRestore} title="Volver al código de la lección. Ctrl+Z en el editor lo deshace.">Restaurar</button>}
+      </header>
+      <Suspense fallback={<ReadOnly code={code} />}><CodeEditor file={file} code={code} onChange={onChange} errors={errors} goTo={goTo} /></Suspense>
+      <div role="alert">
+        {(fail || errors.length > 0) && (
+          <div className="code-errors">
+            <h3><Icon name="alert" />{fail ? 'No se pudo compilar' : errors.length === 1 ? 'Hay un error en el código' : `Hay ${errors.length} errores en el código`}</h3>
+            {fail ? <p>{fail}</p> : <ul>{errors.map((e, i) => <li key={i}><button onClick={() => setGoTo({ line: e.line, column: e.column })}>Línea {e.line}</button><span>{e.message}</span></li>)}</ul>}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+});
 
-export function SerialMonitor({ baud, lines, running, blocked, error, onSend }: Props) {
+type Props = { baud: number; lines: Line[]; running: boolean; blocked: boolean; compiling: boolean; broken: boolean; error: string | null; onSend: (t: string) => void };
+
+export function SerialMonitor({ baud, lines, running, blocked, compiling, broken, error, onSend }: Props) {
   const out = useRef<HTMLDivElement>(null);
   const [text, setText] = useState('');
   const stick = useRef(true);
@@ -36,7 +59,7 @@ export function SerialMonitor({ baud, lines, running, blocked, error, onSend }: 
       <header className="bar"><Icon name="term" /><h2>Monitor serial</h2><span className="mono">{baud} baudios</span></header>
       <div className="output" ref={out} tabIndex={0} onScroll={(e) => { const t = e.currentTarget; stick.current = t.scrollHeight - t.scrollTop - t.clientHeight < 30; }}>
         {error ? <p className="empty">La simulación se detuvo: {error}</p>
-          : !lines.length && <p className="empty">{blocked ? 'La simulación no arrancó. Corrige el circuito y vuelve a ejecutar.' : running ? 'Esperando datos de la placa…' : 'Ejecuta el código para ver aquí lo que envía la placa.'}</p>}
+          : !lines.length && <p className="empty">{compiling ? 'Compilando tu código…' : blocked ? 'La simulación no arrancó. Corrige el circuito y vuelve a ejecutar.' : broken ? 'El código no compiló. Mira el aviso del editor y vuelve a ejecutar.' : running ? 'Esperando datos de la placa…' : 'Ejecuta el código para ver aquí lo que envía la placa.'}</p>}
         {lines.map((l) => <p key={l.key} data-mine={l.mine}><time>{clock(l.ms)}</time>{l.mine && <span className="sr-only">Enviado: </span>}{l.mine ? `› ${l.text}` : l.text}</p>)}
       </div>
       <form onSubmit={submit}>

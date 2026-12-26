@@ -5,7 +5,7 @@ import type { BenchWire, XY } from '../lib/progress';
 import { HEADER_BOTTOM, HEADER_TOP, HOLES, PINS, isFlipped, spot } from './points';
 
 const LABEL: Record<string, string> = { 1: 'TX 1', 0: 'RX 0', 11: '~11', 10: '~10', 9: '~9', 6: '~6', 5: '~5', 3: '~3' };
-const pinLabel = (id: Point) => { const n = id.slice(4).replace(/^GND\d$/, 'GND'); return LABEL[n] ?? n; };
+export const pinLabel = (id: Point) => { const n = id.slice(4).replace(/^GND\d$/, 'GND'); return LABEL[n] ?? n; };
 
 export const Protoboard = memo(() => (
   <g>

@@ -11,7 +11,7 @@ export const pinIsHigh = (levels: number, pin: string) => {
   return Number.isInteger(n) && (levels & (1 << n)) !== 0;
 };
 
-export function useSim(hex: string) {
+export function useSim() {
   const [state, setState] = useState<State>(idle);
   const sim = useRef<Simulator | null>(null);
   const key = useRef(0);
@@ -32,7 +32,7 @@ export function useSim(hex: string) {
     return () => { s.dispose(); sim.current = null; };
   }, []);
 
-  const start = useCallback(() => { setState({ ...idle, running: true }); sim.current?.start(hex); }, [hex]);
+  const start = useCallback((hex: string) => { setState({ ...idle, running: true }); sim.current?.start(hex); }, []);
   const stop = useCallback(() => { sim.current?.stop(); setState((p) => ({ ...p, running: false, levels: 0, tx: false })); }, []);
   const clear = useCallback(() => { sim.current?.stop(); setState(idle); }, []);
   const send = useCallback((text: string) => {

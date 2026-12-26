@@ -38,7 +38,7 @@ export function Drawer({ tool, setTool, setCarrying }: Props) {
                 // Con teclado no hay gesto: se toma la pieza y se pasa al tapete.
                 if (e.detail !== 0 || !kind) return;
                 setTool(kind);
-                document.querySelector<SVGSVGElement>('.canvas > svg')?.focus();
+                document.querySelector<SVGSVGElement | HTMLElement>('[data-bench]')?.focus();
               }}
             >
               <svg width={56} height={45} viewBox="0 0 56 44.8" aria-hidden="true"><g transform={kind === 'led' ? 'translate(56 0) scale(-1 1)' : undefined}><Art /></g></svg>

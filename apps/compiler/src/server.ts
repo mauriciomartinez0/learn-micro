@@ -1,0 +1,54 @@
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { MAX_SOURCE } from './check.ts';
+import { Busy, compile } from './compile.ts';
+
+const PORT = Number(process.env.PORT ?? 8787);
+/** Un colegio entero puede salir por una sola IP, por eso el límite es holgado. */
+const PER_MINUTE = Number(process.env.PER_MINUTE ?? 120);
+const MAX_BODY = MAX_SOURCE * 4;
+
+const hits = new Map<string, number>();
+setInterval(() => hits.clear(), 60_000).unref();
+
+const reply = (res: ServerResponse, status: number, body: unknown) => {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+  res.end(JSON.stringify(body));
+};
+async function read(req: IncomingMessage) {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const c of req) { size += c.length; if (size > MAX_BODY) return null; chunks.push(c); }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+let ready = false;
+const server = createServer(async (req, res) => {
+  try {
+    if (req.url === '/api/salud') return reply(res, ready ? 200 : 503, { ready });
+    if (req.url !== '/api/compilar') return reply(res, 404, { error: 'No existe' });
+    if (req.method !== 'POST') return reply(res, 405, { error: 'Usa POST' });
+    if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) return reply(res, 415, { error: 'Se espera JSON' });
+    const ip = req.socket.remoteAddress ?? '';
+    const n = (hits.get(ip) ?? 0) + 1;
+    hits.set(ip, n);
+    if (n > PER_MINUTE) return reply(res, 429, { error: 'Demasiadas compilaciones seguidas. Espera un minuto.' });
+    const body = await read(req);
+    if (body === null) { res.setHeader('connection', 'close'); return reply(res, 413, { error: 'El programa es demasiado largo.' }); }
+    let source: unknown;
+    try { source = JSON.parse(body)?.source; } catch { /* se rechaza abajo */ }
+    if (typeof source !== 'string') return reply(res, 400, { error: 'Falta el programa.' });
+    if (source.length > MAX_SOURCE) return reply(res, 413, { error: 'El programa es demasiado largo.' });
+    reply(res, 200, await compile(source));
+  } catch (e) {
+    if (e instanceof Busy) return reply(res, 503, { error: 'El compilador está ocupado. Prueba otra vez en unos segundos.' });
+    console.error(e);
+    if (!res.headersSent) reply(res, 500, { error: 'El compilador falló.' });
+  }
+});
+server.requestTimeout = 10_000;
+server.listen(PORT, () => console.log(`compilador en :${PORT}`));
+
+// Compila el núcleo de Arduino al arrancar, para que el primer estudiante no espere.
+compile('#include <Servo.h>\nServo s;\nvoid setup() { s.attach(9); Serial.begin(9600); }\nvoid loop() {}\n')
+  .then((r) => { ready = r.ok; console.log(r.ok ? 'listo' : r); }, (e) => { console.error(e); process.exit(1); });
+for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => process.exit(0));

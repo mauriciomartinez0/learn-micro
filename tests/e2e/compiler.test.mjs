@@ -1,0 +1,57 @@
+// Prueba el compilador real. Necesita `npm run compiler`.
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { Uno } from '../../packages/sim/src/uno.ts';
+
+const URL_ = process.env.COMPILER ?? 'http://127.0.0.1:8787';
+const post = (body, headers = { 'content-type': 'application/json' }) => fetch(`${URL_}/api/compilar`, { method: 'POST', headers, body });
+const compile = async (source) => { const r = await post(JSON.stringify({ source })); assert.equal(r.status, 200); return r.json(); };
+const wrap = (loop, top = '') => `${top}\nvoid setup() { Serial.begin(9600); }\nvoid loop() { ${loop} }\n`;
+
+describe('compilador', { concurrency: 2 }, () => {
+  it('compila el programa de la lección igual que el precompilado', async () => {
+    const dir = new URL('../../packages/lessons/src/uno-02/', import.meta.url);
+    const r = await compile(readFileSync(new URL('parpadeo.ino', dir), 'utf8'));
+    assert.equal(r.ok, true);
+    assert.equal(r.hex.trim(), readFileSync(new URL('parpadeo.hex', dir), 'utf8').trim());
+  });
+  it('un programa cambiado corre en el simulador', async () => {
+    const r = await compile(wrap('Serial.println("hola ñandú"); delay(100);'));
+    const uno = new Uno(r.hex);
+    const got = [];
+    uno.onSerial = (l) => got.push(l.text);
+    uno.runMs(250);
+    assert.deepEqual(got.slice(0, 2), ['hola ñandú', 'hola ñandú']);
+  });
+  it('señala los errores en su línea y en español', async () => {
+    const semi = await compile('const int LED = 13;\n\nvoid setup() {\n  pinMode(LED, OUTPUT)\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  digitalwrite(LED, HIGH);\n}\n');
+    assert.deepEqual(semi.errors.map((e) => [e.line, e.message.slice(0, 22)]), [[4, 'Falta un punto y coma '], [9, '«digitalwrite» no exis']]);
+    const brace = await compile('void setup() {}\nvoid loop() {\n  delay(1);\n');
+    assert.match(brace.errors[0].message, /llave/);
+    const noLoop = await compile('void setup() {}\n');
+    assert.match(noLoop.errors[0].message, /loop\(\)/);
+    const quote = await compile(wrap('Serial.println("hola);'));
+    assert.match(quote.errors[0].message, /comillas/);
+  });
+  it('no deja leer archivos del servidor', async () => {
+    for (const s of ['#include "/etc/passwd"', '#define X "/etc/passwd"\n#include X', '#inc\\\nlude "/etc/passwd"', 'asm(".incbin \\"/etc/passwd\\"");']) {
+      const r = await compile(wrap('', s));
+      assert.equal(r.ok, false, s);
+      assert.ok(!JSON.stringify(r).includes('root:'), s);
+    }
+  });
+  it('una bomba de macros o de plantillas no lo tumba', async () => {
+    const bomb = `#define A(x) x x x x x x x x x x\n#define B(x) A(A(A(x)))\nint a[] = { B(B(B(1,))) };`;
+    const t = 'template<int N> struct F { static const long v = F<N-1>::v + F<N-2>::v; };\ntemplate<int N> struct G { typedef G<N+1> T; typename T::T x; }; G<0> g;';
+    for (const s of [bomb, t]) { const r = await post(JSON.stringify({ source: wrap('', s) })); assert.ok([200, 500].includes(r.status)); if (r.ok) assert.equal((await r.json()).ok, false); }
+    assert.equal((await compile(wrap('delay(7);'))).ok, true, 'sigue atendiendo');
+  });
+  it('rechaza peticiones mal formadas o enormes', async () => {
+    assert.equal((await post('{"source":1}')).status, 400);
+    assert.equal((await post('no json')).status, 400);
+    assert.equal((await post('{}', { 'content-type': 'text/plain' })).status, 415);
+    assert.equal((await post(JSON.stringify({ source: 'a'.repeat(30_000) }))).status, 413);
+    assert.equal((await fetch(`${URL_}/api/compilar`)).status, 405);
+  });
+});
