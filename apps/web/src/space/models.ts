@@ -1,20 +1,24 @@
 import {
   AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, EdgesGeometry,
-  ExtrudeGeometry, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, Path, Quaternion, RepeatWrapping,
+  ExtrudeGeometry, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, Path, PlaneGeometry, Quaternion, RepeatWrapping,
   RingGeometry, Shape, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry, TubeGeometry, Vector3, type Material, type Texture,
 } from 'three';
-import type { Part, Point } from '@learn-micro/core-circuit';
+import { parsePin, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
 import type { BenchWire } from '../lib/progress';
-import { HOLES, spot } from '../bench/points';
-import { pinLabel, wireRole } from '../bench/pieces';
+import { HOLES, PICO, PINS, pinLabel, spot } from '../bench/points';
+import { wireRole } from '../bench/pieces';
 
 /**
  * Modelos propios, en las mismas coordenadas del tapete: x a la derecha, z hacia abajo del dibujo, y hacia arriba.
  * Un paso (14) son 2,54 mm, así que todo está a escala.
  */
-export const Y = { pcb: 23, header: 70, proto: 47, wire: 118 };
+export const Y = { pcb: 23, header: 70, proto: 47, socket: 24, wire: 118 };
+/** Altura de los pines de cada placa. Las regletas de la Pico son bajas para no tapar lo que hay entre ellas. */
+export const PIN_Y: Record<BoardId, number> = { uno: Y.header, pico: Y.socket };
 /** Altura de un agujero o un pin. */
-export const topOf = (p: Point) => (p.startsWith('uno.') ? Y.header : Y.proto);
+export const topOf = (p: Point) => { const pin = parsePin(p); return pin ? PIN_Y[pin.board] : Y.proto; };
+/** Altura a la que se conecta en esa parte del tapete. */
+export const surfaceY = (board: BoardId, p: { x: number; y: number }) => ((board === 'uno' ? p.y > 340 : p.x > 520) ? PIN_Y[board] : Y.proto);
 export const at = (p: { x: number; y: number }, y: number) => new Vector3(p.x, y, p.y);
 
 const TEXT = '"Atkinson Hyperlegible Mono Variable", ui-monospace, monospace';
@@ -101,8 +105,13 @@ const HEADERS: { x: number; z: number; pins: (Point | null)[] }[] = [
   { x: 454, z: 617, pins: ['A0', 'A1', 'A2', 'A3', 'A4', 'A5'] },
 ];
 
-export type Board = { group: Group; lamps: Record<'l' | 'tx' | 'on', MeshLambertMaterial> };
-export function buildUno(prints: Prints): Board {
+export type Board = {
+  group: Group;
+  lamps: { l: MeshLambertMaterial; tx?: MeshLambertMaterial };
+  /** Lo que siempre debe caber en pantalla, con el protoboard: de dónde a dónde en el tapete, y su altura. */
+  frame: { x: [number, number]; z: [number, number]; top: number };
+};
+function buildUno(prints: Prints): Board {
   const group = new Group();
   const face = prints.make(378, 294, 5, (c) => {
     c.translate(-181, -344);
@@ -185,8 +194,64 @@ export function buildUno(prints: Prints): Board {
   lamps.on.emissive.set('#3f7a1c');
   group.add(named('led-l', box(336, 398.4, 9, 6, Y.pcb, 4, lamps.l)), named('led-tx', box(336.6, 425.5, 8, 5, Y.pcb, 4, lamps.tx)),
     named('led-rx', box(336.6, 439.5, 8, 5, Y.pcb, 4, lamp('#e7ecee'))), named('led-on', box(506, 428.3, 8, 5, Y.pcb, 4, lamps.on)));
-  return { group, lamps };
+  return { group, lamps, frame: { x: [146, 559], z: [72, 638], top: 125 } };
 }
+
+function buildPico(prints: Prints): Board {
+  const { x, y: z, w, h } = PICO;
+  const group = new Group();
+  const base = 4;
+  const top = base + 6;
+  const green = '#1f6b3a';
+  const face = prints.make(w, h, 5, (c) => {
+    c.fillStyle = green; c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#2f8450'; c.lineWidth = 1.4;
+    c.stroke(new Path2D('M58 160L58 175M40 120L26 120L26 60M78 120L90 120L90 70M48 260L48 236L30 220M62 260L62 232M76 260L76 240L88 228'));
+    c.fillStyle = '#c9d8cd';
+    for (const [cx, cy] of [[26, 11], [90, 11], [26, 270], [90, 270]]) { c.beginPath(); c.arc(cx, cy, 5.8, 0, 7); c.fill(); }
+    c.fillStyle = '#0e2d18';
+    for (const [cx, cy] of [[26, 11], [90, 11], [26, 270], [90, 270]]) { c.beginPath(); c.arc(cx, cy, 4, 0, 7); c.fill(); }
+  });
+  group.add(named('pcb', slab(roundRect(x, z, w, h, [4, 4, 4, 4]), base, top - base, lambert('#fff', { map: cover(face, x, z, w, h) }), lambert('#0b3a1d'))));
+
+  // Dos regletas de 20 pines. Los nombres van en el tapete, como en 2D: en la placa no caben.
+  for (const col of [PICO.left, PICO.right]) {
+    const pins = PINS.pico.filter((p) => p.x === col);
+    const long = pins.length * 14;
+    const holes = prints.make(14, long, 5, (c) => {
+      c.fillStyle = '#1a1f22'; c.fillRect(0, 0, 14, long);
+      pins.forEach((_, i) => { c.fillStyle = '#050707'; c.fillRect(3, i * 14 + 3, 8, 8); c.fillStyle = '#8a7430'; c.fillRect(5, i * 14 + 5, 4, 4); });
+    });
+    const dark = lambert('#15191b');
+    group.add(named('header', box(col - 7, pins[0].y - 7, 14, long, top, Y.socket - top, [dark, dark, lambert('#fff', { map: holes }), dark, dark, dark])));
+    const left = col === PICO.left;
+    const names = prints.make(44, long, 5, (c) => {
+      c.fillStyle = '#fff'; c.font = `600 11px ${TEXT}`; c.textAlign = left ? 'right' : 'left';
+      pins.forEach((p, i) => c.fillText(pinLabel(p.id), left ? 43 : 1, i * 14 + 10.8));
+    });
+    const floor = noRay(new Mesh(new PlaneGeometry(44, long), new MeshBasicMaterial({ map: names, transparent: true, depthWrite: false })));
+    floor.rotation.x = -Math.PI / 2;
+    group.add(place(floor, left ? x - 5 - 22 : x + w + 5 + 22, 0.8, pins[0].y - 7 + long / 2));
+  }
+
+  const plate = (px: number, pz: number, pw: number, pd: number, tall: number, color: string, edges?: number) => box(x + px, z + pz, pw, pd, top, tall, lambert(color), edges);
+  group.add(named('usb', plate(36.4, -7, 43.4, 32, 14, METAL), box(x + 41, z - 7.6, 34, 2, top + 3, 8, lambert('#1c2225'))));
+  group.add(named('bootsel', plate(43.4, 50.4, 21, 30.8, 8, '#e7ecee'), plate(46.9, 54.6, 14, 22.4, 12, '#c3cbce')));
+  const chip = prints.make(40.6, 40.6, 6, (c) => {
+    c.fillStyle = '#1c2225'; c.fillRect(0, 0, 41, 41);
+    c.fillStyle = '#aab6ba'; c.font = `600 8px ${TEXT}`; c.textAlign = 'center'; c.fillText('RP2040', 20.3, 23);
+    c.beginPath(); c.arc(6, 35, 1.8, 0, 7); c.fill();
+  });
+  const black = lambert('#1c2225');
+  group.add(named('rp2040', box(x + 37.8, z + 112, 40.6, 40.6, top, 6, [black, black, lambert('#fff', { map: chip }), black, black, black]),
+    ...Array.from({ length: 7 }, (_, i) => [plate(40.5 + i * 5.4, 109.6, 2.4, 45.4, 1.2, METAL, 0), plate(35.4, 114.7 + i * 5.4, 45.4, 2.4, 1.2, METAL, 0)]).flat()));
+  group.add(named('flash', plate(44.8, 176.4, 25.2, 14, 7, '#1c2225'), ...[0, 1, 2, 3].map((i) => plate(47.4 + i * 5.7, 173.4, 2.6, 20, 1.4, METAL, 0))));
+  group.add(named('swd', ...[44.1, 58.1, 72.1].map((px) => tube(x + px, z + 271.6, 4.4, top - 1, 2, GOLD, 20))));
+  const l = lambert('#5d8a43', { emissive: new Color('#000') });
+  group.add(named('led-gp25', plate(24.5, 15.4, 7.7, 5.6, 4, '#d5e6c8', 0), box(x + 25.4, z + 16, 5.9, 4.4, top + 4, 0.8, l, 0)));
+  return { group, lamps: { l }, frame: { x: [212, 712], z: [66, 356], top: 125 } };
+}
+export const BUILD: Record<BoardId, (prints: Prints) => Board> = { uno: buildUno, pico: buildPico };
 const MOUNTS = [[545, 540], [545, 456], [258, 358]] as const;
 
 export function buildProto(prints: Prints) {

@@ -11,6 +11,7 @@
   "dependencies": {
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-cpp": "^6.0.3",
+    "@codemirror/lang-python": "^6.2.1",
     "@codemirror/language": "^6.13.1",
     "@codemirror/lint": "^6.9.8",
     "@codemirror/state": "^6.7.6",

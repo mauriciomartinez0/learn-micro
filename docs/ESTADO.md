@@ -26,10 +26,18 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 - En Chrome (i5-9300H): tiempo real; máximo 2,6x en parpadeo y 1,9x en barrera. Con un hilo y 1 proceso compitiendo, barrera baja al 79 %; con 2, al 54 %.
 - Es código de prueba, no la app. Las filas x2/x4 de `measure.mjs` no miden el motor.
 
+**Pico en la app (2026-12-26), en local:** lección 02 de la Pico, «LED en GP15 con MicroPython», en 2D y 3D.
+- El código corre en el navegador con MicroPython oficial: sin compilador ni servidor propio. La primera vez descarga unos 300 kB y después el navegador los guarda.
+- Los errores de Python salen en español con su línea, también los que aparecen a mitad del programa. Si el programa termina, se avisa.
+- Cada placa cumple la misma interfaz (`packages/sim/src/machine.ts`) y corre en su propio Worker. Para sumar una placa: sus voltajes y pines en `core-circuit`, su motor en `sim`, su dibujo en `bench/pieces.tsx` y `bench/points.ts`, y su modelo en `space/models.ts`.
+- Pantalla «Rutas de lecciones»: es la página de entrada. Direcciones: `#/rutas/pico`, `#/uno-02`, `#/pico-02`. Lo que no existe aún dice «Próximamente».
+- MicroPython y el arranque de la placa están en `packages/sim/firmware`, con sus licencias. `tools/pico-firmware.mjs` los regenera. **Revisar la licencia de `mufplib`** (parte del arranque) antes de un uso comercial.
+- En 3D las regletas de la Pico son más bajas que las reales, para no tapar la placa.
+
 **Lección 02 del Uno (fase 1):** `apps/web`, con `packages/{core-circuit,sim,lessons}`. `npm install`, `npm run dev`.
 - Cablear con ratón, dedo o teclado; ejecutar; monitor serial en los dos sentidos; error sin resistencia y otros ocho.
 - Escritorio, 1366x640, móvil y tema oscuro. El circuito y el avance se guardan en `localStorage`.
-- `npm test`: reglas eléctricas, motor y lección. `npm run test:e2e`: 16 recorridos en Chrome y 8 pruebas del compilador (antes, `npm run compiler`).
+- `npm test`: reglas eléctricas, motor y lección. `npm run test:e2e`: 16 recorridos del Uno y 7 de la Pico en Chrome, y 8 pruebas del compilador (antes, `npm run compiler`).
 - `tools/compile-sketches.sh` recompila los `.ino` (necesita la imagen `lm-s1-compiler`).
 - Se usan workspaces de npm, no pnpm: pnpm no está instalado.
 - Falta la prueba de aceptación de la fase 1: que un estudiante la termine sin ayuda.
@@ -47,24 +55,23 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 - Al pasar el cursor (o tocar, o con el teclado) se explica cada pin, agujero, componente y cable. En el protoboard se iluminan los cinco agujeros unidos.
 - Se arma igual que en 2D: `bench/useBench.ts` tiene la lógica común; `Flat.tsx` y `Space.tsx` solo dibujan. Arrastrar el fondo gira, botón derecho o Mayús desplaza, rueda o dos dedos acercan, Q y E giran.
 - El botón RESET de la placa reinicia el programa en marcha.
-- Solo está el Arduino Uno: el ESP32 en 3D llega con su lección.
+- Están el Uno y la Pico: el ESP32 en 3D llega con su lección.
 - Falta medirlo en un equipo modesto con gráfica integrada.
 
-**Prueba S2, Pico (2026-12-26): pasa.** MicroPython oficial en el navegador, 301 kB y 90 ms de arranque; sin servidor. Ver `docs/adr/0002-motor-pico.md`. Aún no está en la app.
+**Prueba S2, Pico (2026-12-26): pasa.** MicroPython oficial en el navegador, 301 kB y 90 ms de arranque; sin servidor. Ver `docs/adr/0002-motor-pico.md`. Ya está en la app.
 
 **Prueba S3, ESP32 (2026-12-26): pasa; puede entrar en la v1.** Programas de Arduino sin modificar en el navegador, en tiempo real. Descarga de 1,5 a 2,1 MB comprimida; compilar tarda 6 s (14 a 20 la primera vez). Ver `docs/adr/0003-motor-esp32.md`. Aún no está en la app. La imagen local `lm-s3-compiler` ocupa 7,2 GB.
 
 **Falta para desplegar el compilador:** decidir dónde. Necesita un sitio con Docker donde el proxy y el compilador compartan una carpeta (el socket). La librería DHT se añade con su lección.
 
-**Limitaciones a propósito:** Botón, Potenciómetro, HC-SR04 y Servo salen apagados en el cajón; no hay inicio ni lección 03, y por eso no está la flecha de volver.
+**Limitaciones a propósito:** Botón, Potenciómetro, HC-SR04 y Servo salen apagados en el cajón; solo existe la lección 02 del Uno y la de la Pico; no hay página de inicio ni biblioteca de componentes, así que no se enlazan. En la Pico no se probó guardar archivos, DHT11, `machine.Timer` ni el segundo núcleo.
 
 **Repositorio:** github.com/mauriciomartinez0/learn-micro (rama main). **GitHub lo muestra como público** (visto el 2026-12-25), aunque aquí constaba como privado: el usuario debe decidir. Nada desplegado.
 
 ## Próximos pasos
-1. **Pico en la app:** motor en `packages/sim`, placa en 2D y 3D, y su primera lección. Va primero porque no necesita compilador.
-2. **ESP32 en la app:** lo mismo, más su imagen de compilador recortada.
-3. Decidir dónde desplegar el compilador (con el ESP32 necesita más disco y procesador).
-4. Seguir con las fases 3 a 5 de `PLAN.md`.
+1. **ESP32 en la app:** motor en `packages/sim`, placa en 2D y 3D, su primera lección y su imagen de compilador recortada.
+2. Decidir dónde desplegar el compilador (con el ESP32 necesita más disco y procesador).
+3. Seguir con las fases 3 a 5 de `PLAN.md` (de la 3 ya están las rutas).
 
 No hacer público el repositorio sin que el usuario lo pida.
 

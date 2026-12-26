@@ -1,0 +1,230 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { analyze, isDangerous, supplyVolts, type Led } from '@learn-micro/core-circuit';
+import { doneSteps, helpFor, isWired, ROUTES } from '@learn-micro/lessons';
+import { Icon, type IconName } from './art/icons';
+import { Canvas } from './bench/Canvas';
+import { isFlipped, type Tool } from './bench/points';
+import { compile, type CodeError } from './lib/compile';
+import { BOARD_UI, type Entry } from './lib/lessons';
+import { empty, emptyBench, type Bench, type Progress } from './lib/progress';
+import { clock, pinIsHigh, pointIsHigh, useSim } from './lib/useSim';
+import { Editor, SerialMonitor } from './panels/CodePanel';
+import { Drawer } from './panels/Drawer';
+import { Header } from './panels/Header';
+import { LessonPanel } from './panels/LessonPanel';
+import { Notice, type NoticeData } from './panels/Notice';
+import type { SettingsProps } from './panels/Settings';
+
+const PANES: { id: string; name: string; icon: IconName }[] = [
+  { id: 'pasos', name: 'Pasos', icon: 'list' },
+  { id: 'circuito', name: 'Circuito', icon: 'chip' },
+  { id: 'codigo', name: 'Código', icon: 'code' },
+  { id: 'serial', name: '', icon: 'term' },
+];
+
+type Props = Pick<SettingsProps, 'progress' | 'theme' | 'setTheme'> & { entry: Entry; setProgress: Dispatch<SetStateAction<Progress>> };
+
+/** Una lección: pasos, tapete, código y consola. Se monta de nuevo al cambiar de lección. */
+export function LessonView({ entry: { lesson, original, hex }, progress, setProgress, theme, setTheme }: Props) {
+  const ui = BOARD_UI[lesson.board];
+  const RUN_STEP = lesson.steps.length - 1;
+  const route = ROUTES.find((r) => lesson.id.startsWith(`${r.id}-`))!;
+  const model = lesson.solution.parts.find((p): p is Led => p.kind === 'led')!;
+  const [past, setPast] = useState<Bench[]>([]);
+  const [tool, setTool] = useState<Tool | null>(null);
+  const [carrying, setCarrying] = useState(false);
+  const [blocked, setBlocked] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const [finished, setFinished] = useState(false);
+  const [guide, setGuide] = useState<number | null>(null);
+  const [back, setBack] = useState<number | null>(null);
+  const [pane, setPane] = useState('pasos');
+  const [blink, setBlink] = useState({ high: false, low: false });
+  const [compiling, setCompiling] = useState(false);
+  const [codeErrors, setCodeErrors] = useState<CodeError[]>(NO_ERRORS);
+  const [codeFail, setCodeFail] = useState<string | null>(null);
+  const [ran, setRan] = useState<string | null>(null);
+  const attempt = useRef(0);
+  const sim = useSim(lesson.board);
+  const code = progress.code[lesson.id] ?? original;
+  /** Lo último escrito, aunque la pantalla aún no se haya puesto al día. */
+  const latest = useRef(code);
+  latest.current = code;
+
+  const bench = progress.benches[lesson.id] ?? EMPTY;
+  const { issues, paths } = useMemo(() => analyze(bench, lesson.pin, lesson.board), [bench]);
+  const steps = useMemo(() => doneSteps(lesson, bench), [bench]);
+  const wired = useMemo(() => isWired(lesson, bench), [bench]);
+  const danger = issues.find(isDangerous);
+  const seen = blink.high && blink.low;
+
+  const setBench = useCallback((next: Bench) => {
+    setProgress((p) => ({ ...p, benches: { ...p.benches, [lesson.id]: next } }));
+    setChecked(false); setFinished(false); setBack(null); setBlink({ high: false, low: false });
+  }, []);
+  const change = useCallback((next: Bench) => { setPast((p) => [...p.slice(-49), bench]); setBench(next); }, [bench, setBench]);
+  const undo = () => { const last = past.at(-1); if (last) { setPast(past.slice(0, -1)); setBench(last); } };
+
+  // Si el circuito se vuelve peligroso con el programa corriendo, se corta la corriente.
+  const { running, stop, start, clear } = sim;
+  useEffect(() => {
+    if (danger && running) { stop(); setBlocked(true); }
+    if (!danger) setBlocked(false);
+  }, [danger, running, stop]);
+  // MicroPython encuentra los errores al ejecutar: se muestran igual que los del compilador.
+  useEffect(() => {
+    if (!sim.fault) return;
+    setCodeErrors([{ ...sim.fault, column: 1 }]);
+    setPane('codigo');
+  }, [sim.fault]);
+  // La guía desaparece cuando su paso queda hecho.
+  useEffect(() => { if (guide !== null && steps[guide]) setGuide(null); }, [guide, steps]);
+
+  const isLit = (id: string) => running && paths.some((p) => p.led === id && (supplyVolts(p.source) !== null || pointIsHigh(sim.levels, p.source)));
+  const ledOn = paths.some((p) => isLit(p.led));
+  useEffect(() => {
+    if (running && wired) setBlink((b) => (ledOn ? (b.high ? b : { ...b, high: true }) : b.high && !b.low ? { ...b, low: true } : b));
+  }, [running, wired, ledOn]);
+
+  const setCode = useCallback((next: string) => {
+    latest.current = next;
+    setProgress((p) => {
+      const { [lesson.id]: _, ...rest } = p.code;
+      return { ...p, code: next === original ? rest : { ...rest, [lesson.id]: next } };
+    });
+  }, []);
+  const restore = useCallback(() => { setCode(original); setCodeErrors(NO_ERRORS); setCodeFail(null); }, [setCode]);
+  /** Cambia todo el progreso (borrar o importar). Lo importado nunca se ejecuta solo. */
+  const replaceAll = (next: Progress) => {
+    attempt.current++; setCompiling(false); clear(); setRan(null);
+    setProgress(next); setPast([]); setCodeErrors(NO_ERRORS); setCodeFail(null);
+    setChecked(false); setFinished(false); setBack(null); setGuide(null); setTool(null); setBlink({ high: false, low: false });
+  };
+
+  const run = async () => {
+    setChecked(false); setFinished(false); setTool(null); setBack(null);
+    if (danger) { clear(); setBlocked(true); return; }
+    setBlink({ high: false, low: false });
+    setCodeErrors(NO_ERRORS); setCodeFail(null);
+    const mine = ++attempt.current;
+    const code = latest.current;
+    // La Pico ejecuta el código tal cual, y el programa de la lección del Uno viene compilado: ninguno necesita servidor.
+    const program = lesson.board === 'pico' ? code : code === original ? hex : undefined;
+    if (program !== undefined) { setCompiling(false); setRan(code); start(program); return; }
+    clear(); setCompiling(true);
+    const r = await compile(code);
+    if (mine !== attempt.current) return;
+    setCompiling(false);
+    if ('hex' in r) { setRan(code); start(r.hex); return; }
+    if ('errors' in r) setCodeErrors(r.errors); else setCodeFail(r.fail);
+    setPane('codigo');
+  };
+  const wiringLeft = steps.findIndex((d, i) => i < RUN_STEP && !d);
+  const auto = finished ? RUN_STEP : wiringLeft === -1 ? RUN_STEP : wiringLeft;
+  const current = back ?? (blocked && danger ? helpFor(lesson, danger).step ?? auto : auto);
+  const done = steps.map((d, i) => (i === RUN_STEP ? finished : d));
+
+  const check = () => {
+    setBack(null); setTool(null);
+    if (danger) { setBlocked(true); return; }
+    if (wired && seen) {
+      setFinished(true);
+      setProgress((p) => (p.done.includes(lesson.id) ? p : { ...p, done: [...p.done, lesson.id] }));
+    }
+    setChecked(true);
+  };
+
+  let notice: NoticeData | null = null;
+  const asNotice = (tone: NoticeData['tone'], i: (typeof issues)[number]): NoticeData => {
+    const h = helpFor(lesson, i);
+    return { tone, title: h.title, body: h.body, fix: h.fix, showStep: h.step !== undefined && !steps[h.step] ? h.step : undefined };
+  };
+  if (blocked && danger) notice = asNotice('error', danger);
+  else if (finished) notice = { tone: 'ok', title: `¡Lección ${lesson.number} completada!`, body: lesson.success.done };
+  else if (running && wired && seen) notice = { tone: 'ok', title: '¡Circuito correcto!', body: lesson.success.running };
+  else if (checked && wired) {
+    notice = running && sim.ended
+      ? { tone: 'hint', title: 'El programa ya terminó', body: 'El LED debe encender y apagarse varias veces. Revisa que esas órdenes estén dentro de «while True:».' }
+      : running
+      ? { tone: 'hint', title: 'Mira el LED un momento', body: 'Espera a que encienda y se apague, y vuelve a comprobar.' }
+      : { tone: 'hint', title: 'El circuito está bien', body: 'Ahora toca Ejecutar y mira cómo parpadea el LED.' };
+  } else if (checked && wiringLeft !== -1 && (!issues.length || bench.wires.length < 2 || bench.parts.length < 2)) {
+    notice = { tone: 'hint', title: `Te falta el paso ${wiringLeft + 1}`, body: lesson.steps[wiringLeft].text, showStep: wiringLeft };
+  } else if ((checked || running) && issues.length) notice = asNotice('hint', issues[0]);
+  else if (checked) notice = { tone: 'hint', title: 'Falta el LED', body: lesson.steps[0].text, showStep: 0 };
+
+  const show = (i: number) => { setGuide(i); setPane('circuito'); };
+  const shownGuide = guide ?? (back !== null && back < RUN_STEP ? back : null);
+  const adds = shownGuide === null ? undefined : lesson.steps[shownGuide].adds;
+  const guideItem = useMemo(() => {
+    if (!adds) return null;
+    const wire = lesson.solution.wires.find((w) => w.id === adds);
+    return { part: lesson.solution.parts.find((p) => p.id === adds), wire: wire && { ...wire, tone: 0 } };
+  }, [adds]);
+
+  const broken = codeErrors.length > 0 || codeFail !== null;
+  const status = compiling ? { tone: '', icon: 'code' as const, text: 'Compilando…' }
+    : blocked && danger ? { tone: 'error', icon: 'alert' as const, text: 'Detenido por seguridad' }
+    : running && sim.loading ? { tone: '', icon: 'chip' as const, text: 'Preparando la placa…' }
+    : running && sim.ended ? { tone: '', icon: 'check' as const, text: 'El programa terminó' }
+    : running ? { tone: 'ok', icon: 'play' as const, text: `Corriendo · ${clock(sim.tenths * 100)}` }
+      : broken ? { tone: 'error', icon: 'alert' as const, text: codeFail ? 'No se pudo compilar' : 'Error en el código' }
+      : wired ? { tone: '', icon: 'check' as const, text: 'Listo para ejecutar' }
+        : { tone: '', icon: 'chip' as const, text: 'Arma el circuito' };
+  const paneName = (p: (typeof PANES)[number]) => (p.id === 'serial' ? ui.pane : p.name);
+  const last = sim.lines.at(-1);
+
+  // Si el programa ya terminó no hay nada que detener, aunque la placa siga con corriente.
+  const busy = running && !sim.ended;
+  const runButton = busy
+    ? <button className="btn stop" onClick={stop}><Icon name="stop" />Detener</button>
+    : <button className="btn action" aria-disabled={compiling} onClick={() => { if (!compiling) run(); }}><Icon name="play" />{compiling ? 'Compilando…' : 'Ejecutar'}</button>;
+  const reset = () => { if (busy) run(); else { attempt.current++; setCompiling(false); setCodeErrors(NO_ERRORS); setCodeFail(null); clear(); setBlocked(false); setChecked(false); setFinished(false); } };
+
+  return (
+    <div className="app" data-pane={pane}>
+      <Header
+        lesson={lesson} route={route} progress={progress} step={current + 1} theme={theme} setTheme={setTheme}
+        onErase={() => replaceAll(empty())} onImport={replaceAll}
+      />
+      <LessonPanel
+        lesson={lesson} done={done} current={current} notice={notice} showWhy={blocked && danger?.code === 'led-no-resistor'}
+        onShow={show} onCheck={check} onPrevious={() => setBack(Math.max(0, current - 1))}
+      />
+      <main className="center" data-pane="circuito">
+        <div className="controls">
+          {runButton}
+          <button className="btn outline" onClick={reset}><Icon name="reset" />Reiniciar</button>
+          <p className={`status ${status.tone}`}><Icon name={status.icon} size={16} />{status.text}</p>
+        </div>
+        <Canvas
+          board={lesson.board} model={model} bench={bench} onChange={change} onUndo={undo} tool={tool} setTool={setTool} carrying={carrying} setCarrying={setCarrying}
+          lit={isLit} lamps={{ on: pinIsHigh(sim.levels, ui.lamp), tx: sim.tx }}
+          theme={theme} isHigh={(pin) => running && pinIsHigh(sim.levels, pin)} onReset={() => { if (running) run(); }}
+          danger={blocked ? danger?.part ?? null : null} guide={guideItem}
+        >
+          {notice && <Notice data={notice} onShow={show} className={`floating${blocked ? ' always' : ''}`} />}
+        </Canvas>
+        <button className="serial-strip" onClick={() => setPane('serial')}>
+          <span>{ui.console}</span>
+          <span className="mono">{last ? <><time>{clock(last.ms)}</time> {last.text}</> : 'Sin datos todavía'}</span>
+          {busy && <em><Icon name="play" size={16} />Corriendo</em>}
+        </button>
+        <Drawer longLegLeft={isFlipped(model)} tool={tool} setTool={setTool} setCarrying={setCarrying} />
+      </main>
+      <div className="right">
+        <Editor
+          file={lesson.file} code={code} onChange={setCode} errors={codeErrors} fail={codeFail}
+          changed={code !== original} stale={running && ran !== code} onRestore={restore}
+        />
+        <SerialMonitor title={ui.console} link={ui.link} ended={sim.ended} lines={sim.lines} running={running} blocked={blocked} compiling={compiling} broken={broken} error={sim.error} onSend={sim.send} />
+      </div>
+      <div className="mobile-run">{runButton}<button className="btn outline icon-only" aria-label="Reiniciar" onClick={reset}><Icon name="reset" /></button></div>
+      <nav className="mobile-nav" aria-label="Partes de la lección">
+        {PANES.map((p) => <button key={p.id} aria-current={pane === p.id ? 'page' : undefined} onClick={() => setPane(p.id)}><Icon name={p.icon} size={20} />{paneName(p)}</button>)}
+      </nav>
+    </div>
+  );
+}
+const EMPTY = emptyBench();
+const NO_ERRORS: CodeError[] = [];

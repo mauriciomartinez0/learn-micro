@@ -1,4 +1,4 @@
-import { analyze, strip, terminals, type Circuit, type Issue, type IssueCode, type Part, type Point, type Wire } from '@learn-micro/core-circuit';
+import { analyze, strip, terminals, type BoardId, type Circuit, type Issue, type IssueCode, type Part, type Point, type Wire } from '@learn-micro/core-circuit';
 
 export type Step = {
   text: string;
@@ -9,17 +9,18 @@ export type Help = { title: string; body: string; fix?: string; /** Paso cuya gu
 export type Lesson = {
   id: string;
   number: string;
-  board: string;
+  board: BoardId;
   title: string;
   intro: string;
   /** Pin que usa el programa. */
   pin: string;
   file: string;
-  baud: number;
   steps: Step[];
   solution: Circuit;
   help: Record<IssueCode, Help>;
   success: { running: string; done: string };
+  /** Dato que evita un error común. Se muestra con los pasos mientras no haya otro aviso. */
+  tip?: { title: string; body: string };
   theory: { title: string; body: string; formula?: string[] }[];
   pins: { pin: string; use: string }[];
 };
@@ -39,7 +40,7 @@ const hasWire = (c: Circuit, want: Wire, map: (p: Point) => Point) =>
 
 /** ¿Funciona el circuito, aunque no use las mismas columnas que la guía? */
 export const isWired = (lesson: Lesson, c: Circuit) => {
-  const { issues, paths } = analyze(c, lesson.pin);
+  const { issues, paths } = analyze(c, lesson.pin, lesson.board);
   return issues.length === 0 && paths.length > 0;
 };
 
@@ -64,7 +65,9 @@ export function doneSteps(lesson: Lesson, c: Circuit): boolean[] {
 
 export const helpFor = (lesson: Lesson, i: Issue): Help => {
   const h = lesson.help[i.code];
-  const fill = (s: string) => s.replaceAll('{pin}', (i.pin ?? '').replace(/^uno\./, '')).replaceAll('{esperado}', i.expectedPin ?? '');
+  const fill = (s: string) => s.replaceAll('{pin}', i.pin ?? '').replaceAll('{esperado}', i.expectedPin ?? '');
   return { ...h, title: fill(h.title), body: fill(h.body), fix: h.fix && fill(h.fix) };
 };
 export { uno02 } from './uno-02/lesson.ts';
+export { pico02 } from './pico-02/lesson.ts';
+export { ROUTES, type Route } from './routes.ts';

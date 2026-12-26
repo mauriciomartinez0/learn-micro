@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { cpp } from '@codemirror/lang-cpp';
+import { python } from '@codemirror/lang-python';
 import { bracketMatching, HighlightStyle, indentOnInput, indentUnit, syntaxHighlighting, syntaxTree } from '@codemirror/language';
 import { setDiagnostics } from '@codemirror/lint';
 import { EditorState } from '@codemirror/state';
@@ -15,17 +16,21 @@ const colors = HighlightStyle.define([
   { tag: [t.number, t.bool], class: 't-number' },
   { tag: [t.function(t.variableName), t.function(t.propertyName)], class: 't-function' },
 ]);
-// HIGH, OUTPUT y compañía son macros de Arduino: para C++ son nombres cualquiera.
+// HIGH, Pin.OUT y compañía no son especiales para el lenguaje, pero sí para quien aprende.
 const constant = Decoration.mark({ class: 'cm-const' });
-const matcher = new MatchDecorator({
-  regexp: /\b(?:HIGH|LOW|OUTPUT|INPUT|INPUT_PULLUP|LED_BUILTIN)\b/g,
-  decorate: (add, from, to, _m, view) => { if (!/String|Comment/.test(syntaxTree(view.state).resolveInner(from, 1).name)) add(from, to, constant); },
-});
-const constants = ViewPlugin.fromClass(class {
-  decorations: DecorationSet;
-  constructor(view: EditorView) { this.decorations = matcher.createDeco(view); }
-  update(u: ViewUpdate) { this.decorations = matcher.updateDeco(u, this.decorations); }
-}, { decorations: (p) => p.decorations });
+const highlight = (names: RegExp) => {
+  const matcher = new MatchDecorator({
+    regexp: names,
+    decorate: (add, from, to, _m, view) => { if (!/String|Comment/.test(syntaxTree(view.state).resolveInner(from, 1).name)) add(from, to, constant); },
+  });
+  return ViewPlugin.fromClass(class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) { this.decorations = matcher.createDeco(view); }
+    update(u: ViewUpdate) { this.decorations = matcher.updateDeco(u, this.decorations); }
+  }, { decorations: (p) => p.decorations });
+};
+const arduino = () => [cpp(), highlight(/\b(?:HIGH|LOW|OUTPUT|INPUT|INPUT_PULLUP|LED_BUILTIN)\b/g), indentUnit.of('  '), EditorState.tabSize.of(2)];
+const micropython = () => [python(), highlight(/\b(?:OUT|IN|PULL_UP|PULL_DOWN)\b/g), indentUnit.of('    '), EditorState.tabSize.of(4)];
 
 export type EditorProps = {
   file: string; code: string; onChange: (code: string) => void;
@@ -44,8 +49,8 @@ export default function CodeEditor({ file, code, onChange, errors, goTo }: Edito
       state: EditorState.create({
         doc: code,
         extensions: [
-          lineNumbers(), history(), highlightActiveLine(), bracketMatching(), indentOnInput(), indentUnit.of('  '), EditorState.tabSize.of(2),
-          cpp(), syntaxHighlighting(colors), constants,
+          lineNumbers(), history(), highlightActiveLine(), bracketMatching(), indentOnInput(),
+          file.endsWith('.py') ? micropython() : arduino(), syntaxHighlighting(colors),
           keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
           EditorView.contentAttributes.of({ 'aria-label': `Código de ${file}. Tab añade sangría; para salir, pulsa Escape y luego Tab.` }),
           EditorView.updateListener.of((u) => { if (u.docChanged) change.current(u.state.doc.toString()); }),

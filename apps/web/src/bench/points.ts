@@ -1,6 +1,6 @@
-import { terminals, type Part, type Point } from '@learn-micro/core-circuit';
+import { parsePin, pinName, terminals, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
 
-/** Posición de cada agujero y pin en el tapete (704x680, como en Penpot). */
+/** Posición de cada agujero y pin en el tapete. El protoboard no se mueve; la placa va debajo (Uno) o al lado (Pico). */
 export type Spot = { id: Point; x: number; y: number; name: string };
 export const PITCH = 14;
 export const COLS = 17;
@@ -13,18 +13,36 @@ const header = (y: number, x0: number, pins: (string | null)[]): Spot[] =>
 
 export const HOLES: Spot[] = Object.entries(ROWS).flatMap(([row, y]) =>
   Array.from({ length: COLS }, (_, i) => ({ id: `bb.${row}${i + 1}`, x: 233 + i * PITCH, y, name: `Columna ${i + 1}, fila ${row}` })));
-export const PINS: Spot[] = [
+const UNO: Spot[] = [
   ...header(HEADER_TOP, 284.6, ['SCL', 'SDA', 'AREF', 'GND1', '13', '12', '11', '10', '9', '8']),
   ...header(HEADER_TOP, 433, ['7', '6', '5', '4', '3', '2', '1', '0']),
   ...header(HEADER_BOTTOM, 335, [null, 'IOREF', 'RESET', '3V3', '5V', 'GND2', 'GND3', 'VIN']),
   ...header(HEADER_BOTTOM, 461, ['A0', 'A1', 'A2', 'A3', 'A4', 'A5']),
 ];
-export const SPOTS = [...HOLES, ...PINS];
-const byId = new Map(SPOTS.map((s) => [s.id, s]));
+
+/** La Pico: 20 pines por lado, numerados de arriba abajo por la izquierda y de abajo arriba por la derecha. */
+export const PICO = { x: 552, y: 72, w: 116.2, h: 281.4, left: 561.1, right: 659.1 };
+const PICO_LEFT = ['GP0', 'GP1', 'GND', 'GP2', 'GP3', 'GP4', 'GP5', 'GND', 'GP6', 'GP7', 'GP8', 'GP9', 'GND', 'GP10', 'GP11', 'GP12', 'GP13', 'GND', 'GP14', 'GP15'];
+const PICO_RIGHT = ['VBUS', 'VSYS', 'GND', '3V3_EN', '3V3', 'VREF', 'GP28', 'AGND', 'GP27', 'GP26', 'RUN', 'GP22', 'GND', 'GP21', 'GP20', 'GP19', 'GP18', 'GND', 'GP17', 'GP16'];
+const side = (x: number, pins: string[], number: (row: number) => number): Spot[] => pins.map((p, i) => ({
+  id: `pico.${p === 'GND' ? `GND${number(i)}` : p}`, x, y: 79.7 + i * PITCH, name: `${p} (pin ${number(i)})`,
+}));
+export const PINS: Record<BoardId, Spot[]> = { uno: UNO, pico: [...side(PICO.left, PICO_LEFT, (i) => i + 1), ...side(PICO.right, PICO_RIGHT, (i) => 40 - i)] };
+/** Todo lo que se puede conectar en un tapete con esa placa. */
+export const SPOTS: Record<BoardId, Spot[]> = { uno: [...HOLES, ...PINS.uno], pico: [...HOLES, ...PINS.pico] };
+const byId = new Map([...HOLES, ...PINS.uno, ...PINS.pico].map((s) => [s.id, s]));
 export const spot = (p: Point) => byId.get(p)!;
 export const isPoint = (p: unknown): p is Point => typeof p === 'string' && byId.has(p);
 
-export function nearest(x: number, y: number, within: number, among = SPOTS): Spot | null {
+const LABEL: Record<string, string> = { 1: 'TX 1', 0: 'RX 0', 11: '~11', 10: '~10', 9: '~9', 6: '~6', 5: '~5', 3: '~3' };
+/** El nombre impreso junto al pin. */
+export const pinLabel = (p: Point) => { const n = pinName(p); return parsePin(p)?.board === 'uno' ? LABEL[n] ?? n : n; };
+/** El pin de una regleta que queda junto a un punto. */
+export const pinAt = (board: BoardId, x: number, y: number) => (board === 'uno'
+  ? nearest(x, y < 480 ? HEADER_TOP : HEADER_BOTTOM, 7.5, PINS.uno)
+  : nearest(x < PICO.x + PICO.w / 2 ? PICO.left : PICO.right, y, 7.5, PINS.pico));
+
+export function nearest(x: number, y: number, within: number, among: Spot[]): Spot | null {
   let best: Spot | null = null;
   let bestD = within;
   for (const s of among) {
@@ -35,11 +53,11 @@ export function nearest(x: number, y: number, within: number, among = SPOTS): Sp
 }
 
 /** Punto más cercano en una dirección, para moverse con las flechas. */
-export function neighbor(from: Point, dx: number, dy: number): Point {
+export function neighbor(from: Point, dx: number, dy: number, among: Spot[]): Point {
   const a = spot(from);
   let best = a;
   let score = Infinity;
-  for (const s of SPOTS) {
+  for (const s of among) {
     const along = (s.x - a.x) * dx + (s.y - a.y) * dy;
     const off = Math.abs((s.x - a.x) * dy) + Math.abs((s.y - a.y) * dx);
     // En horizontal no se sale de la fila.

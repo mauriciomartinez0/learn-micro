@@ -1,14 +1,15 @@
 import { lazy, Suspense, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Part } from '@learn-micro/core-circuit';
 import type { BenchWire } from '../lib/progress';
-import type { Theme } from '../panels/Header';
+import type { Theme } from '../panels/Settings';
 import { Flat } from './Flat';
 import { useBench, type BenchApi, type BenchProps } from './useBench';
 
 export type ViewProps = {
   b: BenchApi;
   lit: (id: string) => boolean;
-  board: { on: boolean; tx: boolean };
+  /** Luces de la placa. */
+  lamps: { on: boolean; tx: boolean };
   danger: string | null;
   guide: { part?: Part; wire?: BenchWire } | null;
 };
@@ -29,7 +30,7 @@ const KEY = 'learn-micro:vista';
 type Mode = '2D' | '3D';
 const readMode = (): Mode => { try { return localStorage.getItem(KEY) === '3D' ? '3D' : '2D'; } catch { return '2D'; } };
 
-export function Canvas({ lit, board, danger, guide, theme, isHigh, onReset, children, ...bench }: Props) {
+export function Canvas({ lit, lamps, danger, guide, theme, isHigh, onReset, children, ...bench }: Props) {
   const b = useBench(bench);
   const [mode, setMode] = useState<Mode>(readMode);
   const [failed, setFailed] = useState(false);
@@ -37,7 +38,7 @@ export function Canvas({ lit, board, danger, guide, theme, isHigh, onReset, chil
     b.setDrag(null); setMode(m); setFailed(false);
     try { localStorage.setItem(KEY, m); } catch { /* sin almacenamiento */ }
   };
-  const view = { b, lit, board, danger, guide };
+  const view = { b, lit, lamps, danger, guide };
   return (
     <div className="canvas" data-view={mode}>
       {mode === '2D' ? <Flat {...view} /> : (

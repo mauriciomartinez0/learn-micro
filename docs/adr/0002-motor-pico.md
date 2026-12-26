@@ -1,6 +1,6 @@
 # ADR 0002: motor de la Raspberry Pi Pico (spike S2)
 
-Fecha: 2026-12-26. Estado: **propuesto**. Código: `spikes/s2-pico`.
+Fecha: 2026-12-26. Estado: **aceptado** y en la app (`packages/sim/src/pico.ts`). Prueba original: `spikes/s2-pico`.
 
 ## Qué funciona
 MicroPython oficial v1.29.0 sin modificar, sobre rp2040js 1.4.4 (MIT). Pasan 7 pruebas en Node:
@@ -24,7 +24,7 @@ El programa entra por el REPL en modo «raw», como hace Thonny. No hace falta s
 | Bucle sin pausas | 1/8 | 0,890 | 91 % |
 | Bucle sin pausas | 1/12 | 0,998 | 53 % |
 
-## Decisión propuesta
+## Decisión
 Usar rp2040js con MicroPython, y dos ajustes propios:
 1. **CPU más lenta, reloj en hora.** Un intérprete en JavaScript no alcanza los 125 MHz. Cada instrucción cuenta como unas 8 a 12,
    así `sleep`, `ticks_ms`, PWM y los pulsos siguen siendo correctos aunque el programa no tenga pausas.

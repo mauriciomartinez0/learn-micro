@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { terminals, type Part, type Point } from '@learn-micro/core-circuit';
+import { terminals, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
 import { MAX_BENDS, type Bench, type BenchWire, type XY } from '../lib/progress';
-import { HOLES, firstLeg, fitsResistor, movePart, nearest, neighbor, nudge, place, spot, type Tool } from './points';
+import { HOLES, SPOTS, firstLeg, fitsResistor, isFlipped, movePart, nearest, neighbor, nudge, place, spot, type Tool } from './points';
 import { segmentAt, snapBend, tidyBends, wirePoints, wireRole } from './pieces';
 
 export type Drag =
@@ -13,6 +13,9 @@ export type Drag =
   | { kind: 'leg'; id: string; leg: 'a' | 'b'; preview: Part | null; moved: boolean };
 
 export type BenchProps = {
+  board: BoardId;
+  /** El LED tal como lo pide la lección: dónde empieza el cursor y hacia qué lado va la pata corta. */
+  model: Extract<Part, { kind: 'led' }>;
   bench: Bench;
   onChange: (b: Bench) => void;
   onUndo: () => void;
@@ -35,15 +38,17 @@ const usedPoints = (b: Bench, except?: string) => new Set([
 ]);
 
 /** Armar el circuito: poner, mover, cablear, doblar y quitar. Lo comparten las vistas 2D y 3D. */
-export function useBench({ bench, onChange, onUndo, tool, setTool, carrying, setCarrying }: BenchProps) {
+export function useBench({ board, model, bench, onChange, onUndo, tool, setTool, carrying, setCarrying }: BenchProps) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const [wireFrom, setWireFrom] = useState<Point | null>(null);
   const [hover, setHover] = useState<XY | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const [cursor, setCursor] = useState<Point>('bb.g6');
+  const [cursor, setCursor] = useState<Point>(model.anode);
   const [keys, setKeys] = useState(false);
   const [message, setMessage] = useState('');
   const surface = useRef<Surface | null>(null);
+  const spots = SPOTS[board];
+  const flipped = isFlipped(model);
   const used = useMemo(() => usedPoints(bench), [bench]);
 
   const say = (m: string) => setMessage(m);
@@ -60,8 +65,8 @@ export function useBench({ bench, onChange, onUndo, tool, setTool, carrying, set
 
   const preview = useCallback((kind: Tool, x: number, y: number, within: number) => {
     const h = nearest(x, y, within, HOLES);
-    return h && place(kind, h.id, 'fantasma');
-  }, []);
+    return h && place(kind, h.id, 'fantasma', flipped);
+  }, [flipped]);
   const free = (p: Part, except?: string) => {
     const u = usedPoints(bench, except);
     return terminals(p).every((t) => !u.has(t));
@@ -89,7 +94,7 @@ export function useBench({ bench, onChange, onUndo, tool, setTool, carrying, set
 
   /** Tocar un punto: lo mismo con ratón, dedo o teclado. */
   const tap = (p: Point) => {
-    if (tool) { putPart(place(tool, p, 'nueva')); return; }
+    if (tool) { putPart(place(tool, p, 'nueva', flipped)); return; }
     if (wireFrom) { addWire(wireFrom, p); return; }
     if (used.has(p)) { setSelected(itemAt(p)); return; }
     setSelected(null);
@@ -131,7 +136,7 @@ export function useBench({ bench, onChange, onUndo, tool, setTool, carrying, set
   /** Empieza un gesto. Devuelve falso si se tocó el fondo: entonces la vista se mueve. */
   const press = ({ at, grab, reach, item: id, handle: name, path }: Press): boolean => {
     setKeys(false);
-    const near = nearest(at.x, at.y, reach);
+    const near = nearest(at.x, at.y, reach, spots);
     if (tool || wireFrom) {
       if (near) { tap(near.id); setCursor(near.id); } else { setTool(null); setWireFrom(null); }
       return true;
@@ -204,14 +209,14 @@ export function useBench({ bench, onChange, onUndo, tool, setTool, carrying, set
       return;
     }
     if (d.kind === 'wire') {
-      const end = nearest(at.x, at.y, 14);
+      const end = nearest(at.x, at.y, 14, spots);
       if (end) addWire(d.from, end.id); else say('Suelta el cable sobre un agujero o un pin.');
     } else if (d.kind === 'bend') {
       const bends = tidyBends(d.points);
       if (bends.length > MAX_BENDS) say(`Un cable admite hasta ${MAX_BENDS} dobleces.`);
       else setWire(d.id, { bends });
     } else if (d.kind === 'end') {
-      const to = nearest(at.x, at.y, 14);
+      const to = nearest(at.x, at.y, 14, spots);
       const old = bench.wires.find((w) => w.id === d.id);
       if (!to) say('Suelta el cable sobre un agujero o un pin.');
       else if (!old || to.id === old[d.end]) return;
@@ -234,7 +239,7 @@ export function useBench({ bench, onChange, onUndo, tool, setTool, carrying, set
       const p = nudge(held, step[0], step[1]);
       if (!free(p, held.id)) say('Ese agujero ya está ocupado.');
       else if (firstLeg(p) !== firstLeg(held)) { onChange({ ...bench, parts: bench.parts.map((x) => (x.id === held.id ? p : x)) }); setCursor(firstLeg(p)); }
-    } else if (step) { setKeys(true); setCursor((c) => neighbor(c, step[0], step[1])); }
+    } else if (step) { setKeys(true); setCursor((c) => neighbor(c, step[0], step[1], spots)); }
     else if (e.key === 'Enter' || e.key === ' ') { setKeys(true); tap(cursor); }
     else if (e.key === 'Escape') { setTool(null); setWireFrom(null); setSelected(null); }
     else if (e.key === 'Delete' || e.key === 'Backspace') { const id = selected ?? (keys ? itemAt(cursor) : null); if (id) remove(id); }
@@ -262,7 +267,7 @@ export function useBench({ bench, onChange, onUndo, tool, setTool, carrying, set
             : bench.parts.length >= 2 && !bench.wires.length ? 'Para un cable, arrastra de un punto a otro' : '');
   const cursorText = keys ? `${spot(cursor).name}, ${used.has(cursor) ? 'ocupado' : 'libre'}` : '';
   return {
-    bench, tool, carrying, drag, wireFrom, selected, cursor, keys, ghost, pending, moving, sel, selWire, hint, cursorText, surface,
+    board, bench, tool, carrying, drag, wireFrom, selected, cursor, keys, ghost, pending, moving, sel, selWire, hint, cursorText, surface,
     setHover, setKeys, setDrag, deselect: () => setSelected(null),
     free, press, dragTo, release, key, live, remove, flip, straighten: (id: string) => setWire(id, { bends: undefined }),
   };

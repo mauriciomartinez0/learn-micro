@@ -1,11 +1,8 @@
 import { memo } from 'react';
-import type { Part, Point } from '@learn-micro/core-circuit';
-import { ProtoArt, UnoArt } from '../art/art';
+import { isGround, parsePin, supplyVolts, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
+import { PicoArt, ProtoArt, UnoArt } from '../art/art';
 import type { BenchWire, XY } from '../lib/progress';
-import { HEADER_BOTTOM, HEADER_TOP, HOLES, PINS, isFlipped, spot } from './points';
-
-const LABEL: Record<string, string> = { 1: 'TX 1', 0: 'RX 0', 11: '~11', 10: '~10', 9: '~9', 6: '~6', 5: '~5', 3: '~3' };
-export const pinLabel = (id: Point) => { const n = id.slice(4).replace(/^GND\d$/, 'GND'); return LABEL[n] ?? n; };
+import { HEADER_BOTTOM, HEADER_TOP, HOLES, PICO, PINS, isFlipped, pinLabel, spot, type Spot } from './points';
 
 export const Protoboard = memo(() => (
   <g>
@@ -17,11 +14,12 @@ export const Protoboard = memo(() => (
   </g>
 ));
 
-export const Uno = memo(({ on, tx, rx }: { on: boolean; tx: boolean; rx: boolean }) => (
+type BoardProps = { on: boolean; tx: boolean };
+const Uno = memo(({ on, tx }: BoardProps) => (
   <g>
     <UnoArt />
     <g className="pin-label">
-      {PINS.map((p) => (p.y === HEADER_TOP
+      {PINS.uno.map((p) => (p.y === HEADER_TOP
         ? <text key={p.id} transform={`translate(${p.x + 3} 368) rotate(-90)`} textAnchor="end">{pinLabel(p.id)}</text>
         : <text key={p.id} transform={`translate(${p.x + 3} ${HEADER_BOTTOM - 10}) rotate(-90)`}>{pinLabel(p.id)}</text>))}
     </g>
@@ -29,11 +27,40 @@ export const Uno = memo(({ on, tx, rx }: { on: boolean; tx: boolean; rx: boolean
     <g className="led-label">
       <rect x={336} y={398.4} width={9} height={6} fill={on ? '#ffc928' : '#e7ecee'} /><text x={347.6} y={404}>L</text>
       <rect x={336.6} y={425.5} width={8} height={5} fill={tx ? '#ffc928' : '#e7ecee'} /><text x={347.6} y={431}>TX</text>
-      <rect x={336.6} y={439.5} width={8} height={5} fill={rx ? '#ffc928' : '#e7ecee'} /><text x={347.6} y={445}>RX</text>
+      <rect x={336.6} y={439.5} width={8} height={5} fill="#e7ecee" /><text x={347.6} y={445}>RX</text>
       <rect x={506} y={428.3} width={8} height={5} fill="#9adb6a" /><text x={517} y={434}>ON</text>
     </g>
   </g>
 ));
+
+/** Los nombres van a los lados de la placa: a la izquierda terminan junto a ella y a la derecha empiezan. */
+const beside = (s: Spot) => (s.x === PICO.left ? { x: PICO.x - 6, end: true } : { x: PICO.x + PICO.w + 6, end: false });
+const Pico = memo(({ on }: BoardProps) => (
+  <g>
+    <PicoArt />
+    <rect x={576.5} y={87.4} width={7.7} height={5.6} fill={on ? '#c8ff7a' : '#5d8a43'} />
+    {on && <circle cx={580.4} cy={90.2} r={10} fill="#c8ff7a" opacity={0.35} />}
+    <g className="pin-label side">
+      {PINS.pico.map((p) => { const { x, end } = beside(p); return <text key={p.id} x={x} y={p.y + 3.8} textAnchor={end ? 'end' : undefined}>{pinLabel(p.id)}</text>; })}
+    </g>
+  </g>
+));
+export const BoardView: Record<BoardId, React.ComponentType<BoardProps>> = { uno: Uno, pico: Pico };
+
+/** En la Pico los cables pasan sobre los nombres: el del pin conectado se repite encima, con fondo. */
+export function PinTags({ wires }: { wires: BenchWire[] }) {
+  const pins = [...new Set(wires.flatMap((w) => [w.from, w.to]))].filter((p) => parsePin(p)?.board === 'pico');
+  return (
+    <g className="pin-label side" pointerEvents="none">
+      {pins.map((id) => {
+        const s = spot(id);
+        const { x, end } = beside(s);
+        const w = pinLabel(id).length * 6.75 + 6;
+        return <g key={id}><rect x={end ? x - w + 3 : x - 3} y={s.y - 7} width={w} height={14} rx={2} fill="#10201c" /><text x={x} y={s.y + 3.8} textAnchor={end ? 'end' : undefined}>{pinLabel(id)}</text></g>;
+      })}
+    </g>
+  );
+}
 
 function Led({ part, lit }: { part: Extract<Part, { kind: 'led' }>; lit: boolean }) {
   const a = spot(part.anode);
@@ -83,11 +110,29 @@ export function partBox(part: Part) {
 
 const SIGNALS = ['--cable-senal-1', '--cable-senal-2', '--cable-senal-3', '--cable-senal-4', '--cable-senal-5'];
 export const wireRole = (w: { from: Point; to: Point }) => {
-  const ends = `${w.from} ${w.to}`;
-  return ends.includes('uno.GND') ? 'gnd' : /uno\.(5V|3V3|IOREF)/.test(ends) ? 'vcc' : 'signal';
+  const ends = [w.from, w.to];
+  return ends.some(isGround) ? 'gnd' : ends.some((p) => supplyVolts(p) !== null) ? 'vcc' : 'signal';
 };
 const LANES = [317, 309, 325, 293, 333];
 
+/** Con la placa al lado: un cable sale del agujero hacia arriba o abajo y entra al pin de costado, sin cruzar la placa. */
+function sideBends(a: Spot, b: Spot, n: number): XY[] {
+  const gap = 484 + n * 7;
+  const beyond = 722 + n * 8;
+  const below = PICO.y + PICO.h + 19 + n * 7;
+  const isPin = (s: Spot) => s.x > 520;
+  const lane = (pin: Spot) => (pin.x === PICO.left ? gap : beyond);
+  if (isPin(a) && isPin(b)) {
+    return a.x === b.x ? [{ x: lane(a), y: a.y }, { x: lane(a), y: b.y }]
+      : [{ x: lane(a), y: a.y }, { x: lane(a), y: below }, { x: lane(b), y: below }, { x: lane(b), y: b.y }];
+  }
+  const [hole, pin] = isPin(a) ? [b, a] : [a, b];
+  const up = hole.y < 160;
+  const left = pin.x === PICO.left;
+  const y = up ? 60 - n * 7 : left ? 282 + n * 7 : below;
+  const path = left && !up && pin.y > 282 ? [{ x: hole.x, y: pin.y }] : [{ x: hole.x, y }, { x: lane(pin), y }, { x: lane(pin), y: pin.y }];
+  return hole === a ? path : path.reverse();
+}
 /** Recorrido automático: baja, cruza por su carril y vuelve a bajar. */
 function autoBends(a: XY, b: XY, lane: number): XY[] {
   if (Math.abs(a.x - b.x) < 1) return [];
@@ -106,13 +151,21 @@ export function roundPath(points: XY[]) {
   }
   return `${d}L${p[p.length - 1].x} ${p[p.length - 1].y}`;
 }
-export const wirePath = (a: XY, b: XY, lane: number) => roundPath([a, ...autoBends(a, b, lane), b]);
+/** El cable que se está llevando, desde un punto fijo hasta el puntero. */
+export const pendingPath = (board: BoardId, from: Spot, to: XY) => {
+  if (board === 'pico') return roundPath([from, parsePin(from.id) ? { x: to.x, y: from.y } : { x: from.x, y: to.y }, to]);
+  return roundPath([from, ...autoBends(from, to, 309), to]);
+};
 
 /** Todos los puntos del cable, de `from` a `to`. */
 export function wirePoints(w: BenchWire): XY[] {
   const a = spot(w.from);
   const b = spot(w.to);
-  return [a, ...(w.bends ?? autoBends(a, b, wireRole(w) === 'gnd' ? 301 : LANES[w.tone % LANES.length])), b].map(({ x, y }) => ({ x, y }));
+  const role = wireRole(w);
+  const auto = () => ([a, b].some((s) => parsePin(s.id)?.board === 'pico')
+    ? sideBends(a, b, role === 'gnd' ? 0 : role === 'vcc' ? 1 : 2 + (w.tone % 4))
+    : autoBends(a, b, role === 'gnd' ? 301 : LANES[w.tone % LANES.length]));
+  return [a, ...(w.bends ?? auto()), b].map(({ x, y }) => ({ x, y }));
 }
 function toSegment(p: XY, a: XY, b: XY) {
   const l2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
@@ -134,6 +187,18 @@ export function snapBend(p: XY, before: XY, after: XY): XY {
 /** Quita los dobleces que ya no doblan nada. */
 export const tidyBends = (points: XY[]) => points.slice(1, -1).filter((p, i) => toSegment(p, points[i], points[i + 2]) > 3);
 
+/** Centro del tramo horizontal más largo. */
+function longestRun(points: XY[]): XY {
+  let best = points[0];
+  let length = -1;
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = [points[i - 1], points[i]];
+    const l = Math.abs(a.x - b.x) - 3 * Math.abs(a.y - b.y);
+    if (l > length) { length = l; best = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
+  }
+  return best;
+}
+
 export function WireView({ wire, tagged, selected }: { wire: BenchWire; tagged: boolean; selected: boolean }) {
   const a = spot(wire.from);
   const b = spot(wire.to);
@@ -141,15 +206,17 @@ export function WireView({ wire, tagged, selected }: { wire: BenchWire; tagged: 
   const points = wirePoints(wire);
   const d = roundPath(points);
   const color = role === 'gnd' ? 'var(--cable-gnd)' : role === 'vcc' ? 'var(--cable-vcc)' : `var(${SIGNALS[wire.tone % SIGNALS.length]})`;
-  const pin = [a, b].find((s) => s.id.startsWith('uno.'));
+  const pin = [a, b].find((s) => parsePin(s.id));
   const hole = pin === a ? b : a;
-  const text = pin && (role === 'gnd' ? '− GND' : role === 'vcc' ? `+ ${pinLabel(pin.id)}` : `S${wire.tone + 1} · ${/^\d/.test(pin.id.slice(4)) ? 'D' : ''}${pin.id.slice(4)}`);
+  const text = pin && (role === 'gnd' ? '− GND' : role === 'vcc' ? `+ ${pinLabel(pin.id)}` : `S${wire.tone + 1} · ${/^\d/.test(parsePin(pin.id)!.pin) ? 'D' : ''}${parsePin(pin.id)!.pin}`);
   const w = (text?.length ?? 0) * 7.7 + 13;
   // GND a la izquierda y las señales a la derecha, para que no se monten.
   // Si el cable está doblado, la etiqueta va junto a su punto más saliente.
   const far = points.reduce((m, p) => ((role === 'gnd' ? p.x < m.x : p.x > m.x) ? p : m));
-  const tagY = wire.bends?.length ? far.y - 11 : 292;
-  const tagX = !pin ? 0 : wire.bends?.length ? far.x + (role === 'gnd' ? -11 - w : 11) : role === 'gnd' ? Math.min(hole.x, pin.x) - 21 - w : Math.max(hole.x + 11, pin.x + 22);
+  // Con la placa al lado, va junto al tramo horizontal más largo: GND encima y las señales debajo.
+  const run = pin && parsePin(pin.id)!.board === 'pico' ? longestRun(points) : null;
+  const tagY = run ? run.y + (role === 'gnd' ? -33 : 11) : wire.bends?.length ? far.y - 11 : 292;
+  const tagX = !pin ? 0 : run ? run.x - w / 2 : wire.bends?.length ? far.x + (role === 'gnd' ? -11 - w : 11) : role === 'gnd' ? Math.min(hole.x, pin.x) - 21 - w : Math.max(hole.x + 11, pin.x + 22);
   return (
     <g>
       {selected && <path d={d} fill="none" stroke="var(--accion)" strokeWidth={14} strokeLinecap="round" opacity={0.55} />}

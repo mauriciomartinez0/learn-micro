@@ -1,22 +1,28 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Vector3 } from 'three';
-import { terminals, type Point } from '@learn-micro/core-circuit';
+import { isGpio, parsePin, terminals, type BoardId, type Point } from '@learn-micro/core-circuit';
 import { Icon } from '../art/icons';
-import { HOLES, nearest, PINS, spot } from '../bench/points';
+import { HOLES, nearest, pinAt, spot } from '../bench/points';
 import { ItemMenu, type SpaceProps } from '../bench/Canvas';
-import { PARTS, partInfo, spotInfo, wireInfo, type Info } from './info';
-import { at, buildCursor, buildDanger, buildHandle, buildPart, buildPending, buildRing, buildStrip, buildWire, fade, partTop, topOf, wirePath3, Y } from './models';
+import { boardPart, PARTS, partInfo, spotInfo, wireInfo, type Info } from './info';
+import { at, buildCursor, buildDanger, buildHandle, buildPart, buildPending, buildRing, buildStrip, buildWire, fade, partTop, surfaceY, topOf, wirePath3, Y } from './models';
 import { Stage, type Hit } from './Stage';
 
 /** Nombres fijos: qué se señala y dónde se cuelga la etiqueta. */
-const NAMES: [string, string, number, number, number][] = [
-  ['usb', 'USB', 190, 84, 426], ['jack', 'Corriente', 215, 78, 596], ['chip', 'Cerebro (ATmega328P)', 440, 54, 540], ['reset', 'RESET', 213, 48, 366],
-  ['header', 'Pines digitales', 470, Y.header, 358], ['header', 'Energía', 384, Y.header, 624], ['header', 'Pines analógicos', 496, Y.header, 624], ['proto', 'Protoboard', 440, Y.proto, 100],
-];
+const NAMES: Record<BoardId, [string, number, number, number][]> = {
+  uno: [
+    ['USB', 190, 84, 426], ['Corriente', 215, 78, 596], ['Cerebro (ATmega328P)', 440, 54, 540], ['RESET', 213, 48, 366],
+    ['Pines digitales', 470, Y.header, 358], ['Energía', 384, Y.header, 624], ['Pines analógicos', 496, Y.header, 624], ['Protoboard', 440, Y.proto, 100],
+  ],
+  pico: [
+    ['USB', 610, 24, 80], ['BOOTSEL', 606, 22, 138], ['Cerebro (RP2040)', 610, 16, 204], ['Memoria', 609, 17, 255],
+    ['Pines GP0 a GP15', 561, Y.socket, 300], ['Energía', 659, Y.socket, 108], ['Protoboard', 440, Y.proto, 100],
+  ],
+};
 type Tip = { key: string; info: Info; spot?: Point };
 type Move = { mode: 'orbit' | 'pan'; x: number; y: number; moved: boolean; tip: Tip | null; reset: boolean };
 
-export default function Space({ b, lit, board, danger, guide, theme, isHigh, onReset, onFail }: SpaceProps) {
+export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onReset, onFail }: SpaceProps) {
   const { bench, drag, sel, selWire, selected } = b;
   const host = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
@@ -32,7 +38,7 @@ export default function Space({ b, lit, board, danger, guide, theme, isHigh, onR
   useEffect(() => {
     const el = host.current!;
     let s: Stage;
-    try { s = new Stage(el); } catch { onFail(); return; }
+    try { s = new Stage(el, b.board); } catch { onFail(); return; }
     stage.current = s;
     let entered = false;
     const ro = new ResizeObserver(() => {
@@ -85,7 +91,7 @@ export default function Space({ b, lit, board, danger, guide, theme, isHigh, onR
         slot('fantasma', [ghost, ok], () => fade(buildPart(ghost), ok ? 0.7 : 0.25));
         terminals(ghost).forEach((t, i) => slot(`f${i}`, t, () => buildRing(t)));
       }
-      [b.pending, b.moving].forEach((w, i) => w && slot(`nuevo${i}`, w, () => buildPending(at(spot(w.from), topOf(w.from)), at(w, w.y > 340 ? Y.header : Y.proto))));
+      [b.pending, b.moving].forEach((w, i) => w && slot(`nuevo${i}`, w, () => buildPending(at(spot(w.from), topOf(w.from)), at(w, surfaceY(b.board, w)))));
       if (b.wireFrom) slot('desde', b.wireFrom, () => buildRing(b.wireFrom!));
       if (guide?.part) slot('guia', guide.part, () => fade(buildPart(guide.part!), 0.6));
       if (guide?.wire) slot('guia', guide.wire, () => fade(buildWire(guide.wire!, colors), 0.6));
@@ -96,11 +102,11 @@ export default function Space({ b, lit, board, danger, guide, theme, isHigh, onR
     });
   });
   const litLed = bench.parts.find((p) => p.kind === 'led' && lit(p.id));
-  useEffect(() => { stage.current?.lights(board.on, board.tx, litLed ? partTop(litLed).add(new Vector3(0, -10, 14)) : null); }, [board.on, board.tx, litLed]);
+  useEffect(() => { stage.current?.lights(lamps.on, lamps.tx, litLed ? partTop(litLed).add(new Vector3(0, -10, 14)) : null); }, [lamps.on, lamps.tx, litLed]);
   const shownTip: Tip | null = busy ? null : b.keys ? { key: b.cursor, spot: b.cursor, info: spotInfo(b.cursor, high(b.cursor)) } : tip;
   useEffect(() => { stage.current?.tint(busy || b.keys ? null : tip?.key ?? null); }, [tip?.key, busy, b.keys]);
 
-  function high(p: Point) { return /^uno\.(\d+|A\d)$/.test(p) && isHigh(p.slice(4)); }
+  function high(p: Point) { return isGpio(p) && isHigh(parsePin(p)!.pin); }
   function describe(hit: Hit | null): Tip | null {
     if (!hit || hit.handle) return null;
     if (hit.item) {
@@ -110,7 +116,7 @@ export default function Space({ b, lit, board, danger, guide, theme, isHigh, onR
     }
     const { x, z } = hit.point;
     if (hit.info === 'header') {
-      const pin = nearest(x, z < 480 ? 358 : 624, 7.5, PINS);
+      const pin = pinAt(b.board, x, z);
       return pin ? { key: pin.id, spot: pin.id, info: spotInfo(pin.id, high(pin.id)) } : { key: 'libre', info: { title: 'Pin sin uso', body: 'Está reservado: no se conecta a nada.' } };
     }
     if (hit.info === 'proto') {
@@ -118,7 +124,8 @@ export default function Space({ b, lit, board, danger, guide, theme, isHigh, onR
       if (hole) return { key: hole.id, spot: hole.id, info: spotInfo(hole.id, false) };
       return z > 163 && z < 177 && x > 213 && x < 477 ? { key: 'canal', info: PARTS.canal } : { key: 'proto', info: PARTS.proto };
     }
-    return hit.info && PARTS[hit.info] ? { key: hit.info, info: PARTS[hit.info] } : null;
+    const info = hit.info && boardPart(b.board, hit.info);
+    return info ? { key: hit.info!, info } : null;
   }
   // El texto puede cambiar sin mover el cursor (el LED se enciende, el pin sube a 5 V).
   const live = shownTip && (() => {
@@ -272,7 +279,7 @@ export default function Space({ b, lit, board, danger, guide, theme, isHigh, onR
     >
       {showNames && !busy && (
         <div className="names" ref={names} aria-hidden="true">
-          {NAMES.map(([, name, x, y, z]) => <span key={name} data-at={`${x},${y},${z}`}>{name}</span>)}
+          {NAMES[b.board].map(([name, x, y, z]) => <span key={name} data-at={`${x},${y},${z}`}>{name}</span>)}
           {bench.parts.map((p) => { const v = partTop(p); return <span key={p.id} data-at={`${v.x},${v.y},${v.z}`}>{p.kind === 'led' ? 'LED' : `${p.ohms} Ω`}</span>; })}
         </div>
       )}

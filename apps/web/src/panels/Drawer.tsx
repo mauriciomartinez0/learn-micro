@@ -12,9 +12,9 @@ const PARTS: { name: string; tool?: Tool; Art: () => React.JSX.Element }[] = [
   { name: 'Servo SG90', Art: ServoThumb },
 ];
 
-type Props = { tool: Tool | null; setTool: (t: Tool | null) => void; setCarrying: (c: boolean) => void };
+type Props = { /** En esta lección el LED va con la pata larga a la izquierda. */ longLegLeft: boolean; tool: Tool | null; setTool: (t: Tool | null) => void; setCarrying: (c: boolean) => void };
 
-export function Drawer({ tool, setTool, setCarrying }: Props) {
+export function Drawer({ longLegLeft, tool, setTool, setCarrying }: Props) {
   const [open, setOpen] = useState(false);
   return (
     <section className="drawer" data-open={open || undefined} aria-label="Cajón de partes">
@@ -41,7 +41,7 @@ export function Drawer({ tool, setTool, setCarrying }: Props) {
                 document.querySelector<SVGSVGElement | HTMLElement>('[data-bench]')?.focus();
               }}
             >
-              <svg width={56} height={45} viewBox="0 0 56 44.8" aria-hidden="true"><g transform={kind === 'led' ? 'translate(56 0) scale(-1 1)' : undefined}><Art /></g></svg>
+              <svg width={56} height={45} viewBox="0 0 56 44.8" aria-hidden="true"><g transform={kind === 'led' && !longLegLeft ? 'translate(56 0) scale(-1 1)' : undefined}><Art /></g></svg>
               {name}
             </button>
           ))}

@@ -1,1 +1,1 @@
-{ "name": "@learn-micro/lessons", "version": "0.1.0", "private": true, "type": "module", "exports": { ".": "./src/index.ts", "./uno-02/*": "./src/uno-02/*" }, "dependencies": { "@learn-micro/core-circuit": "*" } }
+{ "name": "@learn-micro/lessons", "version": "0.1.0", "private": true, "type": "module", "exports": { ".": "./src/index.ts", "./uno-02/*": "./src/uno-02/*", "./pico-02/*": "./src/pico-02/*" }, "dependencies": { "@learn-micro/core-circuit": "*" } }

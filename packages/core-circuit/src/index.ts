@@ -3,7 +3,8 @@
  * y se recorren los caminos desde una fuente (pin o 5 V) hasta GND.
  *
  * Puntos ("terminales"):
- *   uno.13, uno.5V, uno.3V3, uno.GND1..3   pines de la placa
+ *   uno.13, uno.5V, uno.3V3, uno.GND1..3   pines del Arduino Uno
+ *   pico.GP15, pico.3V3, pico.GND18        pines de la Pico; los GND llevan su número físico
  *   bb.a12                                 agujero de la protoboard (fila a-j, columna)
  *   bb.t+3, bb.t-3, bb.b+3, bb.b-3         rieles superior e inferior
  */
@@ -24,20 +25,41 @@ export type LedPath = { led: string; source: string; ohms: number; mA: number | 
 export type Analysis = { issues: Issue[]; paths: LedPath[] };
 
 export const LED_FORWARD_V = 2;
-/** Con menos de esto, la corriente pasa de los 20 mA habituales de un LED a 5 V. */
+/** Con menos de esto, a 5 V pasan más de los 20 mA habituales de un LED. A 3,3 V sobra margen. */
 export const MIN_SAFE_OHMS = 150;
 
-export const isGround = (p: Point) => /^uno\.GND\d*$/.test(p);
-const supplyVolts = (p: Point) => (p === 'uno.5V' || p === 'uno.IOREF' ? 5 : p === 'uno.3V3' ? 3.3 : null);
-/** Pines que en el Uno son el mismo punto. */
-const ALIASES: Record<Point, Point> = { 'uno.IOREF': 'uno.5V', 'uno.SDA': 'uno.A4', 'uno.SCL': 'uno.A5' };
-const isGpio = (p: Point) => /^uno\.(\d+|A\d|SDA|SCL)$/.test(p);
+export type BoardId = 'uno' | 'pico';
+type Spec = {
+  /** Voltaje de un pin digital en alto. */
+  volts: number;
+  gpio: RegExp;
+  /** Salidas de corriente fija, que el programa no controla. */
+  supplies: Record<string, number>;
+  /** Pines que en la placa son el mismo punto. */
+  aliases: Record<string, string>;
+};
+export const BOARDS: Record<BoardId, Spec> = {
+  uno: { volts: 5, gpio: /^(\d+|A\d|SDA|SCL)$/, supplies: { '5V': 5, IOREF: 5, '3V3': 3.3 }, aliases: { IOREF: '5V', SDA: 'A4', SCL: 'A5' } },
+  // VSYS recibe los 5 V del USB a través de un diodo: en la placa mide unas décimas menos.
+  pico: { volts: 3.3, gpio: /^GP\d+$/, supplies: { VBUS: 5, VSYS: 5, '3V3': 3.3 }, aliases: {} },
+};
+/** Separa `pico.GP15` en placa y pin. Es nulo en los agujeros del protoboard. */
+export function parsePin(p: Point): { board: BoardId; pin: string } | null {
+  const [board, pin] = p.split('.');
+  return pin !== undefined && board in BOARDS ? { board: board as BoardId, pin } : null;
+}
+/** Nombre del pin como se lee en la placa: los GND no llevan número. */
+export const pinName = (p: Point) => (parsePin(p)?.pin ?? p).replace(/^GND\d+$/, 'GND');
+export const isGround = (p: Point) => /^A?GND\d*$/.test(parsePin(p)?.pin ?? '');
+/** Voltaje de una salida de corriente fija, o nulo. */
+export const supplyVolts = (p: Point) => { const q = parsePin(p); return q ? BOARDS[q.board].supplies[q.pin] ?? null : null; };
+export const isGpio = (p: Point) => { const q = parsePin(p); return !!q && BOARDS[q.board].gpio.test(q.pin); };
 const isSource = (p: Point) => isGpio(p) || supplyVolts(p) !== null;
 
 /** Nodo interno al que pertenece un punto antes de poner cables. */
 export function strip(p: Point): string {
-  if (isGround(p)) return 'uno.GND';
-  if (ALIASES[p]) return ALIASES[p];
+  const q = parsePin(p);
+  if (q) return `${q.board}.${isGround(p) ? 'GND' : BOARDS[q.board].aliases[q.pin] ?? q.pin}`;
   const rail = /^bb\.([tb][+-])\d+$/.exec(p);
   if (rail) return `rail.${rail[1]}`;
   const hole = /^bb\.([a-j])(\d+)$/.exec(p);
@@ -90,18 +112,19 @@ function routes(from: string, to: string, parts: Part[], nets: Nets): Step[][] {
   return found;
 }
 
-export function analyze(c: Circuit, expectedPin?: string): Analysis {
+export function analyze(c: Circuit, expectedPin?: string, board: BoardId = 'uno'): Analysis {
   const nets = new Nets(c);
   const issues: Issue[] = [];
   const paths: LedPath[] = [];
   const sources = [...nets.points].filter(isSource);
-  const gnd = nets.of('uno.GND1');
+  const gnd = nets.of(`${board}.GND`);
+  const supplies = Object.keys(BOARDS[board].supplies).map((s) => `${board}.${s}`);
 
   for (const s of sources) {
-    const clash = nets.of(s) === gnd || (supplyVolts(s) === null && ['uno.5V', 'uno.3V3'].some((v) => nets.same(s, v)));
-    if (clash) issues.push({ code: 'short', pin: s });
+    // Unir una salida fija con otra, o con un pin, solo es seguro si dan lo mismo por ser el mismo punto.
+    const clash = nets.of(s) === gnd || supplies.some((v) => strip(v) !== strip(s) && nets.same(s, v) && (supplyVolts(s) ?? Infinity) > supplyVolts(v)!);
+    if (clash) issues.push({ code: 'short', pin: pinName(s) });
   }
-  if (nets.same('uno.5V', 'uno.3V3')) issues.push({ code: 'short', pin: 'uno.5V' });
 
   const live = sources.filter((s) => nets.of(s) !== gnd);
   const all = live.flatMap((source) => routes(nets.of(source), gnd, c.parts, nets).map((steps) => ({ source, steps })));
@@ -126,7 +149,7 @@ export function analyze(c: Circuit, expectedPin?: string): Analysis {
     for (const { source, steps } of lit) {
       const ohms = steps.reduce((sum, s) => sum + (s.part.kind === 'resistor' ? s.part.ohms : 0), 0);
       const leds = steps.filter((s) => s.part.kind === 'led').length;
-      const volts = (supplyVolts(source) ?? 5) - leds * LED_FORWARD_V;
+      const volts = (supplyVolts(source) ?? BOARDS[board].volts) - leds * LED_FORWARD_V;
       // Solo se da un número si la rama es única; en paralelo no se inventa.
       const mA = lit.length === 1 && ohms > 0 ? Math.max(0, (volts / ohms) * 1000) : null;
       paths.push({ led: led.id, source, ohms, mA });
@@ -135,11 +158,11 @@ export function analyze(c: Circuit, expectedPin?: string): Analysis {
     const bare = mine.find((p) => p.ohms < MIN_SAFE_OHMS);
     if (bare) {
       const bypassed = mine.some((p) => p.ohms >= MIN_SAFE_OHMS) || c.parts.some((p) => p.kind === 'resistor' && nets.same(p.a, p.b));
-      issues.push({ code: bypassed ? 'resistor-bypassed' : 'led-no-resistor', part: led.id, pin: bare.source.slice(4) });
+      issues.push({ code: bypassed ? 'resistor-bypassed' : 'led-no-resistor', part: led.id, pin: pinName(bare.source) });
     }
     if (mine.some((p) => supplyVolts(p.source) !== null)) issues.push({ code: 'led-always-on', part: led.id });
-    else if (expectedPin && !mine.some((p) => p.source === `uno.${expectedPin}`)) {
-      issues.push({ code: 'wrong-pin', part: led.id, pin: mine[0].source.slice(4), expectedPin });
+    else if (expectedPin && !mine.some((p) => p.source === `${board}.${expectedPin}`)) {
+      issues.push({ code: 'wrong-pin', part: led.id, pin: pinName(mine[0].source), expectedPin });
     }
   }
   return { issues, paths };

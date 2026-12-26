@@ -1,4 +1,4 @@
-import type { Circuit, Part, Wire } from '@learn-micro/core-circuit';
+import { parsePin, type Circuit, type Part, type Point, type Wire } from '@learn-micro/core-circuit';
 import { isPoint } from '../bench/points';
 import { MAX_CODE } from './compile';
 
@@ -13,11 +13,12 @@ const KEY = 'learn-micro';
 export const emptyBench = (): Bench => ({ parts: [], wires: [] });
 export const empty = (): Progress => ({ version: 1, done: [], benches: {}, code: {} });
 
-const isPart = (p: Part) => typeof p?.id === 'string' && (p.kind === 'led'
+const inBench = (lesson: string) => (p: unknown): p is Point => isPoint(p) && (parsePin(p)?.board ?? lesson.split('-')[0]) === lesson.split('-')[0];
+const isPart = (p: Part, isPoint: ReturnType<typeof inBench>) => typeof p?.id === 'string' && (p.kind === 'led'
   ? isPoint(p.anode) && isPoint(p.cathode)
   : p.kind === 'resistor' && isPoint(p.a) && isPoint(p.b) && typeof p.ohms === 'number' && p.ohms > 0);
 const isBend = (b: XY) => [b?.x, b?.y].every((n) => typeof n === 'number' && Math.abs(n) < 5000);
-const isWire = (w: BenchWire) => typeof w?.id === 'string' && isPoint(w.from) && isPoint(w.to) && Number.isInteger(w.tone)
+const isWire = (w: BenchWire, isPoint: ReturnType<typeof inBench>) => typeof w?.id === 'string' && isPoint(w.from) && isPoint(w.to) && Number.isInteger(w.tone)
   && (w.bends === undefined || (Array.isArray(w.bends) && w.bends.length <= MAX_BENDS && w.bends.every(isBend)));
 
 const LESSON = /^[a-z]+-\d\d$/;
@@ -36,7 +37,9 @@ export function readProgress(raw: unknown): { progress: Progress; clean: boolean
   for (const [id, b] of entries(r.benches)) {
     const { parts, wires } = (b ?? {}) as Partial<Circuit>;
     if (!LESSON.test(id) || !Array.isArray(parts) || !Array.isArray(wires)) { clean = false; continue; }
-    const bench = { parts: parts.filter(isPart), wires: (wires as BenchWire[]).filter(isWire) };
+    // Los pines deben ser de la placa de esa lección.
+    const valid = inBench(id);
+    const bench = { parts: parts.filter((p) => isPart(p, valid)), wires: (wires as BenchWire[]).filter((w) => isWire(w, valid)) };
     if (bench.parts.length !== parts.length || bench.wires.length !== wires.length || !unique(bench.parts) || !unique(bench.wires)) clean = false;
     progress.benches[id] = bench;
   }

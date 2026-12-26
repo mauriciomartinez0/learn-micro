@@ -1,17 +1,23 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
-import { terminals, type Part, type Point } from '@learn-micro/core-circuit';
+import { terminals, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
 import { Icon } from '../art/icons';
 import type { BenchWire, XY } from '../lib/progress';
 import { spot } from './points';
-import { PartView, Protoboard, Uno, WireView, partBox, wirePath, wirePoints, wireRole } from './pieces';
+import { BoardView, PartView, PinTags, Protoboard, WireView, partBox, pendingPath, wirePoints, wireRole } from './pieces';
 import type { Drag } from './useBench';
 import { ItemMenu, type ViewProps } from './Canvas';
 
 type View = { k: number; x: number; y: number };
-const CENTER = { x: 352, y: 340 };
+/** Lo que debe caber en pantalla: el protoboard y la placa. */
+const FRAMES: Record<BoardId, { x: number; y: number; w: number; h: number }> = {
+  uno: { x: 352, y: 340, w: 444, h: 620 },
+  pico: { x: 462, y: 215, w: 520, h: 350 },
+};
 
-export function Flat({ b, lit, board, danger, guide }: ViewProps) {
+export function Flat({ b, lit, lamps, danger, guide }: ViewProps) {
   const { bench, drag, selected, sel, selWire, tool, wireFrom } = b;
+  const frame = FRAMES[b.board];
+  const Board = BoardView[b.board];
   const box = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -20,9 +26,9 @@ export function Flat({ b, lit, board, danger, guide }: ViewProps) {
   const [pan, setPan] = useState<{ x: number; y: number; view: View; moved: boolean } | null>(null);
 
   const fit = useCallback((w: number, h: number) => {
-    const k = Math.min(1, w / 444, h / 620);
-    setView({ k, x: w / 2 - CENTER.x * k, y: h / 2 - CENTER.y * k });
-  }, []);
+    const k = Math.min(1, w / frame.w, h / frame.h);
+    setView({ k, x: w / 2 - frame.x * k, y: h / 2 - frame.y * k });
+  }, [frame]);
   useLayoutEffect(() => {
     const el = box.current!;
     const ro = new ResizeObserver(() => {
@@ -120,7 +126,7 @@ export function Flat({ b, lit, board, danger, guide }: ViewProps) {
         <rect width={12} height="100%" fill="url(#regla-y)" />
         <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
           <Protoboard />
-          <Uno on={board.on} tx={board.tx} rx={false} />
+          <Board on={lamps.on} tx={lamps.tx} />
           {bench.parts.filter((p) => p.kind === 'resistor').map((p) => <Item key={p.id} part={p} drag={drag} selected={selected} lit={false} />)}
           {bench.wires.map((w) => {
             const role = wireRole(w);
@@ -128,13 +134,14 @@ export function Flat({ b, lit, board, danger, guide }: ViewProps) {
             if (role === 'signal') tagged = true;
             return <g key={w.id} data-item={w.id} className="item" opacity={drag?.kind === 'end' && drag.moved && drag.id === w.id ? 0.3 : 1}><WireView wire={b.live(w)} tagged={tag} selected={w.id === selected} /></g>;
           })}
+          <PinTags wires={bench.wires} />
           {bench.parts.filter((p) => p.kind === 'led').map((p) => <Item key={p.id} part={p} drag={drag} selected={selected} lit={lit(p.id)} />)}
           {selWire && !tool && !wireFrom && <WireHandles wire={b.live(selWire)} />}
           {sel?.kind === 'resistor' && !tool && !(drag?.moved) && (['a', 'b'] as const).map((leg) => <Handle key={leg} id={`leg:${leg}`} x={spot(sel[leg]).x} y={spot(sel[leg]).y} />)}
           {guide && <Guide {...guide} />}
           {dangerPart && (() => { const p = partBox(dangerPart); return <circle className="danger-ring" cx={p.x + p.w / 2} cy={p.y + 47} r={44} />; })()}
           {b.ghost && <g opacity={b.free(b.ghost, b.ghost.id) ? 0.65 : 0.25} pointerEvents="none"><PartView part={b.ghost} />{terminals(b.ghost).map((t) => <Ring key={t} at={t} />)}</g>}
-          {[b.pending, b.moving].map((w, i) => w && <path key={i} className="pending" d={wirePath(spot(w.from), w, 309)} />)}
+          {[b.pending, b.moving].map((w, i) => w && <path key={i} className="pending" d={pendingPath(b.board, spot(w.from), w)} />)}
           {wireFrom && <Ring at={wireFrom} />}
           {b.keys && <rect className="cursor" x={at.x - 7} y={at.y - 7} width={14} height={14} rx={3} />}
         </g>

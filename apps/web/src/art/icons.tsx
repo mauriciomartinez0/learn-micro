@@ -1,5 +1,7 @@
 // Íconos exportados del archivo de Penpot.
 const ICONS = {
+  back: { size: 20, art: <><path d="M12.5 4L6.5 10L12.5 16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></> },
+  arrow: { size: 16, art: <><path d="M3 8L13 8M9 4L13 8L9 12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></> },
   check: { size: 16, art: <><path d="M3.33 8.33L6.33 11.33L12.66 4.66" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"/></> },
   stop: { size: 18, art: <><rect x="4.5" y="4.5" width="9" height="9" rx="2" fill="currentColor"/></> },
   reset: { size: 18, art: <><path d="M3.75 9C3.75 11.48 5.5 13.63 7.94 14.13C10.37 14.64 12.83 13.36 13.82 11.07C14.8 8.78 14.05 6.12 12.01 4.69C9.97 3.26 7.21 3.46 5.39 5.17M3.75 3L3.75 6.37L7.12 6.37" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></> },

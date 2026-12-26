@@ -1,48 +1,13 @@
 // Recorre la lección 02 en Chrome con ratón, dedo y teclado. Uso: npm run test:e2e
-import { after, before, describe, it as test } from 'node:test';
+import { describe, it as test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import puppeteer from 'puppeteer-core';
-import { preview } from 'vite';
+import { card, on, open as visit, seed, still, stored, to3d, type, useBrowser } from './helpers.mjs';
 
-const SHOTS = process.env.SHOTS;
-if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-let server, browser, url;
-before(async () => {
-  server = await preview({ root: 'apps/web', logLevel: 'error', preview: { port: 0, host: '127.0.0.1' } });
-  url = server.resolvedUrls.local[0];
-  browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', headless: true, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-});
-after(async () => { await browser?.close(); await server?.close(); });
-
-async function open(t, width, height, touch = false) {
-  const ctx = await browser.createBrowserContext();
-  const page = await ctx.newPage();
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.setViewport({ width, height, hasTouch: touch, isMobile: touch });
-  await page.goto(url, { waitUntil: 'networkidle0' });
-  t.after(async () => { await ctx.close(); assert.deepEqual(errors, []); });
-  const shot = (name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png` });
-  /** Coordenadas de pantalla de un punto del tapete. */
-  const at = (x, y) => page.evaluate((x, y) => {
-    const m = document.querySelector('.flat > svg > g').getScreenCTM();
-    return { x: m.a * x + m.e, y: m.d * y + m.f };
-  }, x, y);
-  const col = (c, rowY) => at(233 + 14 * (c - 1), rowY);
-  const drag = async (a, b) => { await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 4 }); await page.mouse.move(b.x, b.y, { steps: 6 }); await page.mouse.up(); };
-  const tile = async (n) => { const b = await (await page.$(`.part:nth-child(${n})`)).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
-  const text = (sel) => page.$eval(sel, (e) => e.innerText);
-  const button = (name) => page.evaluate((n) => [...document.querySelectorAll('button')].find((b) => b.offsetParent && b.innerText.trim() === n).click(), name);
-  const waitText = (s, timeout = 5000) => page.waitForFunction((s) => document.body.innerText.includes(s), { timeout }, s);
-  const done = () => page.$$eval('.mark[data-done]', (m) => m.length);
-  /** Espera a que el tapete se reajuste tras cambiar de tamaño. */
-  const settled = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
-  return { page, errors, settled, shot, at, col, drag, tile, text, button, waitText, done };
-}
+useBrowser();
+const open = (t, ...size) => visit(t, 'uno-02', ...size);
 // Cada prueba usa su propio perfil, así que pueden ir a la vez.
 describe('lección 02', { concurrency: 3 }, () => {
 const ROW = { e: 149, g: 205, h: 219, j: 247 };
@@ -233,16 +198,6 @@ const READY = { version: 1, done: [], benches: { 'uno-02': {
   parts: [{ id: 'l', kind: 'led', anode: 'bb.g6', cathode: 'bb.g5' }, { id: 'r', kind: 'resistor', a: 'bb.h6', b: 'bb.h11', ohms: 220 }],
   wires: [{ id: 'w1', from: 'uno.13', to: 'bb.j11', tone: 0 }, { id: 'w2', from: 'uno.GND1', to: 'bb.j5', tone: 0 }],
 } } };
-const seed = async (page, progress) => { await page.evaluate((p) => localStorage.setItem('learn-micro', JSON.stringify(p)), progress); await page.reload({ waitUntil: 'networkidle0' }); };
-const stored = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('learn-micro')));
-/** Cambia el programa escribiendo en el editor, como lo haría un estudiante. */
-const type = async (page, source) => {
-  await page.waitForSelector('.cm-content');
-  await page.click('.cm-content');
-  await page.keyboard.down('Control'); await page.keyboard.press('a'); await page.keyboard.up('Control');
-  await page.keyboard.press('Backspace');
-  await page.evaluate((s) => document.execCommand('insertText', false, s), source);
-};
 const BLINK = (body) => `void setup() {\n  pinMode(13, OUTPUT);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n${body}\n}\n`;
 
 test('editor: cambiar el código, compilarlo, ver errores y restaurar', async (t) => {
@@ -348,12 +303,6 @@ test('móvil: un error de código lleva a la pestaña Código', async (t) => {
   await shot('21-movil-error');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 });
-
-/** Pasa a 3D y espera a que la cámara se quede quieta. */
-const to3d = async (page, button) => { await button('3D'); await still(page); };
-const still = (page) => page.waitForFunction(() => document.querySelector('.space')?.toScreen?.('uno.13'), { timeout: 20000 });
-const on = (page, p) => page.evaluate((p) => document.querySelector('.space').toScreen(p), p);
-const card = (page, text) => page.waitForFunction((t) => document.querySelector('.info-card')?.innerText.includes(t), { timeout: 5000 }, text);
 
 test('3D: armar y completar la lección con el ratón', async (t) => {
   const { page, shot, drag, tile, button, waitText, done } = await open(t, 1440, 900);

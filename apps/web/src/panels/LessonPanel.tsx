@@ -42,6 +42,7 @@ export function LessonPanel({ lesson, done, current, notice, showWhy, onShow, on
                 ))}
               </ol>
               <div aria-live="polite">{notice && <Notice data={notice} onShow={onShow} />}</div>
+              {!notice && lesson.tip && <Notice data={{ tone: 'hint', ...lesson.tip }} />}
               {showWhy && <Card {...why} />}
             </>
           )}

@@ -2,6 +2,7 @@ import {
   CPU, avrInstruction, AVRTimer, timer0Config, timer1Config, timer2Config, AVRIOPort, portBConfig, portCConfig,
   portDConfig, AVRUSART, usart0Config, AVRADC, adcConfig, PinState,
 } from 'avr8js';
+import type { Machine, SerialLine } from './machine.ts';
 
 export const FREQ = 16_000_000;
 const FLASH_BYTES = 0x8000;
@@ -27,10 +28,8 @@ export function parseHex(hex: string): Uint16Array {
   return new Uint16Array(bytes.buffer);
 }
 
-export type SerialLine = { ms: number; text: string };
-
 /** Arduino Uno: ejecuta un HEX ya compilado. Los pines van de 0 a 13 y A0-A5 son 14-19. */
-export class Uno {
+export class Uno implements Machine {
   readonly cpu: CPU;
   onSerial: (line: SerialLine) => void = () => {};
   onPin: (pin: number, high: boolean, ms: number) => void = () => {};
@@ -54,7 +53,9 @@ export class Uno {
     }));
   }
 
-  get ms() { return (this.cpu.cycles / FREQ) * 1000; }
+  get clock() { return (this.cpu.cycles / FREQ) * 1000; }
+  /** El programa empieza en cuanto la placa tiene corriente. */
+  get ms() { return this.clock; }
 
   private at(pin: number): [AVRIOPort, number] {
     return pin < 8 ? [this.ports[0], pin] : pin < 14 ? [this.ports[1], pin - 8] : [this.ports[2], pin - 14];
@@ -81,6 +82,6 @@ export class Uno {
     }
   }
 
-  runTo(cycles: number) { const { cpu } = this; while (cpu.cycles < cycles) { avrInstruction(cpu); cpu.tick(); } }
-  runMs(ms: number) { this.runTo(this.cpu.cycles + (ms * FREQ) / 1000); }
+  runTo(clock: number) { const { cpu } = this; const end = (clock * FREQ) / 1000; while (cpu.cycles < end) { avrInstruction(cpu); cpu.tick(); } }
+  runMs(ms: number) { this.runTo(this.clock + ms); }
 }

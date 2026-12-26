@@ -4,12 +4,13 @@ import { clock, type Line } from '../lib/useSim';
 import type { EditorProps } from './CodeEditor';
 
 const TOKEN = /(\/\/.*)|("(?:[^"\\]|\\.)*")|\b(const|int|void|bool|float|long|if|else|for|while|return)\b|\b(\d+|HIGH|LOW|OUTPUT|INPUT|INPUT_PULLUP)\b|\b([A-Za-z_]\w*)(?=\()/g;
+const PY_TOKEN = /(#.*)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\b(from|import|as|def|return|if|elif|else|for|while|in|not|and|or|break|continue|pass|try|except|global)\b|\b(\d+|True|False|None|OUT|IN|PULL_UP|PULL_DOWN)\b|\b([A-Za-z_]\w*)(?=\()/g;
 const KINDS = ['comment', 'string', 'keyword', 'number', 'function'];
 
-function paint(line: string) {
+function paint(line: string, token: RegExp) {
   const out = [];
   let last = 0;
-  for (const m of line.matchAll(TOKEN)) {
+  for (const m of line.matchAll(token)) {
     if (m.index > last) out.push(line.slice(last, m.index));
     out.push(<span key={m.index} className={`t-${KINDS[m.slice(1).findIndex((g) => g !== undefined)]}`}>{m[0]}</span>);
     last = m.index + m[0].length;
@@ -17,8 +18,8 @@ function paint(line: string) {
   return [...out, line.slice(last)];
 }
 
-const ReadOnly = ({ code }: Pick<EditorProps, 'code'>) => (
-  <pre tabIndex={0}><code>{code.trimEnd().split('\n').map((l, i) => <span className="line" key={i}>{paint(l)}{'\n'}</span>)}</code></pre>
+const ReadOnly = ({ code, file }: Pick<EditorProps, 'code' | 'file'>) => (
+  <pre tabIndex={0}><code>{code.trimEnd().split('\n').map((l, i) => <span className="line" key={i}>{paint(l, file.endsWith('.py') ? PY_TOKEN : TOKEN)}{'\n'}</span>)}</code></pre>
 );
 // El editor pesa; mientras llega (o si no llega) se ve el código igual.
 const CodeEditor = lazy<ComponentType<EditorProps>>(() => import('./CodeEditor').catch(() => ({ default: ReadOnly })));
@@ -33,7 +34,7 @@ export const Editor = memo(({ file, code, onChange, errors, fail, changed, stale
         {stale && <span>Cambios sin ejecutar</span>}
         {changed && <button onClick={onRestore} title="Volver al código de la lección. Ctrl+Z en el editor lo deshace.">Restaurar</button>}
       </header>
-      <Suspense fallback={<ReadOnly code={code} />}><CodeEditor file={file} code={code} onChange={onChange} errors={errors} goTo={goTo} /></Suspense>
+      <Suspense fallback={<ReadOnly code={code} file={file} />}><CodeEditor file={file} code={code} onChange={onChange} errors={errors} goTo={goTo} /></Suspense>
       <div role="alert">
         {(fail || errors.length > 0) && (
           <div className="code-errors">
@@ -46,25 +47,26 @@ export const Editor = memo(({ file, code, onChange, errors, fail, changed, stale
   );
 });
 
-type Props = { baud: number; lines: Line[]; running: boolean; blocked: boolean; compiling: boolean; broken: boolean; error: string | null; onSend: (t: string) => void };
+type Props = { title: string; link: string; ended: boolean; lines: Line[]; running: boolean; blocked: boolean; compiling: boolean; broken: boolean; error: string | null; onSend: (t: string) => void };
 
-export function SerialMonitor({ baud, lines, running, blocked, compiling, broken, error, onSend }: Props) {
+export function SerialMonitor({ title, link, ended, lines, running, blocked, compiling, broken, error, onSend }: Props) {
   const out = useRef<HTMLDivElement>(null);
   const [text, setText] = useState('');
+  const listening = running && !ended;
   const stick = useRef(true);
   useEffect(() => { if (stick.current && out.current) out.current.scrollTop = out.current.scrollHeight; }, [lines]);
-  const submit = (e: FormEvent) => { e.preventDefault(); if (running && text.trim()) { onSend(text); setText(''); } };
+  const submit = (e: FormEvent) => { e.preventDefault(); if (listening && text.trim()) { onSend(text); setText(''); } };
   return (
-    <section className="serial" data-pane="serial" aria-label="Monitor serial">
-      <header className="bar"><Icon name="term" /><h2>Monitor serial</h2><span className="mono">{baud} baudios</span></header>
+    <section className="serial" data-pane="serial" aria-label={title}>
+      <header className="bar"><Icon name="term" /><h2>{title}</h2><span className="mono">{link}</span></header>
       <div className="output" ref={out} tabIndex={0} onScroll={(e) => { const t = e.currentTarget; stick.current = t.scrollHeight - t.scrollTop - t.clientHeight < 30; }}>
         {error ? <p className="empty">La simulación se detuvo: {error}</p>
-          : !lines.length && <p className="empty">{compiling ? 'Compilando tu código…' : blocked ? 'La simulación no arrancó. Corrige el circuito y vuelve a ejecutar.' : broken ? 'El código no compiló. Mira el aviso del editor y vuelve a ejecutar.' : running ? 'Esperando datos de la placa…' : 'Ejecuta el código para ver aquí lo que envía la placa.'}</p>}
-        {lines.map((l) => <p key={l.key} data-mine={l.mine}><time>{clock(l.ms)}</time>{l.mine && <span className="sr-only">Enviado: </span>}{l.mine ? `› ${l.text}` : l.text}</p>)}
+          : !lines.length && <p className="empty">{compiling ? 'Compilando tu código…' : blocked ? 'La simulación no arrancó. Corrige el circuito y vuelve a ejecutar.' : broken ? 'El código tiene un error. Mira el aviso del editor y vuelve a ejecutar.' : running ? 'Esperando datos de la placa…' : 'Ejecuta el código para ver aquí lo que envía la placa.'}</p>}
+        {lines.map((l) => <p key={l.key} data-mine={l.mine} data-note={l.note}><time>{clock(l.ms)}</time>{l.mine && <span className="sr-only">Enviado: </span>}{l.mine ? `› ${l.text}` : l.text}</p>)}
       </div>
       <form onSubmit={submit}>
-        <input value={text} onChange={(e) => setText(e.target.value)} disabled={!running} maxLength={60} aria-label="Mensaje para la placa" placeholder="Escribe un mensaje para la placa" />
-        <button disabled={!running || !text.trim()}>Enviar</button>
+        <input value={text} onChange={(e) => setText(e.target.value)} disabled={!listening} maxLength={60} aria-label="Mensaje para la placa" placeholder="Escribe un mensaje para la placa" />
+        <button disabled={!listening || !text.trim()}>Enviar</button>
       </form>
     </section>
   );

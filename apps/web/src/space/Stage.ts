@@ -2,7 +2,8 @@ import {
   CanvasTexture, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshLambertMaterial, Object3D, PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry,
   PointLight, Raycaster, RepeatWrapping, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
 } from 'three';
-import { buildProto, buildUno, dispose, Prints, Y, type Board } from './models';
+import type { BoardId } from '@learn-micro/core-circuit';
+import { BUILD, buildProto, dispose, PIN_Y, Prints, surfaceY, Y, type Board } from './models';
 
 type Mouse = { clientX: number; clientY: number };
 type Pose = { az: number; pol: number; dist: number; x: number; z: number };
@@ -12,8 +13,6 @@ const HOME = { az: -0.42, pol: 0.86 };
 /** Altura del punto al que mira la cámara. */
 const TARGET_Y = 20;
 const FOV = 26;
-/** Esquinas de lo que siempre debe caber en pantalla. */
-const CORNERS = [146, 559].flatMap((x) => [0, 125].flatMap((y) => [72, 638].map((z) => new Vector3(x, y, z))));
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 /** La escena, la cámara y el dibujo. No sabe nada de React ni de circuitos: solo muestra lo que se le pide. */
@@ -26,6 +25,9 @@ export class Stage {
   private camera = new PerspectiveCamera(FOV, 1, 20, 8000);
   private prints = new Prints();
   private board: Board;
+  /** Esquinas de lo que siempre debe caber en pantalla, y su centro. */
+  private corners: Vector3[];
+  private middle: Vector3;
   private floor: Mesh<PlaneGeometry, MeshLambertMaterial>;
   private lamp = new PointLight('#ff5a4d', 0, 420, 1);
   private world = new Group();
@@ -39,7 +41,11 @@ export class Stage {
   private hot: string | null = null;
   private calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  constructor(host: HTMLElement) {
+  constructor(host: HTMLElement, private kind: BoardId) {
+    this.board = BUILD[kind](this.prints);
+    const { x, z, top } = this.board.frame;
+    this.corners = x.flatMap((a) => [0, top].flatMap((b) => z.map((c) => new Vector3(a, b, c))));
+    this.middle = new Vector3((x[0] + x[1]) / 2, TARGET_Y, (z[0] + z[1]) / 2);
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
     this.canvas = this.renderer.domElement;
     host.prepend(this.canvas);
@@ -51,8 +57,8 @@ export class Stage {
     this.renderer.shadowMap.needsUpdate = true;
 
     const sun = new DirectionalLight('#fff', 2.3);
-    sun.position.set(40, 760, 560);
-    sun.target.position.set(352, 0, 352);
+    sun.target.position.copy(this.middle).setY(0);
+    sun.position.copy(sun.target.position).add(new Vector3(-312, 760, 208));
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.radius = 3;
@@ -63,7 +69,6 @@ export class Stage {
     this.floor.rotation.x = -Math.PI / 2;
     this.floor.receiveShadow = true;
     this.floor.raycast = () => {};
-    this.board = buildUno(this.prints);
     this.world.add(this.board.group, buildProto(this.prints));
     this.scene.add(new HemisphereLight('#fff', '#9fb8b0', 1.75), sun, sun.target, this.floor, this.lamp, this.world);
     this.paint();
@@ -117,8 +122,8 @@ export class Stage {
     this.invalidate();
   }
   lights(on: boolean, tx: boolean, led: Vector3 | null) {
-    this.board.lamps.l.emissive.set(on ? '#ffb000' : '#000');
-    this.board.lamps.tx.emissive.set(tx ? '#ffb000' : '#000');
+    this.board.lamps.l.emissive.set(on ? this.kind === 'pico' ? '#a8ff3c' : '#ffb000' : '#000');
+    this.board.lamps.tx?.emissive.set(tx ? '#ffb000' : '#000');
     this.lamp.intensity = led ? 150 : 0;
     if (led) this.lamp.position.copy(led);
     this.invalidate();
@@ -169,9 +174,9 @@ export class Stage {
   }
   /** Punto a la altura de los agujeros: los de la placa están más altos que los del protoboard. */
   surface(e: Mouse, hit: Hit | null = null) {
-    const high = this.plane(e, Y.header);
-    if (hit?.info === 'proto') return this.plane(e, Y.proto);
-    return high.y > 340 ? high : this.plane(e, Y.proto);
+    const pins = PIN_Y[this.kind];
+    const onBoard = this.plane(e, pins);
+    return hit?.info !== 'proto' && surfaceY(this.kind, onBoard) === pins ? onBoard : this.plane(e, Y.proto);
   }
   contains(e: Mouse) {
     const r = this.canvas.getBoundingClientRect();
@@ -197,11 +202,11 @@ export class Stage {
     const ahead = new Vector3(-Math.sin(az), 0, -Math.cos(az));
     const v = Math.tan((FOV * Math.PI) / 360);
     const h = v * (this.size.w / this.size.h);
-    const center = new Vector3(352, TARGET_Y, 352);
+    const center = this.middle.clone();
     let dist = 1500;
     // Con perspectiva, centrar cambia la distancia y al revés: unas pocas vueltas bastan.
     for (let i = 0; i < 8; i++) {
-      const seen = CORNERS.map((c) => { const d = c.clone().sub(center); return { r: d.dot(right), u: d.dot(up), b: d.dot(back) }; });
+      const seen = this.corners.map((c) => { const d = c.clone().sub(center); return { r: d.dot(right), u: d.dot(up), b: d.dot(back) }; });
       dist = 1.06 * Math.max(...seen.map((q) => q.b + Math.max(Math.abs(q.r) / h, Math.abs(q.u) / v)));
       const mid = (k: 'r' | 'u') => { const e = seen.map((q) => q[k] / (dist - q.b)); return ((Math.min(...e) + Math.max(...e)) / 2) * dist; };
       center.addScaledVector(right, mid('r')).addScaledVector(ahead, mid('u') / Math.max(0.35, Math.cos(pol)));
@@ -240,8 +245,13 @@ export class Stage {
     this.zoom(factor);
     if (Math.hypot(p.x - this.pose.x, p.y - this.pose.z) > 900) return; // apunta al horizonte
     const k = 1 - this.pose.dist / old;
-    this.pose.x = clamp(this.pose.x + (p.x - this.pose.x) * k, 100, 620);
-    this.pose.z = clamp(this.pose.z + (p.y - this.pose.z) * k, 40, 670);
+    this.moveTo(this.pose.x + (p.x - this.pose.x) * k, this.pose.z + (p.y - this.pose.z) * k);
+  }
+  /** Mira a otro punto, sin alejarse de lo que hay en el tapete. */
+  private moveTo(x: number, z: number) {
+    const { frame } = this.board;
+    this.pose.x = clamp(x, frame.x[0] - 46, frame.x[1] + 61);
+    this.pose.z = clamp(z, frame.z[0] - 32, frame.z[1] + 32);
   }
   zoom(factor: number, smooth = false) {
     this.auto = false;
@@ -261,8 +271,7 @@ export class Stage {
     const k = 1 / this.scale;
     const depth = dy / Math.max(0.35, Math.cos(this.pose.pol));
     const { az } = this.pose;
-    this.pose.x = clamp(this.pose.x - (dx * Math.cos(az) + depth * Math.sin(az)) * k, 100, 620);
-    this.pose.z = clamp(this.pose.z - (depth * Math.cos(az) - dx * Math.sin(az)) * k, 40, 670);
+    this.moveTo(this.pose.x - (dx * Math.cos(az) + depth * Math.sin(az)) * k, this.pose.z - (depth * Math.cos(az) - dx * Math.sin(az)) * k);
     this.invalidate();
   }
   get moving() { return this.tween !== null; }

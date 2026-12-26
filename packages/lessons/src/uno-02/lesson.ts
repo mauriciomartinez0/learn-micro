@@ -3,12 +3,11 @@ import type { Lesson } from '../index.ts';
 export const uno02: Lesson = {
   id: 'uno-02',
   number: '02',
-  board: 'Arduino Uno',
+  board: 'uno',
   title: 'Haz que un LED parpadee',
   intro: 'Vas a encender y apagar un LED cada segundo desde el pin 13.',
   pin: '13',
   file: 'parpadeo.ino',
-  baud: 9600,
   steps: [
     { text: 'Pon el LED en el protoboard: pata larga en la columna 6.', adds: 'led' },
     { text: 'Resistencia de 220 Ω: de la columna 6 a la 11.', adds: 'resistencia' },
