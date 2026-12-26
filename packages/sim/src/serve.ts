@@ -1,3 +1,5 @@
+import type { BoardId, Circuit, Controls } from '@learn-micro/core-circuit';
+import { Harness } from './harness.ts';
 import type { Command, Program, SimEvent } from './index.ts';
 import type { Machine, SerialLine } from './machine.ts';
 
@@ -16,8 +18,11 @@ export async function download(url: URL, what: string) {
 }
 
 /** Atiende a la página desde el Worker: arranca la placa, la lleva a la par del reloj real y cuenta lo que pasa. */
-export function serve<P extends Program = string>(make: (program: P) => Machine | Promise<Machine>) {
+export function serve<P extends Program = string>(board: BoardId, make: (program: P) => Machine | Promise<Machine>) {
   let machine: Machine | null = null;
+  let harness: Harness | null = null;
+  let circuit: Circuit = { parts: [], wires: [] };
+  let controls: Controls = {};
   let run = 0;
   let id = 0;
   let lines: SerialLine[] = [];
@@ -25,14 +30,14 @@ export function serve<P extends Program = string>(make: (program: P) => Machine 
   /** Lo que escribe el estudiante mientras la placa se prepara. */
   let early = '';
   const post = (e: SimEvent) => postMessage(e);
-  const stop = () => { run++; machine = null; };
+  const stop = () => { run++; machine = null; harness = null; };
   const report = () => {
-    if (!machine) return;
-    post({ type: 'state', id, ms: machine.ms, levels: machine.levels(), lines, dropped });
+    if (!machine || !harness) return;
+    post({ type: 'state', id, ms: machine.ms, levels: machine.levels(), lines, dropped, duties: machine.duties(), angles: harness.angles(), floating: harness.floating() });
     lines = []; dropped = 0;
   };
 
-  function pace(m: Machine, mine: number) {
+  function pace(m: Machine, h: Harness, mine: number) {
     let base = m.clock;
     let busy = false;
     const t0 = performance.now();
@@ -47,7 +52,7 @@ export function serve<P extends Program = string>(make: (program: P) => Machine 
         base -= lag - MAX_LAG_MS;
         target = from + MAX_LAG_MS;
       }
-      try { m.runTo(target); } catch (e) { stop(); post({ type: 'error', id, message: String(e) }); return; }
+      try { h.before(); m.runTo(target); h.after(); } catch (e) { stop(); post({ type: 'error', id, message: String(e) }); return; }
       busy = performance.now() - began > m.clock - from;
       setTimeout(step, SLICE_MS);
     };
@@ -64,8 +69,10 @@ export function serve<P extends Program = string>(make: (program: P) => Machine 
       m.onSerial = (l) => { if (lines.length < MAX_LINES) lines.push(l); else dropped++; };
       m.onEnd = (fault) => { report(); post({ type: 'end', id, fault }); };
       machine = m;
+      harness = new Harness(m, board);
+      harness.adopt(circuit, controls);
       if (early) m.send(early);
-      pace(m, mine);
+      pace(m, harness, mine);
     } catch (e) {
       if (mine === run) post({ type: 'error', id, message: e instanceof Error ? e.message : String(e) });
     } finally { clearTimeout(wait); }
@@ -75,6 +82,8 @@ export function serve<P extends Program = string>(make: (program: P) => Machine 
   onmessage = ({ data }: MessageEvent<Command>) => {
     if (data.type === 'stop') { stop(); return; }
     if (data.type === 'send') { if (machine) machine.send(data.text); else early += data.text; return; }
+    if (data.type === 'wire') { ({ circuit, controls } = data); harness?.adopt(circuit, controls); return; }
+    if (data.type === 'control') { controls = { ...controls, [data.part]: data.value }; harness?.control(data.part, data.value); return; }
     id = data.id; lines = []; dropped = 0; early = '';
     void start(data.program as P);
   };

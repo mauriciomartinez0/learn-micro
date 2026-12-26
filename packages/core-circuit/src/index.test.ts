@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyze, type Circuit, type Part, type Wire } from './index.ts';
+import { analyze, brightness, Grid, isDangerous, type Circuit, type Part, type Wire } from './index.ts';
 
 const w = (from: string, to: string): Wire => ({ id: `${from}>${to}`, from, to });
 const led: Part = { id: 'led', kind: 'led', anode: 'bb.e10', cathode: 'bb.e11' };
@@ -51,4 +51,97 @@ test('pin distinto al del código y LED directo a 5 V', () => {
   const at = (p: string) => ({ ...good, wires: [w(p, 'bb.b5'), ...good.wires.slice(1)] });
   assert.deepEqual(analyze(at('uno.12'), '13').issues, [{ code: 'wrong-pin', part: 'led', pin: '12', expectedPin: '13' }]);
   assert.deepEqual(codes(at('uno.5V')), ['led-always-on']);
+});
+
+const button: Part = { id: 'b', kind: 'button', at: 'bb.e3' };
+const pot: Part = { id: 'p', kind: 'pot', at: 'bb.g3', ohms: 10_000 };
+const sonar: Part = { id: 's', kind: 'sonar', at: 'bb.c8' };
+const servo: Part = { id: 'm', kind: 'servo', at: 'bb.a13', x: 0, y: 0 };
+const on = (c: Circuit, board: 'uno' | 'esp32' | 'pico' = 'uno') => analyze(c, undefined, board).issues.map((i) => i.code);
+
+test('botón: une sus dos lados solo al pulsarlo, y cada lado cruza el canal', () => {
+  const grid = new Grid({ parts: [button], wires: [w('uno.2', 'bb.a3'), w('uno.GND1', 'bb.j5')] }, 'uno');
+  assert.equal(grid.solve({ b: 0 })('uno.2'), null, 'suelto, el pin queda al aire');
+  assert.ok(Math.abs(grid.solve({ b: 1 })('uno.2')!) < 0.01);
+  assert.deepEqual(on({ parts: [button], wires: [w('uno.2', 'bb.a3'), w('uno.GND1', 'bb.j5')] }), []);
+  assert.deepEqual(on({ parts: [button], wires: [w('uno.2', 'bb.a3'), w('uno.GND1', 'bb.j3')] }), ['short', 'no-signal'], 'mismo lado: siempre unidos');
+  assert.deepEqual(on({ parts: [button], wires: [w('uno.2', 'bb.a3')] }), ['no-signal']);
+  assert.deepEqual(on({ parts: [button], wires: [] }), []);
+});
+test('botón entre 5 V y GND: corto al pulsar', () => {
+  const [issue] = analyze({ parts: [button], wires: [w('uno.5V', 'bb.a3'), w('uno.GND1', 'bb.j5')] }).issues;
+  assert.deepEqual(issue, { code: 'button-short', part: 'b', pin: '5V' });
+  assert.ok(isDangerous(issue));
+});
+test('botón con resistencia a GND y a 5 V: lee 5 V al pulsar y 0 V al soltar', () => {
+  const down: Part = { id: 'd', kind: 'resistor', a: 'bb.b3', b: 'bb.b9', ohms: 10_000 };
+  const c = { parts: [button, down], wires: [w('uno.5V', 'bb.a5'), w('uno.2', 'bb.a3'), w('uno.GND1', 'bb.a9')] };
+  assert.deepEqual(on(c), []);
+  const grid = new Grid(c, 'uno');
+  assert.ok(grid.solve({ b: 1 })('uno.2')! > 4.99);
+  assert.ok(grid.solve({ b: 0 })('uno.2')! < 0.01);
+});
+test('LED con botón: solo brilla pulsado, y sin resistencia sigue siendo peligroso', () => {
+  const far: Part = { ...led, anode: 'bb.d10', cathode: 'bb.d11' } as Part;
+  const c: Circuit = { parts: [button, far, r], wires: [w('uno.5V', 'bb.a3'), w('bb.b5', 'bb.c5')] };
+  // La resistencia ya va de la columna 5 a la 10.
+  c.wires.push(w('bb.a11', 'uno.GND1'));
+  const { issues, paths } = analyze(c);
+  assert.deepEqual(issues, []);
+  assert.equal(brightness(paths[0], { b: 0 }), 0);
+  assert.equal(brightness(paths[0], { b: 1 }), 1);
+  assert.ok(on({ parts: [button, far], wires: [...c.wires, w('bb.c5', 'bb.c10')] }).includes('led-no-resistor'));
+});
+test('potenciómetro: reparte el voltaje según la perilla', () => {
+  const c = { parts: [pot], wires: [w('uno.GND1', 'bb.j3'), w('uno.A0', 'bb.j4'), w('uno.5V', 'bb.j5')] };
+  assert.deepEqual(on(c), []);
+  const grid = new Grid(c, 'uno');
+  for (const turn of [0, 0.25, 0.5, 1]) assert.ok(Math.abs(grid.solve({ p: turn })('uno.A0')! - 5 * turn) < 0.01, String(turn));
+  assert.deepEqual(on({ parts: [pot], wires: [w('uno.5V', 'bb.j4'), w('uno.GND1', 'bb.j3')] }), ['pot-short']);
+  assert.deepEqual(on({ parts: [pot], wires: [w('uno.A0', 'bb.j4'), w('uno.5V', 'bb.j5')] }), ['no-power']);
+  assert.deepEqual(on({ parts: [pot], wires: [w('uno.GND1', 'bb.j3'), w('uno.5V', 'bb.j5')] }), ['no-signal']);
+});
+test('perilla en serie con un LED: el brillo cambia, y sola no protege', () => {
+  const lamp: Part = { ...led, anode: 'bb.h9', cathode: 'bb.h10' } as Part;
+  const guard: Part = { id: 'r', kind: 'resistor', a: 'bb.j4', b: 'bb.j9', ohms: 220 };
+  const gnd = w('bb.j10', 'uno.GND1');
+  const { issues, paths } = analyze({ parts: [pot, lamp, guard], wires: [w('uno.9', 'bb.i3'), gnd] });
+  assert.deepEqual(issues, []);
+  assert.equal(brightness(paths[0], { p: 0 }), 1);
+  assert.ok(brightness(paths[0], { p: 1 }) < 0.1);
+  assert.equal(brightness(paths[0], { p: 0 }, 0.5), 0.5);
+  assert.deepEqual(on({ parts: [pot, lamp], wires: [w('uno.9', 'bb.i3'), w('bb.j4', 'bb.j9'), gnd] }), ['led-no-resistor']);
+});
+test('HC-SR04: corriente, señales y polaridad', () => {
+  const wires = [w('uno.5V', 'bb.a8'), w('uno.8', 'bb.a9'), w('uno.7', 'bb.a10'), w('uno.GND1', 'bb.a11')];
+  assert.deepEqual(on({ parts: [sonar], wires }), []);
+  assert.deepEqual(on({ parts: [sonar], wires: wires.slice(0, 3) }), ['no-power']);
+  assert.deepEqual(on({ parts: [sonar], wires: [wires[0], wires[1], wires[3]] }), ['no-signal']);
+  assert.deepEqual(on({ parts: [sonar], wires: [w('uno.GND1', 'bb.a8'), w('uno.5V', 'bb.a11')] }), ['power-reversed']);
+});
+test('en una placa de 3,3 V, ECHO necesita dos resistencias', () => {
+  const base = [w('esp32.VIN', 'bb.a8'), w('esp32.D5', 'bb.a9'), w('esp32.GND1', 'bb.a11')];
+  const straight = analyze({ parts: [sonar], wires: [...base, w('esp32.D18', 'bb.a10')] }, undefined, 'esp32').issues;
+  assert.deepEqual(straight, [{ code: 'over-voltage', pin: 'D18', part: 's' }]);
+  const half: Part = { id: 'x', kind: 'resistor', a: 'bb.b10', b: 'bb.b15', ohms: 220 };
+  const low: Part = { id: 'y', kind: 'resistor', a: 'bb.c15', b: 'bb.g15', ohms: 220 };
+  const c = { parts: [sonar, half, low], wires: [...base, w('esp32.D18', 'bb.a15'), w('bb.h15', 'esp32.GND2')] };
+  assert.deepEqual(on(c, 'esp32'), []);
+  // Con 5 V y una sola resistencia, el pin sigue recibiendo 5 V.
+  assert.deepEqual(on({ parts: [sonar, half], wires: c.wires.slice(0, 4) }, 'esp32'), ['over-voltage']);
+});
+test('perilla a 5 V en la Pico: demasiado para su pin; a 3,3 V, bien', () => {
+  const c = (supply: string) => ({ parts: [pot], wires: [w('pico.GND38', 'bb.j3'), w('pico.GP26', 'bb.j4'), w(supply, 'bb.j5')] });
+  assert.deepEqual(on(c('pico.VBUS'), 'pico'), ['over-voltage']);
+  assert.deepEqual(on(c('pico.3V3'), 'pico'), []);
+});
+test('servo: necesita 5 V, GND y una señal', () => {
+  const wires = [w('uno.GND1', 'bb.b13'), w('uno.5V', 'bb.b14'), w('uno.6', 'bb.b15')];
+  assert.deepEqual(on({ parts: [servo], wires }), []);
+  assert.deepEqual(on({ parts: [servo], wires: wires.slice(1) }), ['no-power']);
+  assert.deepEqual(on({ parts: [servo], wires: wires.slice(0, 2) }), ['no-signal']);
+  assert.deepEqual(on({ parts: [servo], wires: [w('pico.GND3', 'bb.b13'), w('pico.3V3', 'bb.b14'), w('pico.GP15', 'bb.b15')] }, 'pico'), ['no-power']);
+});
+test('una pieza a medio conectar no tapa los avisos del LED', () => {
+  assert.deepEqual(on({ parts: [led, servo], wires: [w('uno.13', 'bb.a10'), w('uno.6', 'bb.b15')] }), ['led-no-ground', 'no-power']);
 });

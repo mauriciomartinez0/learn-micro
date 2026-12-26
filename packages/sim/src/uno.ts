@@ -2,7 +2,8 @@ import {
   CPU, avrInstruction, AVRTimer, timer0Config, timer1Config, timer2Config, AVRIOPort, portBConfig, portCConfig,
   portDConfig, AVRUSART, usart0Config, AVRADC, adcConfig, PinState,
 } from 'avr8js';
-import type { Machine, SerialLine } from './machine.ts';
+import { SONAR_US, type Machine, type SerialLine, type Sonar } from './machine.ts';
+import { Scope } from './scope.ts';
 
 export const FREQ = 16_000_000;
 const FLASH_BYTES = 0x8000;
@@ -39,6 +40,11 @@ export class Uno implements Machine {
   private bytes: number[] = [];
   private lineStart = 0;
   private rx: number[] = [];
+  private scope = new Scope();
+  private sonar: Sonar | null = null;
+  private trigAt = 0;
+  /** Voltaje de los pines a los que no les llega nada. */
+  private loose: (number | null)[] = new Array(20).fill(0);
 
   constructor(hex: string) {
     this.cpu = new CPU(parseHex(hex));
@@ -48,9 +54,20 @@ export class Uno implements Machine {
     this.usart = new AVRUSART(this.cpu, usart0Config, FREQ);
     this.usart.onByteTransmit = (b) => this.receive(b);
     this.usart.onRxComplete = () => this.feed();
-    this.ports.forEach((port, i) => port.addListener((now, before) => {
-      for (let bit = 0; bit < 8; bit++) if ((now ^ before) & (1 << bit)) this.onPin([0, 8, 14][i] + bit, !!(now & (1 << bit)), this.ms);
-    }));
+    this.ports.forEach((port, i) => {
+      const base = [0, 8, 14][i];
+      let outputs = 0;
+      port.addListener(() => {
+        let next = 0;
+        for (let bit = 0; bit < 8; bit++) {
+          const state = port.pinState(bit);
+          if (state === PinState.High) next |= 1 << bit;
+          else if (state !== PinState.Low && base + bit < 20) this.float(base + bit);
+        }
+        for (let bit = 0; bit < 8; bit++) if ((next ^ outputs) & (1 << bit)) this.edge(base + bit, !!(next & (1 << bit)));
+        outputs = next;
+      });
+    });
   }
 
   get clock() { return (this.cpu.cycles / FREQ) * 1000; }
@@ -60,8 +77,43 @@ export class Uno implements Machine {
   private at(pin: number): [AVRIOPort, number] {
     return pin < 8 ? [this.ports[0], pin] : pin < 14 ? [this.ports[1], pin - 8] : [this.ports[2], pin - 14];
   }
-  setInput(pin: number, high: boolean) { const [port, bit] = this.at(pin); port.setPin(bit, high); }
-  setAnalog(channel: number, volts: number) { this.adc.channelValues[channel] = volts; }
+  setPin(pin: number, volts: number, high: boolean) { this.loose[pin] = null; this.put(pin, volts, high); }
+  release(pin: number, noise: number) { this.loose[pin] = noise; this.float(pin); }
+  pulled(pin: number) { const [port, bit] = this.at(pin); return port.pinState(bit) === PinState.InputPullUp; }
+  output(pin: number) { const [port, bit] = this.at(pin); const s = port.pinState(bit); return s === PinState.High ? true : s === PinState.Low ? false : null; }
+  private put(pin: number, volts: number, high: boolean) {
+    const [port, bit] = this.at(pin);
+    port.setPin(bit, high);
+    if (pin >= 14) this.adc.channelValues[pin - 14] = volts;
+  }
+  private float(pin: number) {
+    const noise = this.loose[pin];
+    if (noise === null) return;
+    const volts = this.pulled(pin) ? 5 : noise;
+    this.put(pin, volts, volts > 2.5);
+  }
+  setSonar(sonar: Sonar | null) {
+    if (sonar?.echo !== this.sonar?.echo && sonar) this.setPin(sonar.echo, 0, false);
+    this.sonar = sonar;
+  }
+  pulse(pin: number) { return this.scope.pulse(pin, this.ms); }
+  duties() { return this.scope.duties(); }
+  private edge(pin: number, high: boolean) {
+    const { cpu, sonar } = this;
+    this.scope.edge(pin, high, this.ms);
+    if (sonar && pin === sonar.trig) {
+      if (high) this.trigAt = cpu.cycles;
+      else if (cpu.cycles - this.trigAt >= (SONAR_US.trigger * FREQ) / 1e6) this.ping(sonar);
+    }
+    this.onPin(pin, high, this.ms);
+  }
+  private ping({ echo, us }: Sonar) {
+    const cycles = (us: number) => Math.round((us * FREQ) / 1e6);
+    this.cpu.addClockEvent(() => {
+      this.put(echo, 5, true);
+      this.cpu.addClockEvent(() => this.put(echo, 0, false), cycles(us));
+    }, cycles(SONAR_US.delay));
+  }
   isHigh(pin: number) { const [port, bit] = this.at(pin); return port.pinState(bit) === PinState.High; }
   /** Un bit por pin: 1 si el programa lo tiene como salida en alto. */
   levels() { let mask = 0; for (let p = 0; p < 20; p++) if (this.isHigh(p)) mask |= 1 << p; return mask; }

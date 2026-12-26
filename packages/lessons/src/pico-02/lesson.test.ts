@@ -9,7 +9,7 @@ const { parts, wires } = lesson.solution;
 const [led, resistor] = parts;
 const [signal, gnd] = wires;
 const ticks = (c: Circuit) => doneSteps(lesson, c).map(Number).join('');
-const issue = (c: Circuit) => { const [i] = analyze(c, lesson.pin, lesson.board).issues; return i && helpFor(lesson, i); };
+const issue = (c: Circuit) => { const [i] = analyze(c, lesson.pin, lesson.board).issues; return i && helpFor(lesson, i, c); };
 
 test('la solución es correcta, con la corriente que dice la teoría, y su programa parpadea cada segundo', () => {
   assert.ok(isWired(lesson, lesson.solution));

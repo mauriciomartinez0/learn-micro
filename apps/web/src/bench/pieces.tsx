@@ -1,8 +1,8 @@
 import { memo } from 'react';
-import { isGround, parsePin, supplyVolts, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
-import { Esp32BoardArt, PicoArt, ProtoArt, UnoArt } from '../art/art';
+import { isGround, parsePin, supplyVolts, terminals, type BoardId, type Button, type Part, type Point, type Pot, type Servo, type Sonar } from '@learn-micro/core-circuit';
+import { ButtonArt, Esp32BoardArt, PicoArt, ProtoArt, UnoArt } from '../art/art';
 import type { BenchWire, XY } from '../lib/progress';
-import { ESP32, HEADER_BOTTOM, HEADER_TOP, HOLES, PICO, PINS, SIDE, isFlipped, pinLabel, sideOf, spot, type Spot } from './points';
+import { ESP32, HEADER_BOTTOM, HEADER_TOP, HOLES, PICO, PINS, PITCH, POT, SIDE, SWEEP, isFlipped, knobAt, pinLabel, sideOf, spot, type Spot } from './points';
 
 export const Protoboard = memo(() => (
   <g>
@@ -75,18 +75,21 @@ export function PinTags({ wires }: { wires: BenchWire[] }) {
   );
 }
 
-function Led({ part, lit }: { part: Extract<Part, { kind: 'led' }>; lit: boolean }) {
+function Led({ part, lit }: { part: Extract<Part, { kind: 'led' }>; lit: number }) {
   const a = spot(part.anode);
   const k = spot(part.cathode);
   const x = (a.x + k.x) / 2;
   const plus = isFlipped(part) ? -1 : 1;
+  // El ojo nota más los cambios cuando hay poca luz.
+  const glow = Math.round(Math.sqrt(lit) * 100) / 100;
+  const color = `color-mix(in srgb, #ff3b30 ${glow * 100}%, #c6403a)`;
   return (
     <g transform={`translate(${x} ${a.y})`}>
-      {lit && <><circle cy={-63} r={52} fill="#ff4d42" opacity={0.22} /><circle cy={-63} r={34} fill="#ff8a80" opacity={0.4} /></>}
+      {lit > 0 && <g opacity={glow}><circle cy={-63} r={52} fill="#ff4d42" opacity={0.22} /><circle cy={-63} r={34} fill="#ff8a80" opacity={0.4} /></g>}
       <path d="M-7 -37V0M7 -37V0" stroke="#8d989c" strokeWidth={2.5} />
       <text x={plus * 15} y={-20} textAnchor="middle" className="led-plus">+</text>
-      <path d="M-15 -64A15 15 0 0 1 15 -64V-38H-15Z" fill={lit ? '#ff3b30' : '#c6403a'} />
-      <rect x={-19} y={-41} width={38} height={8} rx={2} fill={lit ? '#ff3b30' : '#c6403a'} />
+      <path d="M-15 -64A15 15 0 0 1 15 -64V-38H-15Z" fill={color} />
+      <rect x={-19} y={-41} width={38} height={8} rx={2} fill={color} />
       <rect x={-19} y={-36} width={38} height={4} rx={2} opacity={0.25} />
       <rect x={-9} y={-71} width={4} height={14} rx={2} fill="#fff" opacity={0.7} />
     </g>
@@ -108,18 +111,124 @@ function Resistor({ part }: { part: Extract<Part, { kind: 'resistor' }> }) {
     </g>
   );
 }
-export const PartView = ({ part, lit = false }: { part: Part; lit?: boolean }) =>
-  (part.kind === 'led' ? <Led part={part} lit={lit} /> : <Resistor part={part} />);
+/** Dato que cambia mientras corre el programa, sobre la pieza. */
+const Chip = ({ x, y, text }: { x: number; y: number; text: string }) => {
+  const w = text.length * 7.4 + 12;
+  return <g className="part-chip" transform={`translate(${x} ${y})`}><rect x={-w / 2} y={-10} width={w} height={20} rx={4} /><text y={4.3} textAnchor="middle">{text}</text></g>;
+};
+const legs = (part: Part) => terminals(part).map(spot);
+const pushed = (part: Button) => { const [a, b, c] = legs(part); return { x: (a.x + b.x) / 2, y: (a.y + c.y) / 2 }; };
+function PushButton({ part, on }: { part: Button; on: boolean }) {
+  const { x, y } = pushed(part);
+  return <g transform={`translate(${x} ${y}) scale(1.395) translate(-28 -22.87)`}><ButtonArt pressed={on} /></g>;
+}
+function Potentiometer({ part, turn }: { part: Pot; turn: number }) {
+  const c = knobAt(part);
+  const [first] = legs(part);
+  const half = POT.size / 2;
+  return (
+    <g>
+      {legs(part).map((s) => <rect key={s.id} x={s.x - 1.6} y={s.y - POT.gap} width={3.2} height={POT.gap + 1} fill="#aeb8bb" />)}
+      <rect x={c.x - half} y={first.y - POT.gap - POT.size + 3} width={POT.size} height={POT.size} rx={7} fill="#174e80" />
+      <rect x={c.x - half} y={first.y - POT.gap - POT.size} width={POT.size} height={POT.size} rx={7} fill="#2a73b5" />
+      <g data-zone="perilla" transform={`rotate(${(turn - 0.5) * SWEEP} ${c.x} ${c.y})`}>
+        <circle cx={c.x} cy={c.y} r={POT.knob} fill="#e7ecee" />
+        <circle cx={c.x} cy={c.y} r={POT.knob - 5.3} fill="#c3cbce" />
+        <rect x={c.x - 2.2} y={c.y - POT.knob + 1.5} width={4.4} height={17} rx={2.2} fill="#10201c" />
+      </g>
+    </g>
+  );
+}
+/** El HC-SR04, de frente. Medidas del diseño, algo más pequeño que el real para que quepa. */
+const SONAR = { w: 156.8, h: 78.4, gap: 25.2 };
+function SonarView({ part, cm }: { part: Sonar; cm?: number }) {
+  const l = legs(part);
+  const x = (l[0].x + l[3].x) / 2;
+  const top = l[0].y - SONAR.gap - SONAR.h;
+  return (
+    <g>
+      {l.map((s) => <rect key={s.id} x={s.x - 2.8} y={s.y - SONAR.gap - 2} width={5.6} height={SONAR.gap + 3} fill="#aeb8bb" />)}
+      <rect x={x - SONAR.w / 2} y={top + 5.6} width={SONAR.w} height={SONAR.h} rx={4} fill="#133f73" />
+      <rect x={x - SONAR.w / 2} y={top} width={SONAR.w} height={SONAR.h} rx={4} fill="#1f5fa8" />
+      {[-40.6, 40.6].map((d) => (
+        <g key={d}>
+          <circle cx={x + d} cy={top + 36.4} r={32.2} fill="#8d989c" /><circle cx={x + d} cy={top + 33.6} r={30.8} fill="#d5dbdd" /><circle cx={x + d} cy={top + 33.6} r={22.4} fill="#2a3033" />
+        </g>
+      ))}
+      <rect x={x - 8.4} y={top + 5.6} width={16.8} height={11.2} rx={3} fill="#c3cbce" />
+      <g className="sonar-label">{['VCC', 'TRIG', 'ECHO', 'GND'].map((n, i) => <text key={n} transform={`translate(${l[i].x + 2.6} ${top + SONAR.h - 3}) rotate(-90)`}>{n}</text>)}</g>
+      {cm !== undefined && <Chip x={x} y={top + SONAR.h / 2 - 12} text={`${cm} cm`} />}
+    </g>
+  );
+}
+const STRANDS = ['#7a4a21', '#e5352b', '#ff9f45'];
+/** El eje del servo, desde el centro del cuerpo. */
+const HUB = { x: 0, y: -47 };
+/** El cuerpo mira hacia su enchufe: los cables salen por ese lado. */
+export const servoSide = (part: Servo) => (part.x >= spot(terminals(part)[1]).x ? 1 : -1);
+function ServoView({ part, angle, busy }: { part: Servo; angle: number; busy: boolean }) {
+  const l = legs(part);
+  const side = servoSide(part);
+  return (
+    <g>
+      {l.map((s, i) => {
+        const end = { x: part.x - side * 58, y: part.y + 30 + (side > 0 ? i - 1 : 1 - i) * 7 };
+        const d = `M${s.x} ${s.y}V${s.y - 14}C${s.x} ${s.y - 64} ${end.x - side * 56} ${end.y} ${end.x} ${end.y}H${part.x}`;
+        return <g key={s.id} fill="none"><path d={d} stroke="#10201c" strokeWidth={6.4} /><path d={d} stroke={STRANDS[i]} strokeWidth={4.6} /></g>;
+      })}
+      <g data-zone="enchufe">
+        <rect x={l[0].x - 7} y={l[0].y - 9} width={2 * PITCH + 14} height={18} rx={3} fill="#17191a" stroke="#4a5357" />
+        {l.map((s, i) => <rect key={s.id} x={s.x - 3} y={s.y - 3} width={6} height={6} rx={1} fill={STRANDS[i]} />)}
+      </g>
+      <g data-zone="cuerpo" transform={`translate(${part.x} ${part.y})`}>
+        <rect x={-59.5} y={2} width={119} height={12.8} rx={2} fill="#1e5e9c" />
+        <rect x={-45.4} y={-12.2} width={90.7} height={68} rx={4} fill="#14487c" />
+        <rect x={-45.4} y={-17.8} width={90.7} height={68} rx={4} fill="#2f86d6" />
+        <rect x={-27} y={-32} width={54} height={17} rx={3} fill="#2f86d6" />
+        <text className="servo-name" y={22} textAnchor="middle">SG90</text>
+        <path d={`M-52 ${HUB.y}A52 52 0 0 1 52 ${HUB.y}`} className="servo-arc" />
+        <circle cx={HUB.x} cy={HUB.y} r={15} fill="#e7ecee" />
+        <g transform={`rotate(${-angle} ${HUB.x} ${HUB.y})`}>
+          <path d={`M0 ${HUB.y - 9}L42 ${HUB.y - 5}A5 5 0 0 1 42 ${HUB.y + 5}L0 ${HUB.y + 9}A9 9 0 0 1 0 ${HUB.y - 9}Z`} fill="#f7f5ef" stroke="#8d989c" strokeWidth={1.2} />
+          {[16, 26, 36].map((r) => <circle key={r} cx={r} cy={HUB.y} r={1.6} fill="#8d989c" />)}
+        </g>
+        <circle cx={HUB.x} cy={HUB.y} r={4} fill="#8d989c" />
+        {busy && <Chip x={0} y={38} text={`${angle}°`} />}
+      </g>
+    </g>
+  );
+}
+
+/** Cómo está una pieza ahora: brillo del LED, botón pulsado, perilla, distancia o ángulo. */
+export type Now = { value: number; running: boolean };
+const STILL: Now = { value: 0, running: false };
+export function PartView({ part, now = STILL }: { part: Part; now?: Now }) {
+  switch (part.kind) {
+    case 'led': return <Led part={part} lit={now.value} />;
+    case 'resistor': return <Resistor part={part} />;
+    case 'button': return <PushButton part={part} on={now.value > 0} />;
+    case 'pot': return <Potentiometer part={part} turn={now === STILL ? 0.5 : now.value} />;
+    case 'sonar': return <SonarView part={part} cm={now === STILL ? undefined : now.value} />;
+    case 'servo': return <ServoView part={part} angle={now.value} busy={now.running} />;
+  }
+}
 
 /** Caja de la pieza en el tapete, para seleccionar y colocar avisos. */
 export function partBox(part: Part) {
-  const [a, b] = part.kind === 'led' ? [spot(part.anode), spot(part.cathode)] : [spot(part.a), spot(part.b)];
+  const [a, b] = legs(part);
+  if (part.kind === 'button') { const c = pushed(part); return { x: c.x - 21, y: c.y - 26, w: 42, h: 52 }; }
+  if (part.kind === 'pot') { const c = knobAt(part); return { x: c.x - 27, y: c.y - 27, w: 54, h: a.y - c.y + 33 }; }
+  if (part.kind === 'sonar') return { x: a.x + 1.5 * PITCH - SONAR.w / 2, y: a.y - SONAR.gap - SONAR.h, w: SONAR.w, h: SONAR.gap + SONAR.h + 5 };
+  if (part.kind === 'servo') return { x: part.x - 62, y: part.y - 101, w: 124, h: 159 };
   const x = Math.min(a.x, b.x);
   const y = Math.min(a.y, b.y);
   const w = Math.abs(a.x - b.x);
   const h = Math.abs(a.y - b.y);
   return part.kind === 'led' ? { x: x - 13, y: a.y - 82, w: w + 26, h: 86 } : { x: x - 6, y: y - 9, w: w + 12, h: h + 18 };
 }
+
+/** Caja del enchufe del servo, que va aparte de su cuerpo. */
+export const plugBox = (part: Servo) => { const [a] = legs(part); return { x: a.x - 7, y: a.y - 9, w: 2 * PITCH + 14, h: 18 }; };
 
 const SIGNALS = ['--cable-senal-1', '--cable-senal-2', '--cable-senal-3', '--cable-senal-4', '--cable-senal-5'];
 export const wireRole = (w: { from: Point; to: Point }) => {
@@ -218,13 +327,13 @@ function longestRun(points: XY[]): XY {
   return best;
 }
 
-export function WireView({ wire, tagged, selected }: { wire: BenchWire; tagged: boolean; selected: boolean }) {
+const wireColor = (wire: BenchWire, role: ReturnType<typeof wireRole>) => (role === 'gnd' ? 'var(--cable-gnd)' : role === 'vcc' ? 'var(--cable-vcc)' : `var(${SIGNALS[wire.tone % SIGNALS.length]})`);
+/** Nombre del cable. Va encima de todos los cables, para que ninguno lo tape. */
+export function WireTag({ wire }: { wire: BenchWire }) {
   const a = spot(wire.from);
   const b = spot(wire.to);
   const role = wireRole(wire);
   const points = wirePoints(wire);
-  const d = roundPath(points);
-  const color = role === 'gnd' ? 'var(--cable-gnd)' : role === 'vcc' ? 'var(--cable-vcc)' : `var(${SIGNALS[wire.tone % SIGNALS.length]})`;
   const pin = [a, b].find((s) => parsePin(s.id));
   const hole = pin === a ? b : a;
   const text = pin && (role === 'gnd' ? '− GND' : role === 'vcc' ? `+ ${pinLabel(pin.id)}` : `S${wire.tone + 1} · ${/^\d/.test(parsePin(pin.id)!.pin) ? 'D' : ''}${parsePin(pin.id)!.pin}`);
@@ -236,6 +345,19 @@ export function WireView({ wire, tagged, selected }: { wire: BenchWire; tagged: 
   const run = pin && sideOf(pin.id) ? longestRun(points) : null;
   const tagY = run ? run.y + (role === 'gnd' ? -33 : 11) : wire.bends?.length ? far.y - 11 : 292;
   const tagX = !pin ? 0 : run ? run.x - w / 2 : wire.bends?.length ? far.x + (role === 'gnd' ? -11 - w : 11) : role === 'gnd' ? Math.min(hole.x, pin.x) - 21 - w : Math.max(hole.x + 11, pin.x + 22);
+  return pin && (
+    <g transform={`translate(${tagX} ${tagY})`} className="wire-tag">
+      <rect width={w} height={22} rx={4} fill={wireColor(wire, role)} stroke={role === 'gnd' ? '#fff' : '#10201c'} strokeWidth={1.5} />
+      <text x={w / 2} y={15.5} textAnchor="middle" fill={role === 'signal' ? '#10201c' : '#fff'}>{text}</text>
+    </g>
+  );
+}
+export function WireView({ wire, selected }: { wire: BenchWire; selected: boolean }) {
+  const a = spot(wire.from);
+  const b = spot(wire.to);
+  const role = wireRole(wire);
+  const d = roundPath(wirePoints(wire));
+  const color = wireColor(wire, role);
   return (
     <g>
       {selected && <path d={d} fill="none" stroke="var(--accion)" strokeWidth={14} strokeLinecap="round" opacity={0.55} />}
@@ -246,12 +368,6 @@ export function WireView({ wire, tagged, selected }: { wire: BenchWire; tagged: 
         <g key={s.id}><rect x={s.x - 4} y={s.y - 4} width={8} height={8} rx={1.5} fill="#10201c" /><rect x={s.x - 1.5} y={s.y - 1.5} width={3} height={3} fill="#e0b64a" /></g>
       ))}
       <path d={d} fill="none" stroke="transparent" strokeWidth={16} />
-      {pin && tagged && (
-        <g transform={`translate(${tagX} ${tagY})`} className="wire-tag">
-          <rect width={w} height={22} rx={4} fill={color} stroke={role === 'gnd' ? '#fff' : '#10201c'} strokeWidth={1.5} />
-          <text x={w / 2} y={15.5} textAnchor="middle" fill={role === 'signal' ? '#10201c' : '#fff'}>{text}</text>
-        </g>
-      )}
     </g>
   );
 }

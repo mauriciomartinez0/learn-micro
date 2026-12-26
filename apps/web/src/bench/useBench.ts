@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { terminals, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
+import { FIRST_CONTROL, terminals, type BoardId, type Controls, type Part, type Point } from '@learn-micro/core-circuit';
 import { MAX_BENDS, type Bench, type BenchWire, type XY } from '../lib/progress';
-import { HOLES, SPOTS, firstLeg, fitsResistor, isFlipped, movePart, nearest, neighbor, nudge, place, spot, type Tool } from './points';
+import { HOLES, SPOTS, firstLeg, fitsResistor, isFlipped, movePart, nearest, neighbor, nudge, onMat, place, spot, turnAt, type Tool } from './points';
 import { segmentAt, snapBend, tidyBends, wirePoints, wireRole } from './pieces';
 
 export type Drag =
@@ -10,7 +10,12 @@ export type Drag =
   /** Un doblez del cable. `points` incluye los extremos; `at` es el que se mueve. */
   | { kind: 'bend'; id: string; points: XY[]; at: number; start: XY; moved: boolean }
   | { kind: 'end'; id: string; end: 'from' | 'to'; x: number; y: number; moved: boolean }
-  | { kind: 'leg'; id: string; leg: 'a' | 'b'; preview: Part | null; moved: boolean };
+  | { kind: 'leg'; id: string; leg: 'a' | 'b'; preview: Part | null; moved: boolean }
+  /** El cuerpo del servo, que no va en el protoboard. */
+  | { kind: 'body'; id: string; dx: number; dy: number; x: number; y: number; moved: boolean }
+  /** Un botón pulsado, o una perilla que se está girando. No cambian el circuito. */
+  | { kind: 'push'; id: string; moved: false }
+  | { kind: 'turn'; id: string; moved: false };
 
 export type BenchProps = {
   board: BoardId;
@@ -24,13 +29,37 @@ export type BenchProps = {
   /** La pieza viene arrastrada desde el cajón. */
   carrying: boolean;
   setCarrying: (c: boolean) => void;
+  running: boolean;
+  /** Lo que se mueve con la mano: botones, perillas y lo que hay delante del sensor. */
+  controls: Controls;
+  setControl: (id: string, value: number) => void;
+  /** Hacia dónde apunta cada servo, en grados. */
+  angles: Record<string, number>;
 };
+/** Partes de una pieza que hacen algo distinto: la perilla del potenciómetro y el cuerpo del servo. */
+export type Zone = 'perilla' | 'cuerpo' | 'enchufe';
 type Mouse = { clientX: number; clientY: number };
 /** Lo que cada vista sabe hacer: decir qué punto del tapete hay bajo el puntero. */
 export type Surface = { world: (e: Mouse) => XY; contains: (e: Mouse) => boolean };
 /** Qué se ha tocado. `at` está sobre los agujeros; `grab`, a la altura de la pieza (en 2D son iguales). */
-export type Press = { at: XY; grab: XY; reach: number; item: string | null; handle: string | null; /** Recorrido del cable tocado, si la vista no usa el de 2D. */ path?: XY[] };
+export type Press = { at: XY; grab: XY; reach: number; item: string | null; handle: string | null; zone: Zone | null; /** Recorrido del cable tocado, si la vista no usa el de 2D. */ path?: XY[] };
 
+const HOLD: Record<Tool, string> = {
+  led: 'Toca el agujero donde va la pata larga (+)',
+  resistor: 'Toca el agujero donde empieza la resistencia',
+  button: 'Toca una columna: el botón va montado sobre el canal del centro',
+  pot: 'Toca el agujero donde va la pata izquierda',
+  sonar: 'Toca el agujero donde va VCC, la primera pata',
+  servo: 'Toca el agujero donde va GND, el cable café del servo',
+};
+const CHOSEN: Record<Tool, string> = {
+  led: 'Arrastra el LED para moverlo',
+  resistor: 'Arrastra la resistencia para moverla, o una pata para girarla',
+  button: 'Arrastra el botón para moverlo. Con el programa corriendo, tócalo para pulsarlo',
+  pot: 'Gira la perilla, o arrastra la parte azul para moverlo',
+  sonar: 'Cambia la distancia del objeto, o arrastra el sensor para moverlo',
+  servo: 'Arrastra el cuerpo o el enchufe para moverlos',
+};
 const uid = () => Math.random().toString(36).slice(2, 9);
 const usedPoints = (b: Bench, except?: string) => new Set([
   ...b.parts.filter((p) => p.id !== except).flatMap(terminals),
@@ -38,7 +67,7 @@ const usedPoints = (b: Bench, except?: string) => new Set([
 ]);
 
 /** Armar el circuito: poner, mover, cablear, doblar y quitar. Lo comparten las vistas 2D y 3D. */
-export function useBench({ board, model, bench, onChange, onUndo, tool, setTool, carrying, setCarrying }: BenchProps) {
+export function useBench({ board, model, bench, onChange, onUndo, tool, setTool, carrying, setCarrying, running, controls, setControl, angles }: BenchProps) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const [wireFrom, setWireFrom] = useState<Point | null>(null);
   const [hover, setHover] = useState<XY | null>(null);
@@ -52,6 +81,7 @@ export function useBench({ board, model, bench, onChange, onUndo, tool, setTool,
   const used = useMemo(() => usedPoints(bench), [bench]);
 
   const say = (m: string) => setMessage(m);
+  const value = (p: Part) => controls[p.id] ?? FIRST_CONTROL[p.kind] ?? 0;
   useEffect(() => {
     if (!message) return;
     const t = setTimeout(() => setMessage(''), 3500);
@@ -65,8 +95,8 @@ export function useBench({ board, model, bench, onChange, onUndo, tool, setTool,
 
   const preview = useCallback((kind: Tool, x: number, y: number, within: number) => {
     const h = nearest(x, y, within, HOLES);
-    return h && place(kind, h.id, 'fantasma', flipped);
-  }, [flipped]);
+    return h && place(kind, h.id, 'fantasma', board, flipped);
+  }, [board, flipped]);
   const free = (p: Part, except?: string) => {
     const u = usedPoints(bench, except);
     return terminals(p).every((t) => !u.has(t));
@@ -74,8 +104,12 @@ export function useBench({ board, model, bench, onChange, onUndo, tool, setTool,
   const putPart = (p: Part | null): boolean => {
     if (!p) { say('Las piezas van en los agujeros del protoboard.'); return false; }
     if (!free(p)) { say('Ese agujero ya está ocupado.'); return false; }
+    if (p.kind === 'sonar' && bench.parts.some((q) => q.kind === 'sonar')) { say('Solo cabe un HC-SR04.'); return false; }
     const id = `${p.kind}-${uid()}`;
-    onChange({ ...bench, parts: [...bench.parts, { ...p, id }] });
+    // Dos servos no van uno encima del otro.
+    const crowd = bench.parts.filter((q) => q.kind === 'servo').length;
+    const placed = p.kind === 'servo' ? { ...p, id, ...onMat({ x: p.x + crowd * 130, y: p.y }) } : { ...p, id };
+    onChange({ ...bench, parts: [...bench.parts, placed] });
     setTool(null);
     setSelected(null);
     return true;
@@ -94,7 +128,7 @@ export function useBench({ board, model, bench, onChange, onUndo, tool, setTool,
 
   /** Tocar un punto: lo mismo con ratón, dedo o teclado. */
   const tap = (p: Point) => {
-    if (tool) { putPart(place(tool, p, 'nueva', flipped)); return; }
+    if (tool) { putPart(place(tool, p, 'nueva', board, flipped)); return; }
     if (wireFrom) { addWire(wireFrom, p); return; }
     if (used.has(p)) { setSelected(itemAt(p)); return; }
     setSelected(null);
@@ -134,7 +168,7 @@ export function useBench({ board, model, bench, onChange, onUndo, tool, setTool,
   }, [carrying, setCarrying, setTool]);
 
   /** Empieza un gesto. Devuelve falso si se tocó el fondo: entonces la vista se mueve. */
-  const press = ({ at, grab, reach, item: id, handle: name, path }: Press): boolean => {
+  const press = ({ at, grab, reach, item: id, handle: name, zone, path }: Press): boolean => {
     setKeys(false);
     const near = nearest(at.x, at.y, reach, spots);
     if (tool || wireFrom) {
@@ -160,7 +194,17 @@ export function useBench({ board, model, bench, onChange, onUndo, tool, setTool,
       return true;
     }
     const part = bench.parts.find((p) => p.id === id);
-    if (part) {
+    if (part?.kind === 'button' && running) {
+      setSelected(null);
+      setControl(part.id, 1);
+      setDrag({ kind: 'push', id: part.id, moved: false });
+    } else if (part?.kind === 'pot' && zone === 'perilla' && (running || part.id === selected)) {
+      setControl(part.id, turnAt(part, grab, value(part)));
+      setDrag({ kind: 'turn', id: part.id, moved: false });
+    } else if (part?.kind === 'servo' && zone === 'cuerpo') {
+      setSelected(part.id);
+      setDrag({ kind: 'body', id: part.id, dx: part.x - grab.x, dy: part.y - grab.y, x: part.x, y: part.y, moved: false });
+    } else if (part) {
       const leg = spot(firstLeg(part));
       setSelected(part.id);
       setDrag({ kind: 'part', id: part.id, dx: leg.x - grab.x, dy: leg.y - grab.y, preview: null, moved: false });
@@ -176,6 +220,11 @@ export function useBench({ board, model, bench, onChange, onUndo, tool, setTool,
     if (d.kind === 'wire') {
       const s = spot(d.from);
       return { ...d, ...at, moved: d.moved || Math.hypot(at.x - s.x, at.y - s.y) > 9 };
+    }
+    if (d.kind === 'push' || d.kind === 'turn') return d;
+    if (d.kind === 'body') {
+      const to = onMat({ x: at.x + d.dx, y: at.y + d.dy });
+      return d.moved || Math.hypot(to.x - d.x, to.y - d.y) > 4 ? { ...d, ...to, moved: true } : d;
     }
     if (d.kind === 'end') return { ...d, ...at, moved: d.moved || Math.hypot(at.x - d.x, at.y - d.y) > 1 };
     if (d.kind === 'bend') {
@@ -198,12 +247,16 @@ export function useBench({ board, model, bench, onChange, onUndo, tool, setTool,
   };
   const dragTo = (at: XY) => {
     if (tool || wireFrom) setHover(at);
+    const pot = drag?.kind === 'turn' && bench.parts.find((p) => p.id === drag.id);
+    if (pot && pot.kind === 'pot') setControl(pot.id, turnAt(pot, at, value(pot)));
     if (drag) setDrag(advance(drag, at));
   };
+  /** Deja el gesto a medias. Un botón nunca se queda pulsado. */
+  const cancel = () => { if (drag?.kind === 'push') setControl(drag.id, 0); setDrag(null); };
   const release = (at: XY) => {
     if (!drag) return;
     const d = advance(drag, at);
-    setDrag(null);
+    cancel();
     if (!d.moved) {
       if (d.kind === 'wire') { tap(d.from); setHover(null); }
       return;
@@ -215,6 +268,8 @@ export function useBench({ board, model, bench, onChange, onUndo, tool, setTool,
       const bends = tidyBends(d.points);
       if (bends.length > MAX_BENDS) say(`Un cable admite hasta ${MAX_BENDS} dobleces.`);
       else setWire(d.id, { bends });
+    } else if (d.kind === 'body') {
+      onChange({ ...bench, parts: bench.parts.map((p) => (p.id === d.id && p.kind === 'servo' ? { ...p, x: d.x, y: d.y } : p)) });
     } else if (d.kind === 'end') {
       const to = nearest(at.x, at.y, 14, spots);
       const old = bench.wires.find((w) => w.id === d.id);
@@ -243,7 +298,7 @@ export function useBench({ board, model, bench, onChange, onUndo, tool, setTool,
     else if (e.key === 'Enter' || e.key === ' ') { setKeys(true); tap(cursor); }
     else if (e.key === 'Escape') { setTool(null); setWireFrom(null); setSelected(null); }
     else if (e.key === 'Delete' || e.key === 'Backspace') { const id = selected ?? (keys ? itemAt(cursor) : null); if (id) remove(id); }
-    else if (e.key.toLowerCase() === 'g' && selected) flip(selected);
+    else if (e.key.toLowerCase() === 'g' && held?.kind === 'led') flip(held.id);
     else if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey)) onUndo();
     else return;
     e.preventDefault();
@@ -257,18 +312,20 @@ export function useBench({ board, model, bench, onChange, onUndo, tool, setTool,
   const moving = drag?.kind === 'end' && drag.moved && selWire ? { from: selWire[drag.end === 'from' ? 'to' : 'from'], x: drag.x, y: drag.y } : null;
   /** El cable tal como se ve mientras se arrastra. */
   const live = (w: BenchWire): BenchWire => (drag?.kind === 'bend' && drag.id === w.id && drag.moved ? { ...w, bends: drag.points.slice(1, -1) } : w);
+  /** La pieza tal como se ve mientras se arrastra su cuerpo. */
+  const livePart = (p: Part): Part => (p.kind === 'servo' && drag?.kind === 'body' && drag.id === p.id ? { ...p, x: drag.x, y: drag.y } : p);
   const hint = message
-    || (tool === 'led' ? 'Toca el agujero donde va la pata larga (+)'
-      : tool === 'resistor' ? 'Toca el agujero donde empieza la resistencia'
+    || (tool ? HOLD[tool]
         : wireFrom ? 'Toca el otro extremo del cable'
           : selWire ? 'Arrastra el cable para doblarlo, o un extremo para cambiarlo de sitio'
-          : sel ? (sel.kind === 'resistor' ? 'Arrastra la resistencia para moverla, o una pata para girarla' : 'Arrastra el LED para moverlo')
+          : sel ? CHOSEN[sel.kind]
           : !bench.parts.length && !bench.wires.length ? 'Toca una pieza del cajón, o arrástrala hasta aquí'
             : bench.parts.length >= 2 && !bench.wires.length ? 'Para un cable, arrastra de un punto a otro' : '');
   const cursorText = keys ? `${spot(cursor).name}, ${used.has(cursor) ? 'ocupado' : 'libre'}` : '';
   return {
     board, bench, tool, carrying, drag, wireFrom, selected, cursor, keys, ghost, pending, moving, sel, selWire, hint, cursorText, surface,
-    setHover, setKeys, setDrag, deselect: () => setSelected(null),
+    running, value, setControl, angle: (id: string) => angles[id] ?? 0, livePart,
+    setHover, setKeys, cancel, deselect: () => setSelected(null),
     free, press, dragTo, release, key, live, remove, flip, straighten: (id: string) => setWire(id, { bends: undefined }),
   };
 }

@@ -3,10 +3,10 @@ import {
   ExtrudeGeometry, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, Path, PlaneGeometry, Quaternion, RepeatWrapping,
   RingGeometry, Shape, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry, TubeGeometry, Vector3, type Material, type Texture,
 } from 'three';
-import { parsePin, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
+import { parsePin, terminals, type BoardId, type Button, type Part, type Point, type Pot, type Servo, type Sonar } from '@learn-micro/core-circuit';
 import type { BenchWire } from '../lib/progress';
-import { ESP32, HOLES, PICO, PINS, SIDE, pinLabel, spot } from '../bench/points';
-import { wireRole } from '../bench/pieces';
+import { ESP32, HOLES, PICO, PINS, PITCH, POT, SIDE, SWEEP, knobAt, pinLabel, spot } from '../bench/points';
+import { servoSide, wireRole } from '../bench/pieces';
 
 /**
  * Modelos propios, en las mismas coordenadas del tapete: x a la derecha, z hacia abajo del dibujo, y hacia arriba.
@@ -344,7 +344,9 @@ function glow(size: number, color: string, opacity: number) {
 /** Zona invisible que hace más fácil acertar. Se puede tocar, pero no se dibuja. */
 const target = (g: BufferGeometry) => { const m = new Mesh(g, new MeshBasicMaterial()); m.visible = false; return m; };
 
-function buildLed(part: Extract<Part, { kind: 'led' }>, lit: boolean) {
+function buildLed(part: Extract<Part, { kind: 'led' }>, level: number) {
+  const lit = level > 0;
+  const light = Math.sqrt(level);
   const g = new Group();
   const a = at(spot(part.anode), Y.proto);
   const k = at(spot(part.cathode), Y.proto);
@@ -353,7 +355,7 @@ function buildLed(part: Extract<Part, { kind: 'led' }>, lit: boolean) {
   const base = Y.proto + 24;
   const metal = lambert('#aeb8bb');
   const color = lit ? '#ff5a4d' : '#d0413a';
-  const lens = () => lambert(color, { transparent: true, opacity: lit ? 0.95 : 0.88, emissive: new Color(lit ? '#ff2a1c' : '#000'), emissiveIntensity: lit ? 0.9 : 1 });
+  const lens = () => lambert(color, { transparent: true, opacity: lit ? 0.95 : 0.88, emissive: new Color(lit ? '#ff2a1c' : '#000'), emissiveIntensity: lit ? 0.9 * light : 1 });
   const leg = (from: Vector3, side: number, up: number) => rod(from.clone().setY(Y.proto - 6), mid.clone().addScaledVector(dir, side * 7).setY(up), 1.7, metal);
   const dome = new Mesh(new SphereGeometry(15, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), lens());
   dome.castShadow = true;
@@ -363,7 +365,7 @@ function buildLed(part: Extract<Part, { kind: 'led' }>, lit: boolean) {
   const plus = lambert('#b3261e');
   const p = mid.clone().addScaledVector(dir, 17);
   g.add(box(p.x - 4, p.z - 1, 8, 2, Y.proto, 0.8, plus, 0), box(p.x - 1, p.z - 4, 2, 8, Y.proto, 0.8, plus, 0));
-  if (lit) g.add(place(glow(190, '#ff4d42', 0.55), mid.x, base + 24, mid.z), place(glow(70, '#ffd0c8', 0.8), mid.x, base + 26, mid.z));
+  if (lit) g.add(place(glow(190, '#ff4d42', 0.55 * light), mid.x, base + 24, mid.z), place(glow(70, '#ffd0c8', 0.8 * light), mid.x, base + 26, mid.z));
   g.add(place(target(new CylinderGeometry(20, 14, 78, 10)), mid.x, Y.proto + 36, mid.z));
   return g;
 }
@@ -391,11 +393,112 @@ function buildResistor(part: Extract<Part, { kind: 'resistor' }>) {
   g.add(lead, body, zone);
   return g;
 }
-export const buildPart = (p: Part, lit = false) => (p.kind === 'led' ? buildLed(p, lit) : buildResistor(p));
+
+/** Pata de metal, desde el agujero hasta la pieza. */
+const pin = (p: Point, y: number, dz = 0) => { const s = spot(p); return rod(new Vector3(s.x, Y.proto - 6, s.y), new Vector3(s.x, y, s.y + dz), 2, lambert('#aeb8bb')); };
+/** Lo que se mueve de una pieza sin tener que construirla de nuevo. */
+export type Pose = (value: number) => void;
+const zone = (name: string, ...children: Object3D[]) => { const g = new Group(); g.userData.zone = name; g.add(...children); return g; };
+/** Altura a la que se agarra cada parte: por ahí pasa el plano que sigue al puntero. */
+export const GRIP = { perilla: Y.proto + 44, cuerpo: 40, enchufe: Y.proto };
+
+function buildButton(part: Button) {
+  const g = new Group();
+  const [a, b, c] = terminals(part).map(spot);
+  const x = (a.x + b.x) / 2;
+  const z = (a.y + c.y) / 2;
+  const base = Y.proto + 3;
+  const cap = new Group().add(tube(x, z, 11, base + 14, 14, '#e0b64a'));
+  g.add(...terminals(part).map((t) => { const s = spot(t); return box(s.x - 2, Math.min(s.y, z + (s.y > z ? 15 : 0)), 4, Math.abs(s.y - z) - 15, base + 3, 2, lambert('#aeb8bb'), 0); }),
+    ...terminals(part).map((t) => pin(t, base + 4)), box(x - 18, z - 16, 36, 32, base, 17, lambert('#30393d')), box(x - 15, z - 13, 30, 26, base + 17, 1, lambert(METAL), 0), cap);
+  g.userData.pose = ((v) => { cap.position.y = v ? -5 : 0; }) satisfies Pose;
+  return g;
+}
+function buildPot(part: Pot) {
+  const g = new Group();
+  const c = knobAt(part);
+  const half = POT.size / 2;
+  const base = Y.proto + 2;
+  const mark = box(-2.2, -POT.knob + 1.5, 4.4, 17, 30, 0.8, lambert('#10201c'), 0);
+  const ribs = Array.from({ length: 18 }, (_, i) => { const t = (i / 18) * Math.PI * 2; return place(new Mesh(new CylinderGeometry(1.3, 1.3, 13, 6), lambert('#c3cbce')), Math.sin(t) * POT.knob, 22, Math.cos(t) * POT.knob); });
+  const knob = place(zone('perilla', tube(0, 0, POT.knob, 14, 16, '#e7ecee', 36), mark, ...ribs), c.x, base + 14, c.y);
+  g.add(...terminals(part).map((t) => pin(t, base + 7, -POT.gap)), box(c.x - half, c.y - half, POT.size, POT.size, base, 26, lambert('#2a73b5')), tube(c.x, c.y, 8, base + 26, 4, METAL), knob);
+  g.userData.pose = ((v) => { knob.rotation.y = -(((v - 0.5) * SWEEP) * Math.PI) / 180; }) satisfies Pose;
+  return g;
+}
+/** De pie sobre sus patas, mirando hacia quien está sentado frente al tapete. Más pequeño que el real, como en 2D. */
+const SONAR = { w: 156.8, h: 74, lift: 22 };
+function buildSonar(part: Sonar) {
+  const g = new Group();
+  const l = terminals(part).map(spot);
+  const x = (l[0].x + l[3].x) / 2;
+  const z = l[0].y;
+  const base = Y.proto + SONAR.lift;
+  const eye = (dx: number) => {
+    const ring = (r: number, depth: number, at: number, color: string) => { const m = solid(new CylinderGeometry(r, r, depth, 40), lambert(color), 0.3); m.rotation.x = Math.PI / 2; return place(m, x + dx, base + 40, z + at); };
+    return [ring(30, 30, 13, '#d5dbdd'), ring(24, 2, 28, '#2a3033'), ring(8, 2, 29, '#59646a')];
+  };
+  g.add(...terminals(part).map((t) => pin(t, base + 6)), box(l[0].x - 7, z - 7, 3 * PITCH + 14, 9, base - 8, 9, lambert('#17191a')),
+    box(x - SONAR.w / 2, z - 7, SONAR.w, 5, base, SONAR.h, lambert('#1f5fa8')), box(x - 9, z - 2, 18, 8, base + 60, 10, lambert(METAL)), ...eye(-40.6), ...eye(40.6));
+  return g;
+}
+const STRANDS = ['#7a4a21', '#e5352b', '#ff9f45'];
+const SERVO = { w: 90.7, d: 46, h: 82 };
+function buildServo(part: Servo) {
+  const g = new Group();
+  const l = terminals(part).map(spot);
+  const { x, y: z } = part;
+  const side = servoSide(part);
+  const blue = () => lambert('#2f86d6');
+  const { w, d, h } = SERVO;
+  const cable = l.map((s, i) => {
+    const curve = new CatmullRomCurve3([
+      new Vector3(s.x, Y.proto + 20, s.y), new Vector3(s.x, Y.proto + 44, s.y - 4), new Vector3((s.x + x - (side * w) / 2) / 2, Y.proto + 30, (s.y + z) / 2),
+      new Vector3(x - side * (w / 2 + 16), 16, z + (i - 1) * 6), new Vector3(x - side * (w / 2 - 4), 14, z + (i - 1) * 6),
+    ], false, 'centripetal');
+    const m = new Mesh(new TubeGeometry(curve, 48, 3, 8), lambert(STRANDS[i]));
+    m.castShadow = true;
+    return m;
+  });
+  const holes = [16, 26, 36].map((r) => place(new Mesh(new CylinderGeometry(1.7, 1.7, 0.6, 10), lambert('#59646a')), r, 6.2, 0));
+  const arm = slab(roundRect(-8, -7.5, 56, 15, [7, 6, 6, 7]), 0, 6, lambert('#f7f5ef'), lambert('#dcd9cf'));
+  const horn = place(new Group().add(arm, tube(0, 0, 10, 0, 9, '#f7f5ef'), tube(0, 0, 3.5, 9, 1.5, METAL), ...holes), x, h + 24, z);
+  g.add(zone('enchufe', box(l[0].x - 7, l[0].y - 7, 2 * PITCH + 14, 14, Y.proto, 24, lambert('#17191a')), ...terminals(part).map((t) => pin(t, Y.proto + 2))), ...cable,
+    zone('cuerpo', box(x - w / 2, z - d / 2, w, d, 0, h, blue()), box(x - 59.5, z - d / 2, 119, d, h - 26, 7, blue()), tube(x, z, 21, h, 14, '#2f86d6'), tube(x + side * -22, z, 9, h, 14, '#2f86d6'), tube(x, z, 6, h + 14, 10, '#e7ecee'), horn));
+  g.userData.pose = ((v) => { horn.rotation.y = (v * Math.PI) / 180; }) satisfies Pose;
+  return g;
+}
+/** `level`: brillo del LED, de 0 a 1. */
+export function buildPart(p: Part, level = 0): Group {
+  switch (p.kind) {
+    case 'led': return buildLed(p, level);
+    case 'resistor': return buildResistor(p);
+    case 'button': return buildButton(p);
+    case 'pot': return buildPot(p);
+    case 'sonar': return buildSonar(p);
+    case 'servo': return buildServo(p);
+  }
+}
+/** Esquinas de lo que sobresale del protoboard, para que la cámara no lo deje fuera. */
+export function partCorners(p: Part): Vector3[] {
+  if (p.kind !== 'sonar' && p.kind !== 'servo') return [];
+  const [a] = terminals(p).map(spot);
+  const [x, z, w, d, top] = p.kind === 'servo' ? [p.x, p.y, 62, SERVO.d / 2, SERVO.h + 34] : [a.x + 1.5 * PITCH, a.y, SONAR.w / 2, 8, Y.proto + SONAR.lift + SONAR.h];
+  return [-w, w].flatMap((dx) => [-d, d].flatMap((dz) => [0, top].map((y) => new Vector3(x + dx, y, z + dz))));
+}
 /** Punto alto de la pieza, para colgarle el menú y el nombre. */
 export function partTop(p: Part) {
-  const [a, b] = p.kind === 'led' ? [spot(p.anode), spot(p.cathode)] : [spot(p.a), spot(p.b)];
-  return new Vector3((a.x + b.x) / 2, p.kind === 'led' ? Y.proto + 72 : Y.proto + 18, (a.y + b.y) / 2);
+  const l = terminals(p).map(spot);
+  const [a, b] = [l[0], l[l.length - 1]];
+  const mid = (y: number) => new Vector3((a.x + b.x) / 2, y, (a.y + b.y) / 2);
+  switch (p.kind) {
+    case 'led': return mid(Y.proto + 72);
+    case 'resistor': return mid(Y.proto + 18);
+    case 'button': return mid(Y.proto + 34);
+    case 'pot': { const c = knobAt(p); return new Vector3(c.x, Y.proto + 48, c.y); }
+    case 'sonar': return mid(Y.proto + SONAR.lift + SONAR.h + 4);
+    case 'servo': return new Vector3(p.x, SERVO.h + 36, p.y);
+  }
 }
 
 const PLUG = 30;

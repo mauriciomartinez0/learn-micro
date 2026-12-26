@@ -45,6 +45,6 @@ test('el error sin resistencia nombra el pin y no se marca como hecho', () => {
   const c: Circuit = { parts: [led], wires: [{ ...signal, to: 'bb.j6' }, gnd] };
   assert.equal(isWired(lesson, c), false);
   const [issue] = analyze(c, lesson.pin).issues;
-  assert.equal(helpFor(lesson, issue).title, 'Falta una resistencia');
-  assert.match(helpFor(lesson, issue).body, /pin 13 y GND/);
+  assert.equal(helpFor(lesson, issue, c).title, 'Falta una resistencia');
+  assert.match(helpFor(lesson, issue, c).body, /pin 13 y GND/);
 });

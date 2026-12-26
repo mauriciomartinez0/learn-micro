@@ -1,4 +1,4 @@
-import type { Machine, SerialLine } from './machine.ts';
+import type { Machine, SerialLine, Sonar } from './machine.ts';
 
 /** Lo que se descarga una vez y sirve para todos los programas. */
 export type Esp32Files = { engine: WebAssembly.Module; rom: Uint8Array; bootloader: Uint8Array; partitions: Uint8Array };
@@ -17,6 +17,9 @@ const BOOT_MS = 570;
 const BUSY = [1, 3, 6, 7, 8, 9, 10, 11];
 /** Los que pueden ser salida. Del 34 al 39 solo son entradas. */
 const OUTPUTS = [0, 1, 2, 3, 4, 5, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33];
+/** Los que miden voltajes. */
+const ANALOG = [0, 2, 4, 12, 13, 14, 15, 25, 26, 27, 32, 33, 34, 35, 36, 39];
+const NO_PIN = 255;
 const STEP_MS = 10;
 /** Un texto sin salto de línea se muestra tras esta pausa. */
 const PROMPT_MS = 300;
@@ -76,12 +79,30 @@ export class Esp32 implements Machine {
   isHigh(pin: number) { return (this.wasm.lm_pin(this.emu, pin) & 3) === 3; }
   /** Un bit por GPIO. Llega al 33, así que se lee con `bitOf` y no con `&`. */
   levels() { return OUTPUTS.reduce((mask, p) => (this.isHigh(p) ? mask + 2 ** p : mask), 0); }
-  setInput(pin: number, high: boolean) { this.wasm.lm_input(this.emu, pin, high ? 1 : 0); }
+  output(pin: number) { const s = this.wasm.lm_pin(this.emu, pin); return s & 2 ? !!(s & 1) : null; }
+  pulled(pin: number) { return (this.wasm.lm_pin(this.emu, pin) & 12) !== 0; }
+  setPin(pin: number, volts: number, high: boolean) {
+    this.wasm.lm_input(this.emu, pin, high ? 1 : 0);
+    if (ANALOG.includes(pin)) this.setAnalog(pin, volts);
+  }
+  /** Aquí el ruido solo se nota en las lecturas analógicas: el motor aplica por su cuenta las resistencias internas. */
+  release(pin: number, noise: number) {
+    this.wasm.lm_release(this.emu, pin);
+    if (ANALOG.includes(pin)) this.setAnalog(pin, noise);
+  }
+  setSonar(sonar: Sonar | null) {
+    if (sonar) this.wasm.lm_hcsr04(sonar.trig, sonar.echo, sonar.us); else this.wasm.lm_hcsr04(NO_PIN, NO_PIN, 0);
+  }
+  pulse(pin: number) {
+    const hz = this.wasm.lm_pwm_hz(this.emu, pin);
+    return hz > 0 ? (this.wasm.lm_pwm_duty(this.emu, pin) / hz) * 1e6 : null;
+  }
+  duties() { return OUTPUTS.filter((p) => this.wasm.lm_pwm_hz(this.emu, p) > 0).map((p): [number, number] => [p, this.wasm.lm_pwm_duty(this.emu, p)]); }
   /**
    * Voltaje en un pin analógico, con la atenuación que usa Arduino. Hasta 2,5 V es la recta de calibración de ESP-IDF;
    * arriba el chip se curva y llega a su máximo cerca de 3,2 V: esa parte es aproximada.
    */
-  setAnalog(pin: number, volts: number) {
+  private setAnalog(pin: number, volts: number) {
     const line = (v: number) => (v * 1000 - 142) / 0.8057;
     const raw = volts <= 2.5 ? line(volts) : line(2.5) + ((volts - 2.5) / 0.7) * (4095 - line(2.5));
     this.wasm.lm_adc(this.emu, pin, Math.max(0, Math.min(4095, Math.round(raw))));

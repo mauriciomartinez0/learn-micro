@@ -68,7 +68,8 @@ export const ResistorThumb = () => (
   </>
 );
 
-export const ButtonThumb = () => (
+/** Al pulsarlo, la tapa baja sobre su sombra. */
+export const ButtonArt = ({ pressed = false }: { pressed?: boolean }) => (
   <>
     <rect x="16.8" y="6.53" width="2.33" height="6.53" fill="#aeb8bb"/>
     <rect x="36.87" y="6.53" width="2.33" height="6.53" fill="#aeb8bb"/>
@@ -77,10 +78,13 @@ export const ButtonThumb = () => (
     <rect x="14.93" y="12.13" width="26.13" height="23.33" rx="4" fill="#0e1416"/>
     <rect x="14.93" y="10.27" width="26.13" height="23.33" rx="4" fill="#30393d"/>
     <ellipse cx="28.01" cy="22.87" rx="7.94" ry="7.94" fill="#0e1416"/>
-    <ellipse cx="28.01" cy="21.01" rx="7.94" ry="7.94" fill="#e0b64a"/>
-    <ellipse cx="28" cy="20.53" rx="5.6" ry="5.6" fill="#f2ce6b"/>
+    <g transform={pressed ? 'translate(0 1.6)' : undefined}>
+      <ellipse cx="28.01" cy="21.01" rx="7.94" ry="7.94" fill={pressed ? '#c99f36' : '#e0b64a'}/>
+      <ellipse cx="28" cy="20.53" rx="5.6" ry="5.6" fill={pressed ? '#e0b64a' : '#f2ce6b'}/>
+    </g>
   </>
 );
+export const ButtonThumb = () => <ButtonArt />;
 
 export const PotThumb = () => (
   <>

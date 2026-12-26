@@ -72,10 +72,10 @@ test('recibe texto: el aviso de input se ve aunque no tenga salto de línea', ()
 });
 test('botón con resistencia interna y lectura analógica', () => {
   const { p, lines, until } = run('from machine import Pin, ADC\nfrom time import sleep_ms\nb = Pin(14, Pin.IN, Pin.PULL_UP)\na = ADC(26)\nwhile True:\n    print(b.value(), a.read_u16())\n    sleep_ms(50)\n');
-  p.setInput(14, true); p.setAnalog(0, 1.65);
+  p.setPin(14, 3.3, true); p.setPin(26, 1.65, true);
   assert.ok(until(() => lines.length > 1, 600));
   assert.match(lines[1], /^1 32\d{3}$/);
-  p.setInput(14, false); p.setAnalog(0, 3.3);
+  p.setPin(14, 0, false); p.setPin(26, 3.3, true);
   const n = lines.length;
   assert.ok(until(() => lines.length > n + 1, 600));
   assert.equal(lines.at(-1), '0 65535');

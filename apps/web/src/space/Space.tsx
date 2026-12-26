@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Vector3 } from 'three';
-import { isGpio, parsePin, terminals, type BoardId, type Point } from '@learn-micro/core-circuit';
+import { isGpio, parsePin, terminals, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
 import { Icon } from '../art/icons';
 import { HOLES, nearest, pinAt, spot } from '../bench/points';
-import { ItemMenu, type SpaceProps } from '../bench/Canvas';
-import { boardPart, PARTS, partInfo, spotInfo, wireInfo, type Info } from './info';
-import { at, buildCursor, buildDanger, buildHandle, buildPart, buildPending, buildRing, buildStrip, buildWire, fade, partTop, surfaceY, topOf, wirePath3, Y } from './models';
+import { ItemMenu, menuHalf, type SpaceProps } from '../bench/Canvas';
+import { boardPart, PARTS, partInfo, partName, spotInfo, wireInfo, type Info } from './info';
+import { at, buildCursor, buildDanger, buildHandle, buildPart, buildPending, buildRing, buildStrip, buildWire, fade, GRIP, partCorners, partTop, surfaceY, topOf, wirePath3, Y } from './models';
 import { Stage, type Hit } from './Stage';
 
 /** Nombres fijos: qué se señala y dónde se cuelga la etiqueta. */
@@ -73,8 +73,9 @@ export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onR
     const s = stage.current;
     if (!s) return;
     s.show((slot) => {
-      for (const p of bench.parts) {
-        const on = lit(p.id);
+      for (const p of bench.parts.map(b.livePart)) {
+        // El brillo va por escalones: así un LED que cambia poco a poco no se rehace en cada cuadro.
+        const on = Math.ceil(lit(p.id) * 10) / 10;
         const away = (drag?.kind === 'part' || drag?.kind === 'leg') && drag.id === p.id && drag.moved;
         slot(p.id, [p, on, away], () => { const o = buildPart(p, on); if (away) return fade(o, 0.25); o.userData.item = p.id; return o; });
       }
@@ -104,19 +105,24 @@ export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onR
       if (strip) slot('tira', strip, () => buildStrip(strip));
       if (b.keys) slot('cursor', b.cursor, () => buildCursor(b.cursor));
     });
+    s.include(bench.parts.flatMap(partCorners));
+    for (const p of bench.parts) s.setPart(p.id, p.kind === 'servo' ? b.angle(p.id) : b.value(p));
+    if (b.ghost) s.setPart('fantasma', b.value(b.ghost));
   });
-  const litLed = bench.parts.find((p) => p.kind === 'led' && lit(p.id));
-  useEffect(() => { stage.current?.lights(lamps.on, lamps.tx, litLed ? partTop(litLed).add(new Vector3(0, -10, 14)) : null); }, [lamps.on, lamps.tx, litLed]);
+  const litLed = bench.parts.find((p) => p.kind === 'led' && lit(p.id) > 0);
+  const level = litLed ? Math.ceil(lit(litLed.id) * 10) / 10 : 0;
+  useEffect(() => { stage.current?.lights(lamps.on, lamps.tx, litLed ? partTop(litLed).add(new Vector3(0, -10, 14)) : null, level); }, [lamps.on, lamps.tx, litLed, level]);
   const shownTip: Tip | null = busy ? null : b.keys ? { key: b.cursor, spot: b.cursor, info: spotInfo(b.cursor, high(b.cursor)) } : tip;
   useEffect(() => { stage.current?.tint(busy || b.keys ? null : tip?.key ?? null); }, [tip?.key, busy, b.keys]);
 
   function high(p: Point) { return isGpio(p) && isHigh(parsePin(p)!.pin); }
+  function about(part: Part) { return partInfo(part, part.kind === 'led' ? lit(part.id) : part.kind === 'servo' ? b.angle(part.id) : b.value(part), b.running); }
   function describe(hit: Hit | null): Tip | null {
     if (!hit || hit.handle) return null;
     if (hit.item) {
       const part = bench.parts.find((p) => p.id === hit.item);
       const wire = bench.wires.find((w) => w.id === hit.item);
-      return part ? { key: part.id, info: partInfo(part, lit(part.id)) } : wire ? { key: wire.id, info: wireInfo(wire) } : null;
+      return part ? { key: part.id, info: about(part) } : wire ? { key: wire.id, info: wireInfo(wire) } : null;
     }
     const { x, z } = hit.point;
     if (hit.info === 'header') {
@@ -134,7 +140,7 @@ export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onR
   // El texto puede cambiar sin mover el cursor (el LED se enciende, el pin sube a 5 V).
   const live = shownTip && (() => {
     const part = bench.parts.find((p) => p.id === shownTip.key);
-    return part ? partInfo(part, lit(part.id)) : shownTip.spot ? spotInfo(shownTip.spot, high(shownTip.spot)) : shownTip.info;
+    return part ? about(part) : shownTip.spot ? spotInfo(shownTip.spot, high(shownTip.spot)) : shownTip.info;
   })();
 
   /** Pone lo que flota (menú, nombres y ficha del teclado) sobre su punto de la escena. */
@@ -146,7 +152,8 @@ export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onR
     const h = el.clientHeight;
     if (menu.current && sel) {
       const p = s.project(partTop(sel));
-      Object.assign(menu.current.style, { left: `${Math.min(w - 100, Math.max(100, p.x))}px`, top: `${Math.min(h - 8, Math.max(56, p.y))}px` });
+      const half = menuHalf(sel);
+      Object.assign(menu.current.style, { left: `${Math.min(w - half, Math.max(half, p.x))}px`, top: `${Math.min(h - 8, Math.max(56, p.y))}px` });
     }
     if (card.current && b.keys) { const p = s.project(at(spot(b.cursor), topOf(b.cursor))); putCard(p.x, p.y); }
     if (names.current) {
@@ -185,7 +192,7 @@ export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onR
   const point = (e: PointerEvent) => {
     const s = stage.current!;
     const k = drag?.kind;
-    return k === 'bend' ? s.plane(e, Y.wire) : k === 'part' || k === 'leg' ? s.plane(e, Y.proto) : s.surface(e, k ? s.hit(e) : null);
+    return k === 'bend' ? s.plane(e, Y.wire) : k === 'turn' ? s.plane(e, GRIP.perilla) : k === 'body' ? s.plane(e, GRIP.cuerpo) : k === 'part' || k === 'leg' ? s.plane(e, Y.proto) : s.surface(e, k ? s.hit(e) : null);
   };
   const down = (e: PointerEvent<HTMLDivElement>) => {
     const s = stage.current;
@@ -196,13 +203,13 @@ export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onR
     fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     setTip(null);
     // Con dos dedos se acerca y se mueve la vista; lo que estuviera a medias se cancela.
-    if (fingers.current.size > 1) { b.setDrag(null); move.current = null; return; }
+    if (fingers.current.size > 1) { b.cancel(); move.current = null; return; }
     const start = { x: e.clientX, y: e.clientY, moved: false, tip: null, reset: false };
     if (e.button !== 0 || e.shiftKey) { move.current = { ...start, mode: 'pan' }; return; }
     const hit = s.hit(e);
     const wire = bench.wires.find((w) => w.id === hit?.item) ?? (hit?.handle?.startsWith('bend') ? selWire : undefined);
     const took = b.press({
-      at: s.surface(e, hit), grab: s.plane(e, wire ? Y.wire : Y.proto), reach: (e.pointerType === 'touch' ? 14 : 9) / Math.min(1, s.scale), item: hit?.item ?? null, handle: hit?.handle ?? null,
+      at: s.surface(e, hit), grab: s.plane(e, wire ? Y.wire : hit?.zone ? GRIP[hit.zone] : Y.proto), zone: hit?.zone ?? null, reach: (e.pointerType === 'touch' ? 14 : 9) / Math.min(1, s.scale), item: hit?.item ?? null, handle: hit?.handle ?? null,
       path: wire && wirePath3(wire),
     });
     if (!took) move.current = { ...start, mode: 'orbit', tip: describe(hit), reset: hit?.info === 'reset' };
@@ -242,7 +249,8 @@ export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onR
       const hit = stage.current.hit({ clientX, clientY });
       const next = describe(hit);
       setTip((t) => (t?.key === next?.key ? t : next));
-      setCursor(hit?.info === 'reset' ? 'pointer' : next?.spot ? 'crosshair' : 'grab');
+      const pushes = b.running && bench.parts.some((p) => p.id === hit?.item && p.kind === 'button');
+      setCursor(hit?.info === 'reset' || pushes || hit?.zone === 'perilla' ? 'pointer' : next?.spot ? 'crosshair' : 'grab');
     });
   };
   const up = (e: PointerEvent<HTMLDivElement>) => {
@@ -276,7 +284,7 @@ export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onR
       aria-label="Tapete de trabajo en 3D. Flechas para moverte entre agujeros y pines, Enter para poner una pieza o un cable, Suprimir para quitar, G para girar el LED, Mayúsculas y flechas para mover la pieza elegida, Q y E para girar la vista, más y menos para acercarla."
       aria-describedby="cursor-tapete" style={{ cursor }}
       onPointerDown={down} onPointerMove={moveTo} onPointerUp={up}
-      onPointerCancel={(e) => { fingers.current.delete(e.pointerId); move.current = null; b.setDrag(null); }}
+      onPointerCancel={(e) => { fingers.current.delete(e.pointerId); move.current = null; b.cancel(); }}
       onPointerLeave={(e) => { if (e.pointerType !== 'touch' && !fingers.current.size) { setTip(null); if (!b.carrying) b.setHover(null); } }}
       onContextMenu={(e) => e.preventDefault()} onKeyDown={key} onBlur={() => b.setKeys(false)}
       onFocus={(e) => { if (e.target === e.currentTarget) b.setKeys(e.currentTarget.matches(':focus-visible')); }}
@@ -284,7 +292,7 @@ export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onR
       {showNames && !busy && (
         <div className="names" ref={names} aria-hidden="true">
           {NAMES[b.board].map(([name, x, y, z]) => <span key={name} data-at={`${x},${y},${z}`}>{name}</span>)}
-          {bench.parts.map((p) => { const v = partTop(p); return <span key={p.id} data-at={`${v.x},${v.y},${v.z}`}>{p.kind === 'led' ? 'LED' : `${p.ohms} Ω`}</span>; })}
+          {bench.parts.map((p) => { const v = partTop(p); return <span key={p.id} data-at={`${v.x},${v.y},${v.z}`}>{partName(p)}</span>; })}
         </div>
       )}
       {sel && !drag?.moved && <div className="menu-anchor" ref={menu}><ItemMenu b={b} /></div>}

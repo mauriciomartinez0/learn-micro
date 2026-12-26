@@ -3,11 +3,12 @@ import {
   PointLight, Raycaster, RepeatWrapping, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import type { BoardId } from '@learn-micro/core-circuit';
+import type { Zone } from '../bench/useBench';
 import { BUILD, buildProto, dispose, PIN_Y, Prints, surfaceY, Y, type Board } from './models';
 
 type Mouse = { clientX: number; clientY: number };
 type Pose = { az: number; pol: number; dist: number; x: number; z: number };
-export type Hit = { item: string | null; handle: string | null; info: string | null; point: Vector3 };
+export type Hit = { item: string | null; handle: string | null; info: string | null; zone: Zone | null; point: Vector3 };
 
 const HOME = { az: -0.42, pol: 0.86 };
 /** Altura del punto al que mira la cámara. */
@@ -29,6 +30,8 @@ export class Stage {
   private board: Board;
   /** Esquinas de lo que siempre debe caber en pantalla, y su centro. */
   private corners: Vector3[];
+  private base: Vector3[];
+  private extra = '';
   private middle: Vector3;
   private floor: Mesh<PlaneGeometry, MeshLambertMaterial>;
   private lamp = new PointLight('#ff5a4d', 0, 420, 1);
@@ -46,7 +49,7 @@ export class Stage {
   constructor(host: HTMLElement, private kind: BoardId) {
     this.board = BUILD[kind](this.prints);
     const { x, z, top } = this.board.frame;
-    this.corners = x.flatMap((a) => [0, top].flatMap((b) => z.map((c) => new Vector3(a, b, c))));
+    this.corners = this.base = x.flatMap((a) => [0, top].flatMap((b) => z.map((c) => new Vector3(a, b, c))));
     this.middle = new Vector3((x[0] + x[1]) / 2, TARGET_Y, (z[0] + z[1]) / 2);
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
     this.canvas = this.renderer.domElement;
@@ -123,10 +126,27 @@ export class Stage {
     this.renderer.shadowMap.needsUpdate = true;
     this.invalidate();
   }
-  lights(on: boolean, tx: boolean, led: Vector3 | null) {
+  /** Cuenta también con lo que sobresale del protoboard. Si la vista está ajustada, se vuelve a ajustar. */
+  include(extra: Vector3[]) {
+    const key = extra.map((v) => v.toArray().join()).join(' ');
+    if (key === this.extra) return;
+    this.extra = key;
+    this.corners = [...this.base, ...extra];
+    if (this.auto) { const { az, pol } = this.tween?.to ?? this.pose; this.go(this.fitting(az, pol)); }
+  }
+  /** Mueve la parte móvil de una pieza: la tapa del botón, la perilla o el brazo del servo. */
+  setPart(key: string, value: number) {
+    const o = this.slots.get(key)?.object;
+    if (!o?.userData.pose || o.userData.value === value) return;
+    o.userData.pose(value);
+    o.userData.value = value;
+    this.renderer.shadowMap.needsUpdate = true;
+    this.invalidate();
+  }
+  lights(on: boolean, tx: boolean, led: Vector3 | null, level = 1) {
     this.board.lamps.l.emissive.set(on ? LAMP[this.kind] : '#000');
     this.board.lamps.tx?.emissive.set(tx ? '#ffb000' : '#000');
-    this.lamp.intensity = led ? 150 : 0;
+    this.lamp.intensity = led ? 150 * level : 0;
     if (led) this.lamp.position.copy(led);
     this.invalidate();
   }
@@ -160,9 +180,10 @@ export class Stage {
     let first: Hit | null = null;
     for (const h of this.ray.intersectObject(this.world, true)) {
       let o: Object3D | null = h.object;
-      while (o && !o.userData.info && !o.userData.item && !o.userData.handle) o = o.parent;
+      let zone: Zone | null = null;
+      while (o && !o.userData.info && !o.userData.item && !o.userData.handle) { zone ??= o.userData.zone ?? null; o = o.parent; }
       if (!o) continue;
-      const found = { item: o.userData.item ?? null, handle: o.userData.handle ?? null, info: o.userData.info ?? null, point: h.point };
+      const found = { item: o.userData.item ?? null, handle: o.userData.handle ?? null, info: o.userData.info ?? null, zone, point: h.point };
       if (found.handle) return found;
       first ??= found;
     }
@@ -251,9 +272,10 @@ export class Stage {
   }
   /** Mira a otro punto, sin alejarse de lo que hay en el tapete. */
   private moveTo(x: number, z: number) {
-    const { frame } = this.board;
-    this.pose.x = clamp(x, frame.x[0] - 46, frame.x[1] + 61);
-    this.pose.z = clamp(z, frame.z[0] - 32, frame.z[1] + 32);
+    const xs = this.corners.map((c) => c.x);
+    const zs = this.corners.map((c) => c.z);
+    this.pose.x = clamp(x, Math.min(...xs) - 46, Math.max(...xs) + 61);
+    this.pose.z = clamp(z, Math.min(...zs) - 32, Math.max(...zs) + 32);
   }
   zoom(factor: number, smooth = false) {
     this.auto = false;

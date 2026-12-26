@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
-import { terminals, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { parsePin, terminals, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
 import { Icon } from '../art/icons';
-import type { BenchWire, XY } from '../lib/progress';
+import type { Bench, BenchWire, XY } from '../lib/progress';
 import { spot } from './points';
-import { BoardView, PartView, PinTags, Protoboard, WireView, partBox, pendingPath, wirePoints, wireRole } from './pieces';
-import type { Drag } from './useBench';
-import { ItemMenu, type ViewProps } from './Canvas';
+import { BoardView, PartView, PinTags, Protoboard, WireTag, WireView, partBox, pendingPath, plugBox, wirePoints, wireRole, type Now } from './pieces';
+import type { Drag, Zone } from './useBench';
+import { ItemMenu, menuHalf, type ViewProps } from './Canvas';
 
 type View = { k: number; x: number; y: number };
 /** Lo que debe caber en pantalla: el protoboard y la placa. */
@@ -15,9 +15,21 @@ const FRAMES: Record<BoardId, { x: number; y: number; w: number; h: number }> = 
   pico: { x: 462, y: 215, w: 520, h: 350 },
 };
 
+/** Hace sitio a lo que sobresale: el sensor por arriba, el servo por un lado y los cables que rodean la placa. */
+function frameFor(board: BoardId, { parts, wires }: Bench) {
+  const f = FRAMES[board];
+  const edges = { l: f.x - f.w / 2, r: f.x + f.w / 2, t: f.y - f.h / 2, b: f.y + f.h / 2 };
+  const around = wires.filter((w) => !w.bends?.length).flatMap(wirePoints).map((p) => ({ ...p, w: 0, h: 0 }));
+  for (const q of [...parts.filter((p) => p.kind === 'sonar' || p.kind === 'servo').map(partBox), ...around]) {
+    Object.assign(edges, { l: Math.min(edges.l, q.x - 12), r: Math.max(edges.r, q.x + q.w + 12), t: Math.min(edges.t, q.y - 12), b: Math.max(edges.b, q.y + q.h + 12) });
+  }
+  return { x: (edges.l + edges.r) / 2, y: (edges.t + edges.b) / 2, w: edges.r - edges.l, h: edges.b - edges.t };
+}
+
 export function Flat({ b, lit, lamps, danger, guide }: ViewProps) {
   const { bench, drag, selected, sel, selWire, tool, wireFrom } = b;
-  const frame = FRAMES[b.board];
+  const frame = useMemo(() => frameFor(b.board, bench), [b.board, bench]);
+  const tall = bench.parts.some((p) => p.kind === 'sonar');
   const Board = BoardView[b.board];
   const box = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -27,9 +39,11 @@ export function Flat({ b, lit, lamps, danger, guide }: ViewProps) {
   const [pan, setPan] = useState<{ x: number; y: number; view: View; moved: boolean } | null>(null);
 
   const fit = useCallback((w: number, h: number) => {
-    const k = Math.min(1, w / frame.w, h / frame.h);
-    setView({ k, x: w / 2 - frame.x * k, y: h / 2 - frame.y * k });
-  }, [frame]);
+    // El sensor llega hasta el borde: se deja una franja arriba para su menú y el interruptor 2D/3D.
+    const band = tall ? 56 : 0;
+    const k = Math.min(1, w / frame.w, (h - band) / frame.h);
+    setView({ k, x: w / 2 - frame.x * k, y: Math.max(band, (h - frame.h * k) / 2) - (frame.y - frame.h / 2) * k });
+  }, [frame, tall]);
   useLayoutEffect(() => {
     const el = box.current!;
     const ro = new ResizeObserver(() => {
@@ -81,6 +95,7 @@ export function Flat({ b, lit, lamps, danger, guide }: ViewProps) {
     const took = b.press({
       at, grab: at, reach: (e.pointerType === 'touch' ? 14 : 9) / Math.min(1, view.k),
       item: el.closest('[data-item]')?.getAttribute('data-item') ?? null, handle: el.closest('[data-handle]')?.getAttribute('data-handle') ?? null,
+      zone: (el.closest('[data-zone]')?.getAttribute('data-zone') ?? null) as Zone | null,
     });
     if (!took) setPan({ x: e.clientX, y: e.clientY, view, moved: false });
   };
@@ -100,8 +115,14 @@ export function Flat({ b, lit, lamps, danger, guide }: ViewProps) {
 
   const dangerPart = bench.parts.find((p) => p.id === danger);
   const anchor = sel && partBox(sel);
+  const item = (p: Part) => (
+    <Item key={p.id} part={b.livePart(p)} drag={drag} selected={selected} now={{ value: p.kind === 'led' ? lit(p.id) : p.kind === 'servo' ? b.angle(p.id) : b.value(p), running: b.running }} />
+  );
   const at = spot(b.cursor);
-  let tagged = false;
+  const away = (w: BenchWire) => (drag?.kind === 'end' && drag.moved && drag.id === w.id ? 0.3 : 1);
+  // Se nombra una señal, un GND y cada salida de corriente, además del cable elegido: con todos no se vería el circuito.
+  const label = (w: BenchWire) => { const pin = [w.from, w.to].find((p) => parsePin(p)); const role = wireRole(w); return pin && (role === 'vcc' ? pin : role); };
+  const named = (w: BenchWire) => w.id === selected || (!!label(w) && bench.wires.find((x) => label(x) === label(w)) === w);
 
   return (
     <div className="flat" ref={box}>
@@ -109,8 +130,8 @@ export function Flat({ b, lit, lamps, danger, guide }: ViewProps) {
         ref={svg} data-bench width={size.w} height={size.h} tabIndex={0} role="application"
         aria-label="Tapete de trabajo. Flechas para moverte entre agujeros y pines, Enter para poner una pieza o un cable, Suprimir para quitar, G para girar el LED, Mayúsculas y flechas para mover la pieza elegida."
         aria-describedby="cursor-tapete"
-        data-tool={tool ?? (wireFrom ? 'wire' : undefined)}
-        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { b.setDrag(null); setPan(null); }}
+        data-running={b.running || undefined} data-tool={tool ?? (wireFrom ? 'wire' : undefined)}
+        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { b.cancel(); setPan(null); }}
         onPointerLeave={() => !b.carrying && b.setHover(null)} onKeyDown={(e) => b.key(e)} onBlur={() => b.setKeys(false)}
         onFocus={(e) => b.setKeys(e.currentTarget.matches(':focus-visible'))}
       >
@@ -128,19 +149,15 @@ export function Flat({ b, lit, lamps, danger, guide }: ViewProps) {
         <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
           <Protoboard />
           <Board on={lamps.on} tx={lamps.tx} />
-          {bench.parts.filter((p) => p.kind === 'resistor').map((p) => <Item key={p.id} part={p} drag={drag} selected={selected} lit={false} />)}
-          {bench.wires.map((w) => {
-            const role = wireRole(w);
-            const tag = w.id === selected || role !== 'signal' || !tagged;
-            if (role === 'signal') tagged = true;
-            return <g key={w.id} data-item={w.id} className="item" opacity={drag?.kind === 'end' && drag.moved && drag.id === w.id ? 0.3 : 1}><WireView wire={b.live(w)} tagged={tag} selected={w.id === selected} /></g>;
-          })}
+          {bench.parts.filter(isFlat).map(item)}
+          {bench.wires.map((w) => <g key={w.id} data-item={w.id} className="item" opacity={away(w)}><WireView wire={b.live(w)} selected={w.id === selected} /></g>)}
+          {bench.wires.filter(named).map((w) => <g key={w.id} data-item={w.id} className="item" opacity={away(w)}><WireTag wire={b.live(w)} /></g>)}
           <PinTags wires={bench.wires} />
-          {bench.parts.filter((p) => p.kind === 'led').map((p) => <Item key={p.id} part={p} drag={drag} selected={selected} lit={lit(p.id)} />)}
+          {bench.parts.filter((p) => !isFlat(p)).sort((p, q) => partBox(p).y - partBox(q).y).map(item)}
           {selWire && !tool && !wireFrom && <WireHandles wire={b.live(selWire)} />}
           {sel?.kind === 'resistor' && !tool && !(drag?.moved) && (['a', 'b'] as const).map((leg) => <Handle key={leg} id={`leg:${leg}`} x={spot(sel[leg]).x} y={spot(sel[leg]).y} />)}
           {guide && <Guide {...guide} />}
-          {dangerPart && (() => { const p = partBox(dangerPart); return <circle className="danger-ring" cx={p.x + p.w / 2} cy={p.y + 47} r={44} />; })()}
+          {dangerPart && (() => { const p = partBox(dangerPart); return <circle className="danger-ring" cx={p.x + p.w / 2} cy={p.y + Math.min(47, p.h / 2)} r={dangerPart.kind === 'sonar' ? 84 : 44} />; })()}
           {b.ghost && <g opacity={b.free(b.ghost, b.ghost.id) ? 0.65 : 0.25} pointerEvents="none"><PartView part={b.ghost} />{terminals(b.ghost).map((t) => <Ring key={t} at={t} />)}</g>}
           {[b.pending, b.moving].map((w, i) => w && <path key={i} className="pending" d={pendingPath(b.board, spot(w.from), w)} />)}
           {wireFrom && <Ring at={wireFrom} />}
@@ -149,7 +166,7 @@ export function Flat({ b, lit, lamps, danger, guide }: ViewProps) {
       </svg>
       {anchor && !drag?.moved && (
         <ItemMenu b={b} style={{
-          left: Math.min(size.w - 100, Math.max(100, (anchor.x + anchor.w / 2) * view.k + view.x)),
+          left: Math.min(size.w - menuHalf(sel), Math.max(menuHalf(sel), (anchor.x + anchor.w / 2) * view.k + view.x)),
           top: Math.max(52, anchor.y * view.k + view.y),
         }} />
       )}
@@ -161,6 +178,9 @@ export function Flat({ b, lit, lamps, danger, guide }: ViewProps) {
     </div>
   );
 }
+
+/** Van pegadas al protoboard: los cables les pasan por encima. */
+const isFlat = (p: Part) => p.kind === 'resistor' || p.kind === 'button';
 
 const Ring = ({ at }: { at: Point }) => { const s = spot(at); return <circle className="ring" cx={s.x} cy={s.y} r={7} />; };
 
@@ -183,13 +203,17 @@ function WireHandles({ wire }: { wire: BenchWire }) {
   );
 }
 
-function Item({ part, drag, selected, lit }: { part: Part; drag: Drag | null; selected: string | null; lit: boolean }) {
-  const b = partBox(part);
+function Item({ part, drag, selected, now }: { part: Part; drag: Drag | null; selected: string | null; now: Now }) {
   const moving = (drag?.kind === 'part' || drag?.kind === 'leg') && drag.id === part.id && drag.moved;
   return (
-    <g data-item={part.id} className="item" opacity={moving ? 0.3 : 1}>
-      <rect className="item-box" data-selected={(selected === part.id && !moving) || undefined} x={b.x - 3} y={b.y - 3} width={b.w + 6} height={b.h + 6} rx={6} />
-      <PartView part={part} lit={lit} />
+    <g data-item={part.id} data-kind={part.kind} className="item" opacity={moving ? 0.3 : 1}>
+      {(part.kind === 'servo' ? [partBox(part), plugBox(part)] : [partBox(part)]).map((b, i) => (
+        <rect
+          key={i} className="item-box" data-zone={part.kind === 'servo' && !i ? 'cuerpo' : undefined} data-selected={(selected === part.id && !moving) || undefined}
+          x={b.x - 3} y={b.y - 3} width={b.w + 6} height={b.h + 6} rx={6}
+        />
+      ))}
+      <PartView part={part} now={now} />
     </g>
   );
 }
@@ -198,7 +222,7 @@ function Guide({ part, wire }: { part?: Part; wire?: BenchWire }) {
   const ends = part ? terminals(part) : wire ? [wire.from, wire.to] : [];
   return (
     <g className="guide" pointerEvents="none">
-      <g opacity={0.6}>{part ? <PartView part={part} /> : wire && <WireView wire={wire} tagged selected={false} />}</g>
+      <g opacity={0.6}>{part ? <PartView part={part} /> : wire && <><WireView wire={wire} selected={false} /><WireTag wire={wire} /></>}</g>
       {ends.map((p) => <Ring key={p} at={p} />)}
     </g>
   );

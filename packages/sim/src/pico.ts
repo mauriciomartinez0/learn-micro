@@ -1,6 +1,7 @@
 import { GPIOPinState, RP2040, USBCDC, type Logger } from 'rp2040js';
 import { readFault } from './faults.ts';
-import type { Fault, Machine, SerialLine } from './machine.ts';
+import { SONAR_US, type Fault, type Machine, type SerialLine, type Sonar } from './machine.ts';
+import { Scope } from './scope.ts';
 
 const NS_PER_CYCLE = 1e9 / 125e6;
 const RAM = 0x20000000;
@@ -51,6 +52,11 @@ export class Pico implements Machine {
   private lineStart = 0;
   private lastByte = 0;
   private t0 = 0;
+  private scope = new Scope();
+  private sonar: Sonar | null = null;
+  private trigAt = 0;
+  /** Voltaje de los pines a los que no les llega nada. */
+  private loose: (number | null)[] = new Array(PINS).fill(0);
 
   constructor(rom: Uint8Array, firmware: Uint8Array) {
     const { chip, cdc } = this;
@@ -60,7 +66,15 @@ export class Pico implements Machine {
     cdc.onDeviceConnected = () => this.type('\r\n');
     cdc.onSerialData = (b) => { for (const x of b) this.receive(x); };
     chip.core.PC = FLASH;
-    for (let p = 0; p < PINS; p++) chip.gpio[p].addListener((s) => this.onPin(p, s === GPIOPinState.High, this.ms));
+    for (let p = 0; p < PINS; p++) {
+      let was = false;
+      chip.gpio[p].addListener((s) => {
+        const high = s === GPIOPinState.High;
+        if (high !== was) this.edge(p, high);
+        was = high;
+        if (s !== GPIOPinState.High && s !== GPIOPinState.Low) this.float(p);
+      });
+    }
     for (let i = 0; i < 2000 && this.mode === 'boot'; i++) this.runTo(this.clock + 1);
     if (this.mode === 'boot') throw new Error('MicroPython no arrancó');
   }
@@ -70,9 +84,41 @@ export class Pico implements Machine {
   isHigh(pin: number) { return this.chip.gpio[pin].value === GPIOPinState.High; }
   /** Un bit por GPIO: el bit 15 es GP15, y el 25, el LED de la placa. */
   levels() { let mask = 0; for (let p = 0; p < PINS; p++) if (this.isHigh(p)) mask |= 1 << p; return mask; }
-  setInput(pin: number, high: boolean) { this.chip.gpio[pin].setInputValue(high); }
-  /** Voltaje en GP26, GP27 o GP28 (canales 0 a 2). */
-  setAnalog(channel: number, volts: number) { this.chip.adc.channelValues[channel] = Math.round((Math.min(3.3, Math.max(0, volts)) / 3.3) * 4095); }
+  output(pin: number) { const s = this.chip.gpio[pin].value; return s === GPIOPinState.High ? true : s === GPIOPinState.Low ? false : null; }
+  pulled(pin: number) { return this.chip.gpio[pin].value !== GPIOPinState.Input; }
+  setPin(pin: number, volts: number, high: boolean) { this.loose[pin] = null; this.put(pin, volts, high); }
+  release(pin: number, noise: number) { this.loose[pin] = noise; this.float(pin); }
+  private put(pin: number, volts: number, high: boolean) {
+    if (this.chip.gpio[pin].rawInputValue !== high) this.chip.gpio[pin].setInputValue(high);
+    // GP26, GP27 y GP28 son los que miden voltajes.
+    if (pin >= 26) this.chip.adc.channelValues[pin - 26] = Math.round((Math.min(3.3, Math.max(0, volts)) / 3.3) * 4095);
+  }
+  private float(pin: number) {
+    const noise = this.loose[pin];
+    if (noise === null) return;
+    const s = this.chip.gpio[pin].value;
+    const volts = s === GPIOPinState.InputPullUp ? 3.3 : s === GPIOPinState.Input ? noise : 0;
+    this.put(pin, volts, volts > 1.65);
+  }
+  setSonar(sonar: Sonar | null) {
+    if (sonar && sonar.echo !== this.sonar?.echo) this.setPin(sonar.echo, 0, false);
+    this.sonar = sonar;
+  }
+  pulse(pin: number) { return this.scope.pulse(pin, this.ms); }
+  duties() { return this.scope.duties(); }
+  private edge(pin: number, high: boolean) {
+    const { sonar } = this;
+    this.scope.edge(pin, high, this.ms);
+    if (sonar && pin === sonar.trig) {
+      if (high) this.trigAt = this.time.nanos;
+      else if (this.time.nanos - this.trigAt >= SONAR_US.trigger * 1000) this.ping(sonar);
+    }
+    this.onPin(pin, high, this.ms);
+  }
+  private ping({ echo, us }: Sonar) {
+    const { time } = this;
+    time.createAlarm(() => { this.put(echo, 3.3, true); time.createAlarm(() => this.put(echo, 0, false)).schedule(us * 1000); }).schedule(SONAR_US.delay * 1000);
+  }
 
   /**
    * Ejecuta el programa. Se llama una vez: para reiniciar se crea otra placa, como al desconectarla.

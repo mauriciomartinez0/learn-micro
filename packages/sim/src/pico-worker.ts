@@ -13,7 +13,7 @@ async function boot() {
 // Se arranca una placa al abrir la lección: así, la primera ejecución no espera.
 let spare: Promise<Pico | null> = boot().catch(() => null);
 
-serve(async (code) => {
+serve('pico', async (code) => {
   const ready = spare;
   spare = Promise.resolve(null);
   const pico = (await ready) ?? await boot();

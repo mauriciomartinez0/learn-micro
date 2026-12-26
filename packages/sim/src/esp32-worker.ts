@@ -15,4 +15,4 @@ const ready = () => {
 // Se descarga al abrir la lección: así, la primera ejecución no espera.
 ready().catch(() => {});
 
-serve<Uint8Array>(async (app) => new Esp32(await ready(), app));
+serve<Uint8Array>('esp32', async (app) => new Esp32(await ready(), app));

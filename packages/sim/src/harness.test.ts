@@ -1,0 +1,149 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import type { BoardId, Circuit, Controls, Part } from '@learn-micro/core-circuit';
+import { esp32Files } from './esp32-files.ts';
+import { Esp32 } from './esp32.ts';
+import { Harness } from './harness.ts';
+import type { Machine } from './machine.ts';
+import { Pico } from './pico.ts';
+import { Uno } from './uno.ts';
+
+const read = (p: string) => readFileSync(new URL(p, import.meta.url));
+const near = (a: number, b: number, tol: number, what: string) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a}, se esperaba ${b} ± ${tol}`);
+const wires = (list: [string, string][]) => list.map(([from, to], i) => ({ id: `w${i}`, from, to }));
+
+/** Corre como en la página: en tramos cortos, con el circuito delante de los pines. */
+function rig(machine: Machine, board: BoardId, circuit: Circuit, controls: Controls = {}) {
+  const lines: string[] = [];
+  machine.onSerial = (l) => lines.push(l.text);
+  const h = new Harness(machine, board);
+  h.adopt(circuit, controls);
+  let duties: [number, number][] = [];
+  const run = (ms: number) => {
+    const end = machine.clock + ms;
+    for (let next = 0; machine.clock < end - 0.01;) {
+      h.before(); machine.runTo(Math.min(end, machine.clock + 8)); h.after();
+      if (machine.clock >= next) { duties = machine.duties(); next = machine.clock + 33; }
+    }
+    return lines.at(-1)?.split(' ').map(Number) ?? [];
+  };
+  return { h, run, lines, /** Botón, perilla y distancia. */ read: (ms: number) => { const v = run(ms); return [v[0], ...v.slice(-2)]; }, duty: (pin: number) => duties.find(([p]) => p === pin)?.[1], angle: () => h.angles()[0]?.[1] };
+}
+
+const button: Part = { id: 'b', kind: 'button', at: 'bb.e1' };
+const pot: Part = { id: 'p', kind: 'pot', at: 'bb.i5', ohms: 10_000 };
+const sonar: Part = { id: 's', kind: 'sonar', at: 'bb.a8' };
+const servo: Part = { id: 'm', kind: 'servo', at: 'bb.a14', x: 0, y: 0 };
+
+/** Baja a la mitad los 5 V de ECHO, de la columna 10 a la 13. */
+const divider: Part[] = [{ id: 'r1', kind: 'resistor', a: 'bb.c10', b: 'bb.c13', ohms: 220 }, { id: 'r2', kind: 'resistor', a: 'bb.d13', b: 'bb.h13', ohms: 220 }];
+
+/** Las comprobaciones que valen para cualquier placa. */
+function check(r: ReturnType<typeof rig>, { max, pwm }: { max: number; pwm: number }) {
+  r.run(500);
+  let [push, turn, cm] = r.read(100);
+  assert.equal(push, 1, 'suelto');
+  near(turn, max / 2, max * 0.09, 'perilla a la mitad');
+  near(cm, 20, 1, 'distancia');
+  r.h.control('b', 1); r.h.control('p', 1); r.h.control('s', 150);
+  [push, turn, cm] = r.read(600);
+  assert.equal(push, 0, 'pulsado');
+  near(turn, max, max * 0.02, 'perilla al máximo');
+  near(cm, 150, 2, 'distancia');
+  near(r.angle(), 180, 3, 'servo');
+  near(r.duty(pwm) ?? 1, 1, 0.02, 'PWM');
+  r.h.control('b', 0); r.h.control('p', 0.25);
+  [push, turn] = r.read(700);
+  assert.equal(push, 1, 'suelto otra vez');
+  near(turn, max / 4, max * 0.06, 'perilla a un cuarto');
+  near(r.angle(), (turn / max) * 180, 4, 'servo');
+  near(r.duty(pwm)!, turn / max, 0.03, 'PWM');
+}
+
+const UNO = wires([
+  ['uno.2', 'bb.a1'], ['uno.GND1', 'bb.a3'], ['uno.GND2', 'bb.j5'], ['uno.A0', 'bb.j6'], ['uno.5V', 'bb.j7'],
+  ['bb.h7', 'bb.b8'], ['uno.8', 'bb.b9'], ['uno.7', 'bb.b10'], ['uno.GND3', 'bb.b11'], ['bb.c11', 'bb.b14'], ['bb.c8', 'bb.b15'], ['uno.6', 'bb.b16'],
+]);
+const uno = () => new Uno(read('../fixtures/piezas/piezas.hex').toString());
+
+test('Uno: botón, perilla, PWM, HC-SR04 y servo', () => {
+  check(rig(uno(), 'uno', { parts: [button, pot, sonar, servo], wires: UNO }), { max: 1023, pwm: 5 });
+});
+test('Uno: un clic muy corto también se lee, y el servo tarda en girar', () => {
+  const r = rig(uno(), 'uno', { parts: [button, pot, sonar, servo], wires: UNO }, { p: 0 });
+  r.run(400);
+  assert.equal(r.angle(), 0);
+  r.h.control('b', 1); r.h.control('b', 0);
+  const from = r.lines.length;
+  r.run(200);
+  assert.ok(r.lines.slice(from).some((l) => l.startsWith('0')), 'pulsado un momento');
+  assert.ok(r.lines.at(-1)!.startsWith('1'), 'y suelto');
+  r.h.control('p', 1);
+  r.run(150);
+  assert.ok(r.angle() > 20 && r.angle() < 90, `a medio camino: ${r.angle()}`);
+});
+test('Uno: un botón sin resistencia deja el pin al aire, y se avisa', () => {
+  const c: Circuit = { parts: [button], wires: wires([['uno.3', 'bb.a1'], ['uno.5V', 'bb.a3']]) };
+  const r = rig(uno(), 'uno', c);
+  r.run(900);
+  assert.deepEqual(r.h.floating(), ['3']);
+  const seen = new Set(r.lines.map((l) => l.split(' ')[1]));
+  assert.deepEqual([...seen].sort(), ['0', '1'], 'lee cualquier cosa');
+  r.h.control('b', 1); r.run(80);
+  const from = r.lines.length;
+  r.run(300);
+  assert.ok(r.lines.slice(from).every((l) => l.split(' ')[1] === '1'), 'pulsado sí es claro');
+  // En el pin 2, el programa activa la resistencia interna.
+  r.h.adopt({ parts: [button], wires: wires([['uno.2', 'bb.a1'], ['uno.GND1', 'bb.a3']]) }, {});
+  r.run(100);
+  assert.deepEqual(r.h.floating(), []);
+});
+test('Uno: sin corriente, ni el sensor ni el servo funcionan', () => {
+  const r = rig(uno(), 'uno', { parts: [pot, sonar, servo], wires: UNO.filter((w) => w.to !== 'bb.b8') }, { p: 1 });
+  assert.equal(r.run(700)[3], 0);
+  assert.equal(r.angle(), 0);
+});
+
+test('ESP32: botón, perilla, PWM, HC-SR04 con dos resistencias y servo', () => {
+  const machine = new Esp32(esp32Files(), new Uint8Array(read('../fixtures/piezas_esp32/piezas_esp32.bin')));
+  const circuit: Circuit = {
+    parts: [button, pot, sonar, servo, ...divider],
+    wires: wires([
+      ['esp32.D4', 'bb.a1'], ['esp32.GND2', 'bb.a3'], ['bb.b3', 'bb.j5'], ['esp32.D34', 'bb.j6'], ['esp32.3V3', 'bb.j7'],
+      ['esp32.VIN', 'bb.b8'], ['esp32.D5', 'bb.b9'], ['esp32.D18', 'bb.b13'], ['esp32.GND1', 'bb.b11'], ['bb.c11', 'bb.b14'], ['bb.c8', 'bb.b15'], ['esp32.D13', 'bb.b16'], ['bb.j13', 'bb.d11'],
+    ]),
+  };
+  check(rig(machine, 'esp32', circuit), { max: 4095, pwm: 23 });
+});
+
+const PICO = `from machine import Pin, ADC, PWM, time_pulse_us
+from time import sleep_us, sleep_ms
+b = Pin(15, Pin.IN, Pin.PULL_UP)
+a = ADC(26)
+t = Pin(3, Pin.OUT)
+e = Pin(2, Pin.IN)
+s = PWM(Pin(16)); s.freq(50)
+l = PWM(Pin(13)); l.freq(1000)
+while True:
+    v = a.read_u16()
+    t.on(); sleep_us(10); t.off()
+    us = time_pulse_us(e, 1, 30000)
+    s.duty_ns(544000 + (2400000 - 544000) * v // 65535)
+    l.duty_u16(v)
+    print(b.value(), v, us // 58)
+    sleep_ms(20)
+`;
+test('Pico: botón, perilla, PWM, HC-SR04 con dos resistencias y servo', () => {
+  const machine = new Pico(new Uint8Array(read('../firmware/bootrom.bin')), new Uint8Array(read('../firmware/micropython.bin')));
+  const circuit: Circuit = {
+    parts: [button, pot, sonar, servo, ...divider],
+    wires: wires([
+      ['pico.GP15', 'bb.a1'], ['pico.GND18', 'bb.a3'], ['pico.GND38', 'bb.j5'], ['pico.GP26', 'bb.j6'], ['pico.3V3', 'bb.j7'],
+      ['pico.VBUS', 'bb.b8'], ['pico.GP3', 'bb.b9'], ['pico.GP2', 'bb.b13'], ['pico.GND3', 'bb.b11'], ['bb.c11', 'bb.b14'], ['bb.c8', 'bb.b15'], ['pico.GP16', 'bb.b16'], ['bb.j13', 'bb.d11'],
+    ]),
+  };
+  const r = rig(machine, 'pico', circuit);
+  machine.start(PICO);
+  check(r, { max: 65535, pwm: 13 });
+});

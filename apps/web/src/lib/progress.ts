@@ -1,5 +1,5 @@
 import { parsePin, type Circuit, type Part, type Point, type Wire } from '@learn-micro/core-circuit';
-import { isPoint } from '../bench/points';
+import { fits, isPoint, isRigid, onMat } from '../bench/points';
 import { MAX_CODE } from './compile';
 
 export type XY = { x: number; y: number };
@@ -14,9 +14,15 @@ export const emptyBench = (): Bench => ({ parts: [], wires: [] });
 export const empty = (): Progress => ({ version: 1, done: [], benches: {}, code: {} });
 
 const inBench = (lesson: string) => (p: unknown): p is Point => isPoint(p) && (parsePin(p)?.board ?? lesson.split('-')[0]) === lesson.split('-')[0];
-const isPart = (p: Part, isPoint: ReturnType<typeof inBench>) => typeof p?.id === 'string' && (p.kind === 'led'
-  ? isPoint(p.anode) && isPoint(p.cathode)
-  : p.kind === 'resistor' && isPoint(p.a) && isPoint(p.b) && typeof p.ohms === 'number' && p.ohms > 0);
+const isOhms = (n: unknown) => typeof n === 'number' && n > 0;
+function isPart(p: Part, isPoint: ReturnType<typeof inBench>) {
+  if (typeof p?.id !== 'string') return false;
+  if (p.kind === 'led') return isPoint(p.anode) && isPoint(p.cathode);
+  if (p.kind === 'resistor') return isPoint(p.a) && isPoint(p.b) && isOhms(p.ohms);
+  if (!isRigid(p) || typeof p.at !== 'string' || !fits(p)) return false;
+  if (p.kind === 'servo') { const m = onMat(p); return m.x === p.x && m.y === p.y; }
+  return p.kind !== 'pot' || isOhms(p.ohms);
+}
 const isBend = (b: XY) => [b?.x, b?.y].every((n) => typeof n === 'number' && Math.abs(n) < 5000);
 const isWire = (w: BenchWire, isPoint: ReturnType<typeof inBench>) => typeof w?.id === 'string' && isPoint(w.from) && isPoint(w.to) && Number.isInteger(w.tone)
   && (w.bends === undefined || (Array.isArray(w.bends) && w.bends.length <= MAX_BENDS && w.bends.every(isBend)));
@@ -37,9 +43,9 @@ export function readProgress(raw: unknown): { progress: Progress; clean: boolean
   for (const [id, b] of entries(r.benches)) {
     const { parts, wires } = (b ?? {}) as Partial<Circuit>;
     if (!LESSON.test(id) || !Array.isArray(parts) || !Array.isArray(wires)) { clean = false; continue; }
-    // Los pines deben ser de la placa de esa lección.
+    // Los pines deben ser de la placa de esa lección. Y solo cabe un HC-SR04.
     const valid = inBench(id);
-    const bench = { parts: parts.filter((p) => isPart(p, valid)), wires: (wires as BenchWire[]).filter((w) => isWire(w, valid)) };
+    const bench = { parts: parts.filter((p) => isPart(p, valid)).filter((p, i, all) => p.kind !== 'sonar' || all.findIndex((q) => q.kind === 'sonar') === i), wires: (wires as BenchWire[]).filter((w) => isWire(w, valid)) };
     if (bench.parts.length !== parts.length || bench.wires.length !== wires.length || !unique(bench.parts) || !unique(bench.wires)) clean = false;
     progress.benches[id] = bench;
   }

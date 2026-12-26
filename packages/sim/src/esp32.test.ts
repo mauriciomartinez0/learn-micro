@@ -30,9 +30,9 @@ test('lee pines, voltajes y muestra una pregunta sin salto de línea', () => {
   assert.equal(bitOf(e.levels(), 1 + 32), true);
   assert.equal(bitOf(e.levels(), 23), false);
   assert.deepEqual(say('boton'), ['1'], 'suelto, con la resistencia interna');
-  e.setInput(4, false);
+  e.setPin(4, 0, false);
   assert.deepEqual(say('boton'), ['0']);
-  for (const volts of [0.5, 1.65, 2.4]) { e.setAnalog(34, volts); const [mv] = say('voltaje'); assert.ok(Math.abs(Number(mv) - volts * 1000) < 15, `${volts} V -> ${mv} mV`); }
+  for (const volts of [0.5, 1.65, 2.4]) { e.setPin(34, volts, false); const [mv] = say('voltaje'); assert.ok(Math.abs(Number(mv) - volts * 1000) < 15, `${volts} V -> ${mv} mV`); }
   assert.deepEqual(say('pregunta', 500), ['Nombre: ']);
 });
 test('los errores graves y los reinicios se explican en español, y el programa vuelve a empezar', () => {

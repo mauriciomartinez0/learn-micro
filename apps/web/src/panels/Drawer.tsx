@@ -3,13 +3,13 @@ import { ButtonThumb, LedThumb, PotThumb, ResistorThumb, ServoThumb, SonarThumb 
 import { Icon } from '../art/icons';
 import type { Tool } from '../bench/points';
 
-const PARTS: { name: string; tool?: Tool; Art: () => React.JSX.Element }[] = [
-  { name: 'LED', tool: 'led', Art: LedThumb },
-  { name: 'Resistencia', tool: 'resistor', Art: ResistorThumb },
-  { name: 'Botón', Art: ButtonThumb },
-  { name: 'Potenciómetro', Art: PotThumb },
-  { name: 'HC-SR04', Art: SonarThumb },
-  { name: 'Servo SG90', Art: ServoThumb },
+const PARTS: { name: string; what: string; tool: Tool; Art: () => React.JSX.Element }[] = [
+  { name: 'LED', what: 'LED rojo', tool: 'led', Art: LedThumb },
+  { name: 'Resistencia', what: 'Resistencia de 220 Ω', tool: 'resistor', Art: ResistorThumb },
+  { name: 'Botón', what: 'Botón pulsador', tool: 'button', Art: ButtonThumb },
+  { name: 'Potenciómetro', what: 'Potenciómetro de 10 kΩ', tool: 'pot', Art: PotThumb },
+  { name: 'HC-SR04', what: 'Sensor de distancia por ultrasonido', tool: 'sonar', Art: SonarThumb },
+  { name: 'Servo SG90', what: 'Motor que gira de 0 a 180 grados', tool: 'servo', Art: ServoThumb },
 ];
 
 type Props = { /** En esta lección el LED va con la pata larga a la izquierda. */ longLegLeft: boolean; tool: Tool | null; setTool: (t: Tool | null) => void; setCarrying: (c: boolean) => void };
@@ -24,19 +24,18 @@ export function Drawer({ longLegLeft, tool, setTool, setCarrying }: Props) {
       <div className="drawer-body">
         <div className="drawer-title"><h2>Cajón</h2><p>Arrastra al tapete</p></div>
         <div className="parts">
-          {PARTS.map(({ name, tool: kind, Art }) => (
+          {PARTS.map(({ name, what, tool: kind, Art }) => (
             <button
-              key={name} className="part" aria-pressed={kind ? tool === kind : undefined} disabled={!kind}
-              title={kind ? (kind === 'resistor' ? 'Resistencia de 220 Ω' : 'LED rojo') : 'No se usa en esta lección'}
+              key={name} className="part" aria-pressed={tool === kind} title={what}
               onPointerDown={(e) => {
-                if (!kind || e.button !== 0) return;
+                if (e.button !== 0) return;
                 if (tool === kind) { setTool(null); return; }
                 e.currentTarget.releasePointerCapture?.(e.pointerId);
                 setTool(kind); setCarrying(true);
               }}
               onClick={(e) => {
                 // Con teclado no hay gesto: se toma la pieza y se pasa al tapete.
-                if (e.detail !== 0 || !kind) return;
+                if (e.detail !== 0) return;
                 setTool(kind);
                 document.querySelector<SVGSVGElement | HTMLElement>('[data-bench]')?.focus();
               }}

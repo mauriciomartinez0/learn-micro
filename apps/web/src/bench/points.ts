@@ -1,4 +1,5 @@
 import { parsePin, pinName, terminals, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
+import type { XY } from '../lib/progress';
 
 /** Posición de cada agujero y pin en el tapete. El protoboard no se mueve; la placa va debajo (Uno) o al lado (ESP32 y Pico). */
 export type Spot = { id: Point; x: number; y: number; name: string };
@@ -87,37 +88,71 @@ export function neighbor(from: Point, dx: number, dy: number, among: Spot[]): Po
 }
 
 const RESISTOR_SPAN = 5;
-export type Tool = 'led' | 'resistor';
+export type Tool = Part['kind'];
+/** Piezas de forma fija: cuántas columnas ocupan a la derecha de su primera pata. */
+const REACH = { button: 2, pot: 2, sonar: 3, servo: 2 };
+export type Rigid = Extract<Part, { at: Point }>;
+export const isRigid = (p: Part): p is Rigid => p.kind in REACH;
 
-/** Coloca una pieza con su primera pata en `at` (en el LED, la larga). La ajusta si se sale del protoboard. */
-export function place(kind: Tool, at: Point, id: string, flipped = false): Part | null {
-  const m = /^bb\.([a-j])(\d+)$/.exec(at);
-  if (!m) return null;
-  const span = kind === 'led' ? (flipped ? 1 : -1) : RESISTOR_SPAN;
-  const col = Math.min(COLS - Math.max(0, span), Math.max(1 - Math.min(0, span), Number(m[2])));
-  const hole = (c: number) => `bb.${m[1]}${c}`;
-  return kind === 'led'
-    ? { id, kind, anode: hole(col), cathode: hole(col + span) }
-    : { id, kind, a: hole(col), b: hole(col + span), ohms: 220 };
-}
-export const firstLeg = (p: Part) => (p.kind === 'led' ? p.anode : p.a);
-export const isFlipped = (p: Part) => p.kind === 'led' && spot(p.anode).x < spot(p.cathode).x;
+/** Dónde queda el cuerpo de un servo recién puesto: al lado libre del protoboard. */
+const SERVO_HOME: Record<BoardId, XY> = { uno: { x: 552, y: 212 }, esp32: { x: 552, y: 212 }, pico: { x: 134, y: 212 } };
+/** Hasta dónde se puede llevar el cuerpo de un servo. */
+const MAT = { x: [-220, 820], y: [-40, 700] } as const;
+const within = (v: number, [a, b]: readonly [number, number]) => Math.min(b, Math.max(a, v));
+export const onMat = ({ x, y }: XY): XY => ({ x: Math.round(within(x, MAT.x)), y: Math.round(within(y, MAT.y)) });
 
 const ROW_NAMES = 'abcdefghij';
-const cell = (p: Point) => { const m = /^bb\.([a-j])(\d+)$/.exec(p)!; return { row: ROW_NAMES.indexOf(m[1]), col: Number(m[2]) }; };
+const cell = (p: Point) => { const m = /^bb\.([a-j])(\d+)$/.exec(p); return m && { row: ROW_NAMES.indexOf(m[1]), col: Number(m[2]) }; };
+const hole = (row: number, col: number) => `bb.${ROW_NAMES[row]}${col}`;
+/** El botón siempre va montado sobre el canal: sus patas de arriba, en la fila e. */
+const BUTTON_ROW = ROW_NAMES.indexOf('e');
+const rigidAt = (kind: Rigid['kind'], row: number, col: number) => hole(kind === 'button' ? BUTTON_ROW : row, Math.min(COLS - REACH[kind], Math.max(1, col)));
+/** ¿Está en un sitio donde cabe? */
+export const fits = (p: Rigid) => { const c = cell(p.at); return !!c && rigidAt(p.kind, c.row, c.col) === p.at; };
+
+/** Coloca una pieza con su primera pata en `at` (en el LED, la larga). La ajusta si se sale del protoboard. */
+export function place(kind: Tool, at: Point, id: string, board: BoardId, flipped = false): Part | null {
+  const c = cell(at);
+  if (!c) return null;
+  if (kind === 'led' || kind === 'resistor') {
+    const span = kind === 'resistor' ? RESISTOR_SPAN : flipped ? 1 : -1;
+    const col = Math.min(COLS - Math.max(0, span), Math.max(1 - Math.min(0, span), c.col));
+    const [first, second] = [hole(c.row, col), hole(c.row, col + span)];
+    return kind === 'led' ? { id, kind, anode: first, cathode: second } : { id, kind, a: first, b: second, ohms: 220 };
+  }
+  const where = rigidAt(kind, c.row, c.col);
+  if (kind === 'servo') return { id, kind, at: where, ...SERVO_HOME[board] };
+  return kind === 'pot' ? { id, kind, at: where, ohms: 10_000 } : { id, kind, at: where };
+}
+export const firstLeg = (p: Part) => terminals(p)[0];
+export const isFlipped = (p: Part) => p.kind === 'led' && spot(p.anode).x < spot(p.cathode).x;
 
 /** Lleva la primera pata a otro agujero sin cambiar la forma de la pieza, y la mantiene dentro del protoboard. */
 export function movePart(part: Part, to: Point): Part {
-  const [a, b] = terminals(part).map(cell);
+  const goal = cell(to)!;
+  if (isRigid(part)) return { ...part, at: rigidAt(part.kind, goal.row, goal.col) };
+  const [a, b] = terminals(part).map((t) => cell(t)!);
   const dr = b.row - a.row;
   const dc = b.col - a.col;
-  const goal = cell(to);
   const row = Math.min(9 - Math.max(0, dr), Math.max(-Math.min(0, dr), goal.row));
   const col = Math.min(COLS - Math.max(0, dc), Math.max(1 - Math.min(0, dc), goal.col));
-  const hole = (r: number, c: number) => `bb.${ROW_NAMES[r]}${c}`;
   return part.kind === 'led'
     ? { ...part, anode: hole(row, col), cathode: hole(row + dr, col + dc) }
     : { ...part, a: hole(row, col), b: hole(row + dr, col + dc) };
+}
+
+/** Cuerpo del potenciómetro, igual en 2D y 3D: va detrás de sus patas. */
+export const POT = { size: 50, gap: 12, knob: 18.6 };
+export const knobAt = (p: Extract<Part, { kind: 'pot' }>): XY => { const [, mid] = terminals(p).map(spot); return { x: mid.x, y: mid.y - POT.gap - POT.size / 2 }; };
+/** La perilla gira 270 grados: de abajo a la izquierda, pasando por arriba, hasta abajo a la derecha. */
+export const SWEEP = 270;
+/** Posición de la perilla, de 0 a 1, cuando se lleva hacia ese punto. No salta de un tope al otro. */
+export function turnAt(p: Extract<Part, { kind: 'pot' }>, to: XY, now: number) {
+  const c = knobAt(p);
+  if (Math.hypot(to.x - c.x, to.y - c.y) < 3) return now;
+  const angle = (Math.atan2(to.x - c.x, c.y - to.y) * 180) / Math.PI;
+  const turn = Math.round(Math.min(1, Math.max(0, angle / SWEEP + 0.5)) * 100) / 100;
+  return Math.abs(turn - now) > 0.6 ? Math.round(now) : turn;
 }
 /** Largo de la resistencia entre patas: ni más corta que su cuerpo ni más larga que sus alambres. */
 export const fitsResistor = (a: Point, b: Point) => {
@@ -126,7 +161,7 @@ export const fitsResistor = (a: Point, b: Point) => {
 };
 /** Mueve la pieza un agujero. */
 export function nudge(part: Part, dx: number, dy: number): Part {
-  const c = cell(firstLeg(part));
+  const c = cell(firstLeg(part))!;
   const row = Math.min(9, Math.max(0, c.row + dy));
   const col = Math.min(COLS, Math.max(1, c.col + dx));
   return movePart(part, `bb.${ROW_NAMES[row]}${col}`);

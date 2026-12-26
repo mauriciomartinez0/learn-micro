@@ -1,5 +1,5 @@
-import { lazy, Suspense, useState, type CSSProperties, type ReactNode } from 'react';
-import type { Part } from '@learn-micro/core-circuit';
+import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import type { Part, Sonar } from '@learn-micro/core-circuit';
 import type { BenchWire } from '../lib/progress';
 import type { Theme } from '../panels/Settings';
 import { Flat } from './Flat';
@@ -7,7 +7,8 @@ import { useBench, type BenchApi, type BenchProps } from './useBench';
 
 export type ViewProps = {
   b: BenchApi;
-  lit: (id: string) => boolean;
+  /** Brillo de un LED, de 0 a 1. */
+  lit: (id: string) => number;
   /** Luces de la placa. */
   lamps: { on: boolean; tx: boolean };
   danger: string | null;
@@ -35,12 +36,12 @@ export function Canvas({ lit, lamps, danger, guide, theme, isHigh, onReset, chil
   const [mode, setMode] = useState<Mode>(readMode);
   const [failed, setFailed] = useState(false);
   const show = (m: Mode) => {
-    b.setDrag(null); setMode(m); setFailed(false);
+    b.cancel(); setMode(m); setFailed(false);
     try { localStorage.setItem(KEY, m); } catch { /* sin almacenamiento */ }
   };
   const view = { b, lit, lamps, danger, guide };
   return (
-    <div className="canvas" data-view={mode}>
+    <div className="canvas" data-view={mode} data-board={b.board}>
       {mode === '2D' ? <Flat {...view} /> : (
         <Suspense fallback={<div className="space-wait"><p>Preparando la vista 3D…</p></div>}>
           <Space {...view} theme={theme} isHigh={isHigh} onReset={onReset} onFail={() => { show('2D'); setFailed(true); }} />
@@ -62,10 +63,55 @@ export function Canvas({ lit, lamps, danger, guide, theme, isHigh, onReset, chil
   );
 }
 
-/** Girar y Quitar, junto a la pieza elegida. */
-export const ItemMenu = ({ b, style }: { b: BenchApi; style?: CSSProperties }) => (
-  <div className="item-menu" style={style}>
-    {b.sel?.kind === 'led' && <button onClick={() => b.flip(b.sel!.id)}>Girar</button>}
-    <button onClick={() => b.remove(b.selected!)}>Quitar</button>
-  </div>
-);
+/** Lo que mide el HC-SR04. La barra avanza despacio al principio, donde un centímetro importa más. */
+const CM = { min: 2, max: 400 };
+const cmAt = (v: number) => Math.round(CM.min + (CM.max - CM.min) * (v / 100) ** 2);
+const barAt = (cm: number) => Math.sqrt((cm - CM.min) / (CM.max - CM.min)) * 100;
+function Distance({ b, part }: { b: BenchApi; part: Sonar }) {
+  const cm = b.value(part);
+  const step = (by: number) => b.setControl(part.id, Math.min(CM.max, Math.max(CM.min, cm + by)));
+  return (
+    <label>
+      Objeto a
+      <input
+        type="range" min={0} max={100} step="any" value={barAt(cm)} aria-valuetext={`${cm} centímetros`} onChange={(e) => b.setControl(part.id, cmAt(Number(e.target.value)))}
+        onKeyDown={(e) => { const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]; if (by) { e.preventDefault(); step(by); } }}
+      />
+      <output>{cm} cm</output>
+    </label>
+  );
+}
+/** Mientras se mantiene, el botón está pulsado: con el ratón, el dedo o el teclado. */
+function Push({ b, id }: { b: BenchApi; id: string }) {
+  const set = (on: boolean) => b.setControl(id, on ? 1 : 0);
+  // Si el programa se detiene con el botón abajo, se suelta.
+  useEffect(() => () => set(false), [id]);
+  return (
+    <button
+      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); set(true); }} onPointerUp={() => set(false)} onPointerCancel={() => set(false)}
+      onKeyDown={(e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); set(true); } }} onKeyUp={() => set(false)} onBlur={() => set(false)}
+    >Pulsar</button>
+  );
+}
+
+/** Lo que se puede hacer con la pieza elegida, junto a ella. */
+export function ItemMenu({ b, style }: { b: BenchApi; style?: CSSProperties }) {
+  const { sel } = b;
+  return (
+    <div className="item-menu" style={style}>
+      {sel?.kind === 'led' && <button onClick={() => b.flip(sel.id)}>Girar</button>}
+      {sel?.kind === 'button' && b.running && <Push b={b} id={sel.id} />}
+      {sel?.kind === 'pot' && (
+        <label>
+          Perilla
+          <input type="range" min={0} max={100} value={Math.round(b.value(sel) * 100)} onChange={(e) => b.setControl(sel.id, Number(e.target.value) / 100)} />
+          <output>{Math.round(b.value(sel) * 100)} %</output>
+        </label>
+      )}
+      {sel?.kind === 'sonar' && <Distance b={b} part={sel} />}
+      <button onClick={() => b.remove(b.selected!)}>Quitar</button>
+    </div>
+  );
+}
+/** Medio ancho del menú, para que no se salga de la pantalla. */
+export const menuHalf = (p: Part) => (p.kind === 'sonar' || p.kind === 'pot' ? 172 : 100);

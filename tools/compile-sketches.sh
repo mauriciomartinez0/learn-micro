@@ -1,9 +1,10 @@
 #!/bin/bash
 # Compila sin red cada .ino de las lecciones y de las pruebas, y deja el resultado a su lado: .hex en el Uno, .bin en el ESP32.
+# Con un texto, solo los que lo tengan en su ruta: tools/compile-sketches.sh piezas
 # Imágenes: docker build -t lm-s1-compiler spikes/s1-uno/compiler; npm run compiler -- esp32
 set -euo pipefail
 cd "$(dirname "$0")/.."
-find packages -name node_modules -prune -o -name '*.ino' -print | while read -r ino; do
+find packages -name node_modules -prune -o -name '*.ino' -path "*${1:-}*" -print | while read -r ino; do
   n=$(basename "$ino" .ino)
   case $ino in
     *esp32*) image=learn-micro-compiler-esp32 fqbn=esp32:esp32:esp32 ext=bin ;;

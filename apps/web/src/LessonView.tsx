@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { analyze, isDangerous, supplyVolts, type Led } from '@learn-micro/core-circuit';
-import { doneSteps, helpFor, isWired, ROUTES } from '@learn-micro/lessons';
+import { analyze, brightness, isDangerous, isUnfinished, supplyVolts, type Controls, type Led } from '@learn-micro/core-circuit';
+import { doneSteps, floatingHelp, helpFor, isWired, ROUTES } from '@learn-micro/lessons';
 import { Icon, type IconName } from './art/icons';
 import { Canvas } from './bench/Canvas';
 import { isFlipped, type Tool } from './bench/points';
 import { compile, type CodeError } from './lib/compile';
 import { BOARD_UI, type Entry } from './lib/lessons';
 import { empty, emptyBench, type Bench, type Progress } from './lib/progress';
-import { clock, pinIsHigh, pointIsHigh, useSim } from './lib/useSim';
+import { clock, pinIsHigh, powerOf, useSim } from './lib/useSim';
 import { Editor, SerialMonitor } from './panels/CodePanel';
 import { Drawer } from './panels/Drawer';
 import { Header } from './panels/Header';
@@ -46,6 +46,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   const [ran, setRan] = useState<string | null>(null);
   const attempt = useRef(0);
   const sim = useSim(lesson.board);
+  const [controls, setControls] = useState<Controls>({});
   const code = progress.code[lesson.id] ?? original;
   /** Lo último escrito, aunque la pantalla aún no se haya puesto al día. */
   const latest = useRef(code);
@@ -66,7 +67,14 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   const undo = () => { const last = past.at(-1); if (last) { setPast(past.slice(0, -1)); setBench(last); } };
 
   // Si el circuito se vuelve peligroso con el programa corriendo, se corta la corriente.
-  const { running, stop, start, clear } = sim;
+  const { running, stop, start, clear, wire, control } = sim;
+  const hands = useRef(controls);
+  hands.current = controls;
+  useEffect(() => { wire(bench, hands.current); }, [bench, wire]);
+  const setControl = useCallback((id: string, value: number) => {
+    setControls((c) => (c[id] === value ? c : { ...c, [id]: value }));
+    control(id, value);
+  }, [control]);
   useEffect(() => {
     if (danger && running) { stop(); setBlocked(true); }
     if (!danger) setBlocked(false);
@@ -82,8 +90,8 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   // La guía desaparece cuando su paso queda hecho.
   useEffect(() => { if (guide !== null && steps[guide]) setGuide(null); }, [guide, steps]);
 
-  const isLit = (id: string) => running && paths.some((p) => p.led === id && (supplyVolts(p.source) !== null || pointIsHigh(sim.levels, p.source)));
-  const ledOn = paths.some((p) => isLit(p.led));
+  const glow = (id: string) => (running ? Math.max(0, ...paths.filter((p) => p.led === id).map((p) => brightness(p, controls, supplyVolts(p.source) !== null ? 1 : powerOf(sim, p.source)))) : 0);
+  const ledOn = paths.some((p) => glow(p.led) > 0);
   useEffect(() => {
     if (running && wired) setBlink((b) => (ledOn ? (b.high ? b : { ...b, high: true }) : b.high && !b.low ? { ...b, low: true } : b));
   }, [running, wired, ledOn]);
@@ -125,7 +133,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   };
   const wiringLeft = steps.findIndex((d, i) => i < RUN_STEP && !d);
   const auto = finished ? RUN_STEP : wiringLeft === -1 ? RUN_STEP : wiringLeft;
-  const current = back ?? (blocked && danger ? helpFor(lesson, danger).step ?? auto : auto);
+  const current = back ?? (blocked && danger ? helpFor(lesson, danger, bench).step ?? auto : auto);
   const done = steps.map((d, i) => (i === RUN_STEP ? finished : d));
 
   const check = () => {
@@ -140,7 +148,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
 
   let notice: NoticeData | null = null;
   const asNotice = (tone: NoticeData['tone'], i: (typeof issues)[number]): NoticeData => {
-    const h = helpFor(lesson, i);
+    const h = helpFor(lesson, i, bench);
     return { tone, title: h.title, body: h.body, fix: h.fix, showStep: h.step !== undefined && !steps[h.step] ? h.step : undefined };
   };
   if (blocked && danger) notice = asNotice('error', danger);
@@ -152,9 +160,10 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
       : running
       ? { tone: 'hint', title: 'Mira el LED un momento', body: 'Espera a que encienda y se apague, y vuelve a comprobar.' }
       : { tone: 'hint', title: 'El circuito está bien', body: 'Ahora toca Ejecutar y mira cómo parpadea el LED.' };
-  } else if (checked && wiringLeft !== -1 && (!issues.length || bench.wires.length < 2 || bench.parts.length < 2)) {
+  } else if (checked && wiringLeft !== -1 && (issues.every(isUnfinished) || bench.wires.length < 2 || bench.parts.length < 2)) {
     notice = { tone: 'hint', title: `Te falta el paso ${wiringLeft + 1}`, body: lesson.steps[wiringLeft].text, showStep: wiringLeft };
   } else if ((checked || running) && issues.length) notice = asNotice('hint', issues[0]);
+  else if (running && sim.floating.length) notice = { tone: 'hint', ...floatingHelp(lesson.board, sim.floating[0]) };
   else if (checked) notice = { tone: 'hint', title: 'Falta el LED', body: lesson.steps[0].text, showStep: 0 };
 
   const show = (i: number) => { setGuide(i); setPane('circuito'); };
@@ -203,7 +212,8 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
         </div>
         <Canvas
           board={lesson.board} model={model} bench={bench} onChange={change} onUndo={undo} tool={tool} setTool={setTool} carrying={carrying} setCarrying={setCarrying}
-          lit={isLit} lamps={{ on: pinIsHigh(sim.levels, ui.lamp), tx: sim.tx }}
+          running={running} controls={controls} setControl={setControl} angles={sim.angles}
+          lit={glow} lamps={{ on: pinIsHigh(sim.levels, ui.lamp), tx: sim.tx }}
           theme={theme} isHigh={(pin) => running && pinIsHigh(sim.levels, pin)} onReset={() => { if (running) run(); }}
           danger={blocked ? danger?.part ?? null : null} guide={guideItem}
         >

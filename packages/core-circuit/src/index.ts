@@ -13,16 +13,42 @@ export type Point = string;
 export type Wire = { id: string; from: Point; to: Point };
 export type Led = { id: string; kind: 'led'; anode: Point; cathode: Point };
 export type Resistor = { id: string; kind: 'resistor'; a: Point; b: Point; ohms: number };
-export type Part = Led | Resistor;
+/** Botón de cuatro patas, montado sobre el canal central. `at`: su pata de arriba a la izquierda, siempre en la fila e. */
+export type Button = { id: string; kind: 'button'; at: Point };
+/** Potenciómetro: tres patas seguidas. La de en medio es la que mueve la perilla. */
+export type Pot = { id: string; kind: 'pot'; at: Point; ohms: number };
+/** HC-SR04: VCC, TRIG, ECHO y GND, en cuatro agujeros seguidos. */
+export type Sonar = { id: string; kind: 'sonar'; at: Point };
+/** Servo SG90. Su enchufe (GND, 5 V y señal) va en tres agujeros seguidos; `x` y `y` son el centro del cuerpo en el tapete. */
+export type Servo = { id: string; kind: 'servo'; at: Point; x: number; y: number };
+export type Part = Led | Resistor | Button | Pot | Sonar | Servo;
 export type Circuit = { parts: Part[]; wires: Wire[] };
+/**
+ * Lo que el estudiante mueve con la mano, por pieza: el botón (1 pulsado), la perilla (de 0 a 1) y los centímetros que
+ * hay delante del HC-SR04. No es parte del circuito.
+ */
+export type Controls = Record<string, number>;
+export const FIRST_CONTROL: Partial<Record<Part['kind'], number>> = { button: 0, pot: 0.5, sonar: 20 };
 
-export type IssueCode =
+/** De un LED: cada lección las explica con sus propios pines y columnas. */
+export type LedIssueCode =
   | 'short' | 'led-no-resistor' | 'resistor-bypassed' | 'led-reversed' | 'led-shorted'
   | 'led-no-ground' | 'led-no-source' | 'led-always-on' | 'wrong-pin';
+/** De las demás piezas: se explican igual en todas las lecciones. */
+export type PartIssueCode = 'button-short' | 'pot-short' | 'over-voltage' | 'power-reversed' | 'no-power' | 'no-signal';
+export type IssueCode = LedIssueCode | PartIssueCode;
 export type Issue = { code: IssueCode; part?: string; pin?: string; expectedPin?: string };
 
-/** Camino que enciende un LED: desde `source` hasta GND, con su resistencia total en serie. */
-export type LedPath = { led: string; source: string; ohms: number; mA: number | null };
+/** Camino que enciende un LED: desde `source` hasta GND. `ohms` es la resistencia que tiene siempre, aunque se gire una perilla. */
+export type LedPath = {
+  led: string; source: string; ohms: number; mA: number | null;
+  /** Lo que queda para la resistencia, sin lo que se llevan los LED. */
+  volts: number;
+  /** Botones que deben estar pulsados. */
+  buttons: string[];
+  /** Perillas que dejan pasar más o menos: la mitad 0 va de la primera pata a la de en medio. */
+  pots: { id: string; half: 0 | 1; ohms: number }[];
+};
 export type Analysis = { issues: Issue[]; paths: LedPath[] };
 
 export const LED_FORWARD_V = 2;
@@ -56,6 +82,12 @@ export const pinName = (p: Point) => (parsePin(p)?.pin ?? p).replace(/^GND\d+$/,
 export const isGround = (p: Point) => /^A?GND\d*$/.test(parsePin(p)?.pin ?? '');
 /** Voltaje de una salida de corriente fija, o nulo. */
 export const supplyVolts = (p: Point) => { const q = parsePin(p); return q ? BOARDS[q.board].supplies[q.pin] ?? null : null; };
+const SPECIAL: Record<string, number> = { SDA: 18, SCL: 19, TX0: 1, RX0: 3, TX2: 17, RX2: 16, VP: 36, VN: 39 };
+/** Número con el que el simulador conoce un pin. En el Uno, A0 a A5 son del 14 al 19. */
+export function gpioNumber(pin: string): number | null {
+  const m = /^(A|D|GP)?(\d+)$/.exec(pin);
+  return m ? Number(m[2]) + (m[1] === 'A' ? 14 : 0) : SPECIAL[pin] ?? null;
+}
 export const isGpio = (p: Point) => { const q = parsePin(p); return !!q && BOARDS[q.board].gpio.test(q.pin); };
 const isSource = (p: Point) => isGpio(p) || supplyVolts(p) !== null;
 
@@ -73,9 +105,15 @@ export function strip(p: Point): string {
 export class Nets {
   private parent = new Map<string, string>();
   readonly points = new Set<Point>();
-  constructor(c: Circuit) {
+  /** `pressed`: une también lo que unen los botones al pulsarlos. */
+  constructor(c: Circuit, pressed = false) {
     for (const w of c.wires) this.join(w.from, w.to);
-    for (const p of c.parts) for (const t of terminals(p)) this.add(t);
+    for (const p of c.parts) {
+      const t = terminals(p);
+      for (const x of t) this.add(x);
+      // Las dos patas de cada lado del botón son la misma pieza de metal.
+      if (p.kind === 'button') { this.join(t[0], t[2]); this.join(t[1], t[3]); if (pressed) this.join(t[0], t[1]); }
+    }
   }
   private root(s: string): string {
     const up = this.parent.get(s) ?? s;
@@ -93,26 +131,167 @@ export class Nets {
   same(a: Point, b: Point) { return this.of(a) === this.of(b); }
 }
 
-export const terminals = (p: Part): [Point, Point] => (p.kind === 'led' ? [p.anode, p.cathode] : [p.a, p.b]);
+/** El agujero que está `n` columnas a la derecha. */
+const beside = (p: Point, n: number, row?: string) => { const m = /^bb\.([a-j])(\d+)$/.exec(p)!; return `bb.${row ?? m[1]}${Number(m[2]) + n}`; };
+/** Dónde está cada pata. LED: larga y corta. Botón: arriba y abajo del canal. Los demás, de izquierda a derecha. */
+export function terminals(p: Part): Point[] {
+  switch (p.kind) {
+    case 'led': return [p.anode, p.cathode];
+    case 'resistor': return [p.a, p.b];
+    case 'button': return ['e', 'f'].flatMap((row) => [beside(p.at, 0, row), beside(p.at, 2, row)]);
+    case 'pot': case 'servo': return [0, 1, 2].map((n) => beside(p.at, n));
+    case 'sonar': return [0, 1, 2, 3].map((n) => beside(p.at, n));
+  }
+}
 
-type Step = { part: Part; forward: boolean };
+/** Por dónde pasa la corriente dentro de una pieza. */
+type Link = { part: Part; a: Point; b: Point; half?: 0 | 1 };
+function links(part: Part): Link[] {
+  const [a, b, c] = terminals(part);
+  if (part.kind === 'pot') return [{ part, a, b, half: 0 }, { part, a: b, b: c, half: 1 }];
+  return part.kind === 'sonar' || part.kind === 'servo' ? [] : [{ part, a, b }];
+}
+type Step = { link: Link; forward: boolean };
 
 /** Todos los caminos simples entre dos nodos, pasando por componentes. */
 function routes(from: string, to: string, parts: Part[], nets: Nets): Step[][] {
+  const all = parts.flatMap(links);
   const found: Step[][] = [];
   const walk = (node: string, seen: Set<string>, steps: Step[]) => {
     if (node === to) { found.push(steps); return; }
-    for (const part of parts) {
-      if (steps.some((s) => s.part === part)) continue;
-      const [a, b] = terminals(part).map((t) => nets.of(t));
+    for (const link of all) {
+      if (steps.some((s) => s.link === link)) continue;
+      const a = nets.of(link.a);
+      const b = nets.of(link.b);
       if (a === b) continue;
       const next = a === node ? b : b === node ? a : null;
       if (next === null || seen.has(next)) continue;
-      walk(next, new Set(seen).add(next), [...steps, { part, forward: a === node }]);
+      walk(next, new Set(seen).add(next), [...steps, { link, forward: a === node }]);
     }
   };
   walk(from, new Set([from]), []);
   return found;
+}
+
+/** Algo que pone voltaje en un punto, con la resistencia que lleva por dentro. */
+export type Drive = { at: Point; volts: number; ohms: number };
+const CLOSED = 0.1;
+/** Un LED apagado apenas conduce, pero basta para que el punto no quede al aire. */
+const LED_LEAK = 1e7;
+
+/**
+ * Voltaje en cada punto, contando resistencias, perillas y botones. Sirve para saber qué lee un pin, no para simular:
+ * los LED no cuentan como carga.
+ */
+export class Grid {
+  private nets: Nets;
+  private links: Link[];
+  private board: BoardId;
+  constructor(c: Circuit, board: BoardId, { leds = true } = {}) {
+    this.board = board;
+    this.nets = new Nets(c);
+    this.links = c.parts.filter((p) => leds || p.kind !== 'led').flatMap(links);
+  }
+  /** El resultado es nulo donde no llega ninguna fuente: ese punto está al aire. */
+  solve(controls: Controls, drives: Drive[] = []): (p: Point) => number | null {
+    const { nets, board } = this;
+    const { supplies } = BOARDS[board];
+    const index = new Map<string, number>();
+    const node = (p: Point) => { const n = nets.of(p); if (!index.has(n)) index.set(n, index.size); return index.get(n)!; };
+    const sources = [
+      { at: `${board}.GND`, volts: 0, ohms: 0.01 }, ...Object.entries(supplies).map(([pin, volts]) => ({ at: `${board}.${pin}`, volts, ohms: 0.1 })), ...drives,
+    ].map((d) => ({ n: node(d.at), volts: d.volts, g: 1 / d.ohms }));
+    const edges = this.links.flatMap(({ part, a, b, half }) => {
+      const turn = controls[part.id] ?? FIRST_CONTROL[part.kind] ?? 0;
+      const ohms = part.kind === 'resistor' ? part.ohms : part.kind === 'led' ? LED_LEAK
+        : part.kind === 'pot' ? Math.max(1, part.ohms * (half ? 1 - turn : turn)) : part.kind === 'button' && turn ? CLOSED : 0;
+      return ohms ? [{ a: node(a), b: node(b), g: 1 / ohms }] : [];
+    });
+    const size = index.size;
+    const fed = new Set(sources.map((s) => s.n));
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const e of edges) if (fed.has(e.a) !== fed.has(e.b)) { fed.add(e.a); fed.add(e.b); grew = true; }
+    }
+    // Corriente que entra = corriente que sale, en cada nodo.
+    const m = Array.from({ length: size }, (_, i) => { const row = new Array<number>(size + 1).fill(0); if (!fed.has(i)) row[i] = 1; return row; });
+    for (const s of sources) { m[s.n][s.n] += s.g; m[s.n][size] += s.g * s.volts; }
+    for (const { a, b, g } of edges) if (a !== b && fed.has(a)) { m[a][a] += g; m[b][b] += g; m[a][b] -= g; m[b][a] -= g; }
+    for (let i = 0; i < size; i++) {
+      for (let r = i + 1; r < size; r++) {
+        const k = m[r][i] / m[i][i];
+        if (k) for (let c = i; c <= size; c++) m[r][c] -= k * m[i][c];
+      }
+    }
+    const volts = new Array<number>(size).fill(0);
+    for (let i = size - 1; i >= 0; i--) volts[i] = (m[i][size] - m[i].slice(i + 1, size).reduce((sum, v, k) => sum + v * volts[i + 1 + k], 0)) / m[i][i];
+    return (p) => { const n = index.get(nets.of(p)); return n === undefined || !fed.has(n) ? null : volts[n]; };
+  }
+}
+
+/** Voltaje fijo de un punto: 0 en GND, lo que dé una salida de corriente, o nulo. */
+function fixedVolts(nets: Nets, board: BoardId, p: Point): number | null {
+  if (nets.same(p, `${board}.GND`)) return 0;
+  return Object.entries(BOARDS[board].supplies).find(([pin]) => nets.same(p, `${board}.${pin}`))?.[1] ?? null;
+}
+const supplyOf = (p: Sonar | Servo) => { const t = terminals(p); return p.kind === 'sonar' ? { plus: t[0], minus: t[3], signals: [t[1], t[2]] } : { plus: t[1], minus: t[0], signals: [t[2]] }; };
+/** ¿Tiene 5 V y GND? */
+export function isPowered(c: Circuit, p: Sonar | Servo, board: BoardId, nets = new Nets(c)) {
+  const { plus, minus } = supplyOf(p);
+  return fixedVolts(nets, board, plus) === 5 && fixedVolts(nets, board, minus) === 0;
+}
+/** Voltaje con el que el HC-SR04 responde por ECHO. */
+export const ECHO: Pick<Drive, 'volts' | 'ohms'> = { volts: 5, ohms: 50 };
+
+/** Lo que está mal en botones, perillas, sensores y servos. */
+function partIssues(c: Circuit, board: BoardId, nets: Nets, closed: Nets): Issue[] {
+  const issues: Issue[] = [];
+  const { volts, supplies } = BOARDS[board];
+  const gpios = [...nets.points].filter(isGpio);
+  const wired = (p: Point, own: Part) => c.wires.some((w) => nets.same(w.from, p)) || c.parts.some((q) => q !== own && terminals(q).some((t) => nets.same(t, p)));
+
+  const live = Object.keys(supplies).map((s) => `${board}.${s}`).filter((s) => fixedVolts(nets, board, s) !== 0);
+  const joined = live.find((s) => closed.same(s, `${board}.GND`) || live.some((o) => supplyVolts(o) !== supplyVolts(s) && !nets.same(o, s) && closed.same(o, s)));
+  if (joined) issues.push({ code: 'button-short', part: c.parts.find((p) => p.kind === 'button' && closed.same(p.at, joined))?.id, pin: pinName(joined) });
+
+  for (const p of c.parts) {
+    if (p.kind === 'pot') {
+      const [a, w, b] = terminals(p).map((t) => fixedVolts(closed, board, t));
+      if (w !== null && [a, b].some((end) => end !== null && end !== w)) issues.push({ code: 'pot-short', part: p.id });
+    } else if (p.kind === 'sonar' || p.kind === 'servo') {
+      const { plus, minus } = supplyOf(p);
+      if (fixedVolts(nets, board, plus) === 0 && (fixedVolts(nets, board, minus) ?? 0) > 0) issues.push({ code: 'power-reversed', part: p.id });
+    }
+  }
+  // A un pin de 3,3 V no le pueden llegar 5 V: se prueba lo peor, con los botones pulsados y las perillas en cada extremo.
+  if (volts < 5) {
+    const grid = new Grid(c, board, { leds: false });
+    const echoes = c.parts.filter((p): p is Sonar => p.kind === 'sonar' && fixedVolts(nets, board, supplyOf(p).plus) === 5);
+    const worst = (drives: Drive[]) => [0, 1].map((turn) => grid.solve(Object.fromEntries(c.parts.map((p) => [p.id, p.kind === 'button' ? 1 : turn])), drives));
+    const over = (at: (p: Point) => number | null, p: Point) => (at(p) ?? 0) > volts + 0.3;
+    const alone = worst([]);
+    const heard = worst(echoes.map((p) => ({ at: terminals(p)[2], ...ECHO })));
+    for (const pin of gpios.filter((p) => fixedVolts(nets, board, p) === null)) {
+      if (alone.some((v) => over(v, pin))) issues.push({ code: 'over-voltage', pin: pinName(pin), part: c.parts.find((p) => p.kind === 'pot' || p.kind === 'button')?.id });
+      else if (heard.some((v) => over(v, pin))) issues.push({ code: 'over-voltage', pin: pinName(pin), part: echoes[0].id });
+    }
+  }
+  // Lo que falta por conectar. De una pieza sin ningún cable no se dice nada: aún no se está usando.
+  for (const p of c.parts) {
+    if (p.kind === 'led' || p.kind === 'resistor') continue;
+    const legs = terminals(p);
+    if (!legs.some((t) => wired(t, p))) continue;
+    if (p.kind === 'button') { if (!wired(legs[0], p) || !wired(legs[1], p)) issues.push({ code: 'no-signal', part: p.id }); continue; }
+    if (p.kind === 'pot') {
+      if (!wired(legs[1], p)) issues.push({ code: 'no-signal', part: p.id });
+      else if (gpios.some((g) => nets.same(g, legs[1])) && [legs[0], legs[2]].some((t) => !wired(t, p))) issues.push({ code: 'no-power', part: p.id });
+      continue;
+    }
+    if (issues.some((i) => i.part === p.id)) continue;
+    if (!isPowered(c, p, board, nets)) issues.push({ code: 'no-power', part: p.id });
+    else if (!supplyOf(p).signals.every((t) => gpios.some((g) => nets.same(g, t) || routes(nets.of(t), nets.of(g), c.parts, nets).length > 0))) issues.push({ code: 'no-signal', part: p.id });
+  }
+  return issues;
 }
 
 export function analyze(c: Circuit, expectedPin?: string, board: BoardId = 'uno'): Analysis {
@@ -128,17 +307,19 @@ export function analyze(c: Circuit, expectedPin?: string, board: BoardId = 'uno'
     const clash = nets.of(s) === gnd || supplies.some((v) => strip(v) !== strip(s) && nets.same(s, v) && (supplyVolts(s) ?? Infinity) > supplyVolts(v)!);
     if (clash) issues.push({ code: 'short', pin: pinName(s) });
   }
+  const others = partIssues(c, board, nets, new Nets(c, true));
+  issues.push(...others.filter(isDangerous));
 
   const live = sources.filter((s) => nets.of(s) !== gnd);
   const all = live.flatMap((source) => routes(nets.of(source), gnd, c.parts, nets).map((steps) => ({ source, steps })));
 
   for (const led of c.parts.filter((p): p is Led => p.kind === 'led')) {
     if (nets.same(led.anode, led.cathode)) { issues.push({ code: 'led-shorted', part: led.id }); continue; }
-    const through = all.filter((r) => r.steps.some((s) => s.part === led));
+    const through = all.filter((r) => r.steps.some((s) => s.link.part === led));
     if (!through.length) {
       const reaches = (goal: string) => [led.anode, led.cathode].some((t) => {
-        const others = c.parts.filter((p) => p !== led);
-        return nets.of(t) === goal || routes(nets.of(t), goal, others, nets).length > 0;
+        const rest = c.parts.filter((p) => p !== led);
+        return nets.of(t) === goal || routes(nets.of(t), goal, rest, nets).length > 0;
       });
       // Se avisa de un problema a la vez: primero de dónde sale la corriente, luego por dónde vuelve.
       if (!live.some((s) => reaches(nets.of(s)))) issues.push({ code: 'led-no-source', part: led.id });
@@ -146,16 +327,20 @@ export function analyze(c: Circuit, expectedPin?: string, board: BoardId = 'uno'
       else issues.push({ code: 'led-no-source', part: led.id });
       continue;
     }
-    const lit = through.filter((r) => r.steps.every((s) => s.part.kind !== 'led' || s.forward));
+    const lit = through.filter((r) => r.steps.every((s) => s.link.part.kind !== 'led' || s.forward));
     if (!lit.length) { issues.push({ code: 'led-reversed', part: led.id }); continue; }
 
     for (const { source, steps } of lit) {
-      const ohms = steps.reduce((sum, s) => sum + (s.part.kind === 'resistor' ? s.part.ohms : 0), 0);
-      const leds = steps.filter((s) => s.part.kind === 'led').length;
+      const passed = steps.map((s) => s.link);
+      const pots = passed.flatMap(({ part, half }) => (part.kind === 'pot' ? [{ id: part.id, half: half!, ohms: part.ohms }] : []));
+      // Girando la perilla, media resistencia puede quedar en cero; las dos mitades juntas siempre suman lo mismo.
+      const ohms = passed.reduce((sum, { part }) => sum + (part.kind === 'resistor' ? part.ohms : 0), 0)
+        + pots.filter((p) => p.half && pots.some((q) => q.id === p.id && !q.half)).reduce((sum, p) => sum + p.ohms, 0);
+      const leds = passed.filter((l) => l.part.kind === 'led').length;
       const volts = (supplyVolts(source) ?? BOARDS[board].volts) - leds * LED_FORWARD_V;
       // Solo se da un número si la rama es única; en paralelo no se inventa.
       const mA = lit.length === 1 && ohms > 0 ? Math.max(0, (volts / ohms) * 1000) : null;
-      paths.push({ led: led.id, source, ohms, mA });
+      paths.push({ led: led.id, source, ohms, mA, volts, buttons: passed.filter((l) => l.part.kind === 'button').map((l) => l.part.id), pots });
     }
     const mine = paths.filter((p) => p.led === led.id);
     const bare = mine.find((p) => p.ohms < MIN_SAFE_OHMS);
@@ -163,13 +348,28 @@ export function analyze(c: Circuit, expectedPin?: string, board: BoardId = 'uno'
       const bypassed = mine.some((p) => p.ohms >= MIN_SAFE_OHMS) || c.parts.some((p) => p.kind === 'resistor' && nets.same(p.a, p.b));
       issues.push({ code: bypassed ? 'resistor-bypassed' : 'led-no-resistor', part: led.id, pin: pinName(bare.source) });
     }
-    if (mine.some((p) => supplyVolts(p.source) !== null)) issues.push({ code: 'led-always-on', part: led.id });
+    if (mine.some((p) => supplyVolts(p.source) !== null && !p.buttons.length)) issues.push({ code: 'led-always-on', part: led.id });
     else if (expectedPin && !mine.some((p) => p.source === `${board}.${expectedPin}`)) {
       issues.push({ code: 'wrong-pin', part: led.id, pin: pinName(mine[0].source), expectedPin });
     }
   }
+  issues.push(...others.filter((i) => !isDangerous(i)));
   return { issues, paths };
 }
 
+/** Con esta corriente, el ojo ya ve un LED a pleno brillo. */
+const FULL_MA = 5;
+/** Brillo de un LED por ese camino, de 0 a 1, según los botones y las perillas. `power`: qué parte del tiempo está encendida su fuente. */
+export function brightness(p: LedPath, controls: Controls, power = 1) {
+  if (p.buttons.some((id) => !controls[id])) return 0;
+  const mids = p.pots.reduce((sum, { id, half, ohms }) => { const turn = controls[id] ?? 0.5; return sum + ohms * (half ? 1 - turn : turn); }, 0);
+  const whole = p.pots.filter((q) => q.half && p.pots.some((r) => r.id === q.id && !r.half)).reduce((sum, q) => sum + q.ohms, 0);
+  const ohms = p.ohms - whole + mids;
+  return power * Math.min(1, Math.max(0, ohms > 0 ? ((p.volts / ohms) * 1000) / FULL_MA : 1));
+}
+
+const DANGEROUS: IssueCode[] = ['short', 'led-no-resistor', 'resistor-bypassed', 'button-short', 'pot-short', 'over-voltage', 'power-reversed'];
 /** Errores con los que no se debe dar corriente al circuito. */
-export const isDangerous = (i: Issue) => i.code === 'short' || i.code === 'led-no-resistor' || i.code === 'resistor-bypassed';
+export const isDangerous = (i: Issue) => DANGEROUS.includes(i.code);
+/** A una pieza le falta algo, pero lo demás funciona. */
+export const isUnfinished = (i: Issue) => i.code === 'no-power' || i.code === 'no-signal';
