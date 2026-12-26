@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { analyze, gpioNumber, isDangerous, parsePin, type Circuit, type Controls, type LedColor, type Part, type Wire } from '@learn-micro/core-circuit';
 import { Harness } from '../../sim/src/harness.ts';
 import { Uno } from '../../sim/src/uno.ts';
-import { doneSteps, helpFor, isWired, itemsOf, missing, observe, reached, uno02, uno03, uno04, uno05, uno06, uno07, UNSEEN, watch, type Lesson } from './index.ts';
+import { doneSteps, helpFor, isWired, itemsOf, missing, observe, reached, uno01, uno02, uno03, uno04, uno05, uno06, uno07, UNSEEN, watch, type Lesson } from './index.ts';
 
 const LESSONS = [uno02, uno03, uno04, uno05, uno06, uno07];
 const ticks = (l: Lesson, c: Circuit) => doneSteps(l, c).map(Number).join('');
@@ -27,7 +27,7 @@ function play(l: Lesson, circuit = l.solution) {
   const run = (ms: number) => {
     for (const end = uno.clock + ms; uno.clock < end - 0.01;) {
       h.before(); uno.runTo(Math.min(end, uno.clock + 16)); h.after();
-      seen = watch(l.goal, seen, observe(a, { controls, angles: Object.fromEntries(h.angles()), line: lines.at(-1), power }));
+      seen = watch(l.goal, seen, observe(a, { controls, angles: Object.fromEntries(h.angles()), line: lines.at(-1), lamp: !!uno.output(13), power }));
     }
     return reached(l.goal, seen);
   };
@@ -58,6 +58,16 @@ for (const l of LESSONS) {
   });
 }
 
+test('01: no pide circuito, y el LED de la placa parpadea', () => {
+  assert.deepEqual(uno01.solution, { parts: [], wires: [] });
+  assert.ok(isWired(uno01, uno01.solution));
+  assert.ok(uno01.steps.slice(0, -1).every((s) => s.finds?.length));
+  const p = play(uno01);
+  assert.equal(p.run(400), false, 'falta que se apague');
+  assert.equal(p.run(200), true);
+  p.run(2000);
+  assert.deepEqual(p.lines, ['Hola, soy tu placa'], 'el saludo sale una sola vez');
+});
 test('03: rojo, verde y amarillo, uno a la vez', () => {
   const p = play(uno03);
   assert.equal(p.run(3900), false, 'falta el amarillo');
@@ -65,7 +75,7 @@ test('03: rojo, verde y amarillo, uno a la vez', () => {
   assert.deepEqual(p.lines, ['Rojo', 'Verde', 'Amarillo']);
   assert.deepEqual([13, 12, 11].map((n) => p.uno.output(n)), [false, true, false]);
   // El orden importa, y dos luces a la vez no cuentan.
-  const see = (...turns: string[]) => turns.reduce((s, t) => watch('lights', s, { led: 0, pressed: false, cm: 0, read: null, angle: 0, lights: t.split('+').filter(Boolean) as LedColor[] }), UNSEEN);
+  const see = (...turns: string[]) => turns.reduce((s, t) => watch('lights', s, { lamp: false, led: 0, pressed: false, cm: 0, read: null, angle: 0, lights: t.split('+').filter(Boolean) as LedColor[] }), UNSEEN);
   assert.ok(reached('lights', see('red', '', 'green', 'green', 'yellow')));
   assert.ok(reached('lights', see('yellow', 'red', 'red+yellow', 'green', 'yellow')), 'vale empezar por otra luz');
   assert.ok(!reached('lights', see('red', 'yellow', 'green', 'red', 'yellow', 'green')));

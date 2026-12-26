@@ -123,7 +123,7 @@ button:disabled { cursor: not-allowed; }
 .status.ok { background: var(--exito-suave); color: var(--exito); }
 .status.error { background: var(--error-suave); color: var(--error); }
 
-.canvas { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--tapete); }
+.canvas { position: relative; -webkit-tap-highlight-color: transparent; flex: 1; min-height: 0; overflow: hidden; background: var(--tapete); }
 .flat > svg { position: absolute; inset: 0; display: block; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
 .flat > svg:focus { outline: none; }
 .flat > svg:active { cursor: grabbing; }
@@ -169,13 +169,16 @@ button:disabled { cursor: not-allowed; }
 @media (min-width: 1100px) { .canvas[data-view='3D'] .floating.always { top: 226px; } }
 /* Con la placa al lado, el protoboard llega hasta la derecha: el aviso va debajo. */
 @media (min-width: 1100px) { .canvas:not([data-board='uno']) .floating.always { top: auto; bottom: 52px; } }
-.zoom [aria-pressed='true'] { background: var(--primario); color: var(--sobre-primario); }
+.zoom button[aria-pressed='true'] { background: var(--primario); color: var(--sobre-primario); }
 .mirror { display: grid; transform: scaleX(-1); }
 .menu-anchor { position: absolute; width: 0; height: 0; }
 .menu-anchor .item-menu { width: max-content; }
 .info-card { position: absolute; left: 0; top: 0; z-index: 3; width: max-content; max-width: min(260px, calc(100% - 16px)); padding: 10px 14px; border-radius: 8px; background: var(--superficie); box-shadow: 0 4px 16px #10201c66; pointer-events: none; font-size: 14px; }
 .info-card strong { font-weight: 600; }
 .info-card p { color: var(--tinta-2); line-height: 1.4; }
+.info-card .solved { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-weight: 600; color: var(--exito); }
+.flat > svg[data-tour] { cursor: pointer; }
+.place { fill: none; stroke: var(--accion); stroke-width: 2.5; pointer-events: none; }
 .names { position: absolute; inset: 0; pointer-events: none; }
 .names span { position: absolute; left: 0; top: 0; padding: 3px 9px; border-radius: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; background: var(--superficie); }
 .names span::after { content: ''; position: absolute; left: var(--ancla); top: 100%; width: 2px; height: var(--hilo); margin-left: -1px; background: var(--superficie); }

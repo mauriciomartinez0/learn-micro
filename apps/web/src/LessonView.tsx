@@ -43,6 +43,9 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   const [back, setBack] = useState<number | null>(null);
   const [pane, setPane] = useState('pasos');
   const [seen, setSeen] = useState(UNSEEN);
+  /** Esta lección no arma nada: pide encontrar partes de la placa. */
+  const tour = lesson.steps.some((s) => s.finds);
+  const found = progress.found[lesson.id] ?? NOTHING;
   const [compiling, setCompiling] = useState(false);
   const [codeErrors, setCodeErrors] = useState<CodeError[]>(NO_ERRORS);
   const [codeFail, setCodeFail] = useState<string | null>(null);
@@ -55,11 +58,14 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   const latest = useRef(code);
   latest.current = code;
 
-  const bench = progress.benches[lesson.id] ?? EMPTY;
+  const bench = (!tour && progress.benches[lesson.id]) || EMPTY;
   const circuit = useMemo(() => analyze(bench, lesson.uses, lesson.board), [bench]);
   const { issues, paths } = circuit;
-  const steps = useMemo(() => doneSteps(lesson, bench), [bench]);
-  const wired = useMemo(() => isWired(lesson, bench), [bench]);
+  const placed = useMemo(() => doneSteps(lesson, bench), [bench]);
+  const steps = useMemo(() => lesson.steps.map((s, i) => (s.finds ? s.finds.some((f) => found.includes(f)) : placed[i])), [placed, found]);
+  const works = useMemo(() => isWired(lesson, bench), [bench]);
+  /** Está todo listo para ejecutar. */
+  const wired = works && steps.slice(0, RUN_STEP).every(Boolean);
   const danger = issues.find(isDangerous);
   const achieved = reached(lesson.goal, seen);
 
@@ -100,7 +106,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   const floating = running ? sim.floating[0] : undefined;
   const line = sim.lines.findLast((l) => !l.mine && !l.note)?.text;
   useEffect(() => {
-    if (running && wired && !floating) setSeen((s) => watch(lesson.goal, s, observe(circuit, { controls, angles: sim.angles, line, power })));
+    if (running && wired && !floating) setSeen((s) => watch(lesson.goal, s, observe(circuit, { controls, angles: sim.angles, line, lamp: pinIsHigh(sim.levels, ui.lamp), power })));
   });
 
   const setCode = useCallback((next: string) => {
@@ -161,13 +167,13 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   if (blocked && danger) notice = asNotice('error', danger);
   else if (finished) notice = { tone: 'ok', title: `¡Lección ${lesson.number} completada!`, body: lesson.success.done, next: nextLesson(lesson.id) };
   else if (floating && wired) notice = { tone: 'hint', ...floatingHelp(lesson.board, floating) };
-  else if (running && wired && achieved) notice = { tone: 'ok', title: '¡Circuito correcto!', body: lesson.success.running };
+  else if (running && wired && achieved) notice = { tone: 'ok', title: tour ? '¡Tu programa funciona!' : '¡Circuito correcto!', body: lesson.success.running };
   else if (checked && wired) {
     notice = running && sim.ended
       ? { tone: 'hint', title: 'El programa ya terminó', body: 'El LED debe encender y apagarse varias veces. Revisa que esas órdenes estén dentro de «while True:».' }
       : running
       ? { tone: 'hint', title: goal.title, body: goal.body }
-      : { tone: 'hint', title: 'El circuito está bien', body: goal.ready };
+      : { tone: 'hint', title: tour ? 'Ya conoces la placa' : 'El circuito está bien', body: goal.ready };
   } else if (running && !sim.loading && wired && goal.hands) notice = { tone: 'hint', title: goal.title, body: goal.body };
   else if (checked && wiringLeft !== -1 && (issues.every(isUnfinished) || bench.wires.length < lesson.solution.wires.length || bench.parts.length < lesson.solution.parts.length)) {
     notice = { tone: 'hint', title: `Te falta el paso ${wiringLeft + 1}`, body: lesson.steps[wiringLeft].text, showStep: wiringLeft };
@@ -175,16 +181,24 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   else if (floating) notice = { tone: 'hint', ...floatingHelp(lesson.board, floating) };
   else if (checked) notice = { tone: 'hint', title: 'Todavía falta algo', body: 'Compara tu circuito con los pasos de la lección.' };
 
+  const stepOf = (id: string) => lesson.steps.findIndex((s) => s.finds?.includes(id));
+  const pick = (id: string) => {
+    if (stepOf(id) === -1 || found.includes(id)) return;
+    setProgress((p) => ({ ...p, found: { ...p.found, [lesson.id]: [...(p.found[lesson.id] ?? []), id] } }));
+    setChecked(false); setBack(null);
+  };
   const show = (i: number) => { setGuide(i); setPane('circuito'); };
   const shownGuide = guide ?? (back !== null && back < RUN_STEP ? back : null);
   const guideItem = useMemo(() => {
     if (shownGuide === null) return null;
+    const { finds } = lesson.steps[shownGuide];
+    if (finds) return { parts: [], wires: [], places: finds };
     const left = missing(lesson, bench, shownGuide);
     const ids = left.length ? left : itemsOf(lesson.steps[shownGuide]);
     const wires = dressed({ parts: lesson.solution.parts, wires: lesson.solution.wires.map((w) => ({ ...w, tone: 0 })) });
     const signals = wires.filter((w) => wireRole(w) === 'signal');
     const mine = <T extends { id: string }>(xs: T[]) => xs.filter((x) => ids.includes(x.id)).map((x) => ({ ...x, id: `guia-${x.id}` }));
-    return { parts: mine(lesson.solution.parts), wires: mine(wires.map((w) => ({ ...w, tone: Math.max(0, signals.indexOf(w)) }))) };
+    return { parts: mine(lesson.solution.parts), wires: mine(wires.map((w) => ({ ...w, tone: Math.max(0, signals.indexOf(w)) }))), places: [] };
   }, [shownGuide, bench]);
 
   const broken = codeErrors.length > 0 || codeFail !== null;
@@ -195,7 +209,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
     : running ? { tone: 'ok', icon: 'play' as const, text: `Corriendo · ${clock(sim.tenths * 100)}` }
       : broken ? { tone: 'error', icon: 'alert' as const, text: codeFail ? 'No se pudo compilar' : 'Error en el código' }
       : wired ? { tone: '', icon: 'check' as const, text: 'Listo para ejecutar' }
-        : { tone: '', icon: 'chip' as const, text: 'Arma el circuito' };
+        : { tone: '', icon: 'chip' as const, text: tour ? 'Explora la placa' : 'Arma el circuito' };
   const paneName = (p: (typeof PANES)[number]) => (p.id === 'serial' ? ui.pane : p.name);
   const last = sim.lines.at(-1);
 
@@ -223,11 +237,12 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
           <p className={`status ${status.tone}`}><Icon name={status.icon} size={16} />{status.text}</p>
         </div>
         <Canvas
-          board={lesson.board} start={firstLeg(lesson.solution.parts[0])} pose={pose} bench={bench} onChange={change} onUndo={undo} tool={tool} setTool={setTool} carrying={carrying} setCarrying={setCarrying}
+          board={lesson.board} start={lesson.solution.parts[0] ? firstLeg(lesson.solution.parts[0]) : `${lesson.board}.${ui.lamp}`} pose={pose} bench={bench} onChange={change} onUndo={undo} tool={tool} setTool={setTool} carrying={carrying} setCarrying={setCarrying}
           running={running} controls={controls} setControl={setControl} angles={sim.angles}
           lit={lit} lamps={{ on: pinIsHigh(sim.levels, ui.lamp), tx: sim.tx }}
           theme={theme} isHigh={(pin) => running && pinIsHigh(sim.levels, pin)} onReset={() => { if (running) run(); }}
           danger={blocked ? danger?.part ?? null : null} guide={guideItem}
+          tour={tour ? { ask: finished || achieved ? null : lesson.steps[current].text, onPick: pick, solved: (id) => (found.includes(id) ? stepOf(id) : null) } : undefined}
         >
           {notice && <Notice data={notice} onShow={show} className={`floating${blocked ? ' always' : ''}`} />}
         </Canvas>
@@ -236,7 +251,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
           <span className="mono">{last ? <><time>{clock(last.ms)}</time> {last.text}</> : 'Sin datos todavía'}</span>
           {busy && <em><Icon name="play" size={16} />Corriendo</em>}
         </button>
-        <Drawer longLegLeft={pose.flipped} first={lesson.solution.parts.map(toolOf)} tool={tool} setTool={setTool} setCarrying={setCarrying} />
+        {!tour && <Drawer longLegLeft={pose.flipped} first={lesson.solution.parts.map(toolOf)} tool={tool} setTool={setTool} setCarrying={setCarrying} />}
       </main>
       <div className="right">
         <Editor
@@ -253,4 +268,5 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   );
 }
 const EMPTY = emptyBench();
+const NOTHING: string[] = [];
 const NO_ERRORS: CodeError[] = [];

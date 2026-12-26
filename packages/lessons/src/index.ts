@@ -7,6 +7,8 @@ export type Step = {
   text: string;
   /** Piezas o cables del circuito de la solución que se colocan en este paso. Sin ellos, el paso es ejecutar. */
   adds?: string | string[];
+  /** Partes de la placa: el paso queda hecho al tocar cualquiera de ellas. */
+  finds?: string[];
 };
 export type Help = { title: string; body: string; fix?: string; /** Paso cuya guía resuelve el problema. */ step?: number };
 export type Lesson = {
@@ -107,6 +109,7 @@ export const helpFor = (lesson: Lesson, i: Issue, c: Circuit): Help => {
   const extra = code === 'short' || code === 'resistor-bypassed';
   return { ...(!extra && first), ...h, title: fill(h.title), body: fill(h.body), fix: h.fix && fill(h.fix) };
 };
+export { uno01 } from './uno-01/lesson.ts';
 export { uno02 } from './uno-02/lesson.ts';
 export { uno03 } from './uno-03/lesson.ts';
 export { uno04 } from './uno-04/lesson.ts';

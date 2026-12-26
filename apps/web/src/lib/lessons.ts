@@ -1,12 +1,14 @@
 import type { BoardId } from '@learn-micro/core-circuit';
-import { esp3202, pico02, uno02, uno03, uno04, uno05, uno06, uno07, type Lesson } from '@learn-micro/lessons';
+import { esp3202, pico02, uno01, uno02, uno03, uno04, uno05, uno06, uno07, type Lesson } from '@learn-micro/lessons';
 import type { Program } from '@learn-micro/sim';
+import holaCode from '@learn-micro/lessons/uno-01/hola.ino?raw';
 import unoCode from '@learn-micro/lessons/uno-02/parpadeo.ino?raw';
 import semaforoCode from '@learn-micro/lessons/uno-03/semaforo.ino?raw';
 import botonCode from '@learn-micro/lessons/uno-04/boton.ino?raw';
 import brilloCode from '@learn-micro/lessons/uno-05/brillo.ino?raw';
 import distanciaCode from '@learn-micro/lessons/uno-06/distancia.ino?raw';
 import servoCode from '@learn-micro/lessons/uno-07/servo.ino?raw';
+import holaHex from '@learn-micro/lessons/uno-01/hola.hex?url';
 import parpadeoHex from '@learn-micro/lessons/uno-02/parpadeo.hex?url';
 import semaforoHex from '@learn-micro/lessons/uno-03/semaforo.hex?url';
 import botonHex from '@learn-micro/lessons/uno-04/boton.hex?url';
@@ -27,6 +29,7 @@ function once(url: string) {
 }
 const text = (url: string) => { const get = once(url); return () => get().then((b) => new TextDecoder().decode(b)); };
 export const LESSONS: Record<string, Entry> = {
+  'uno-01': { lesson: uno01, original: holaCode, ready: text(holaHex) },
   'uno-02': { lesson: uno02, original: unoCode, ready: text(parpadeoHex) },
   'uno-03': { lesson: uno03, original: semaforoCode, ready: text(semaforoHex) },
   'uno-04': { lesson: uno04, original: botonCode, ready: text(botonHex) },

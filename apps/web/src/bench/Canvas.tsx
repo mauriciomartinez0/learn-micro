@@ -4,6 +4,7 @@ import type { BenchWire } from '../lib/progress';
 import type { Theme } from '../panels/Settings';
 import { Flat } from './Flat';
 import { useBench, type BenchApi, type BenchProps } from './useBench';
+import { useTour, type Tour, type TourProps } from './useTour';
 
 export type ViewProps = {
   b: BenchApi;
@@ -13,7 +14,9 @@ export type ViewProps = {
   lamps: { on: boolean; tx: boolean };
   danger: string | null;
   /** Lo que falta poner en el paso que se está mostrando. */
-  guide: { parts: Part[]; wires: BenchWire[] } | null;
+  guide: { parts: Part[]; wires: BenchWire[]; places: string[] } | null;
+  /** Con él no se arma nada: se exploran las partes de la placa. */
+  tour: Tour | null;
 };
 export type SpaceProps = ViewProps & {
   theme: Theme;
@@ -22,7 +25,7 @@ export type SpaceProps = ViewProps & {
   onReset: () => void;
   onFail: () => void;
 };
-type Props = BenchProps & Omit<ViewProps, 'b'> & Omit<SpaceProps, keyof ViewProps | 'onFail'> & { children?: ReactNode };
+type Props = BenchProps & Omit<ViewProps, 'b' | 'tour'> & { tour?: TourProps } & Omit<SpaceProps, keyof ViewProps | 'onFail'> & { children?: ReactNode };
 
 // three.js pesa: solo se descarga al pasar a 3D.
 const Space = lazy(() => import('../space/Space').catch(() => ({ default: Unavailable })));
@@ -32,15 +35,18 @@ const KEY = 'learn-micro:vista';
 type Mode = '2D' | '3D';
 const readMode = (): Mode => { try { return localStorage.getItem(KEY) === '3D' ? '3D' : '2D'; } catch { return '2D'; } };
 
-export function Canvas({ lit, lamps, danger, guide, theme, isHigh, onReset, children, ...bench }: Props) {
+export function Canvas({ lit, lamps, danger, guide, tour: explore, theme, isHigh, onReset, children, ...bench }: Props) {
   const b = useBench(bench);
+  const tour = useTour(explore, bench.board, isHigh, onReset, bench.running);
   const [mode, setMode] = useState<Mode>(readMode);
   const [failed, setFailed] = useState(false);
   const show = (m: Mode) => {
     b.cancel(); setMode(m); setFailed(false);
     try { localStorage.setItem(KEY, m); } catch { /* sin almacenamiento */ }
   };
-  const view = { b, lit, lamps, danger, guide };
+  const view = { b, lit, lamps, danger, guide, tour };
+  const hint = tour ? tour.ask : b.hint;
+  const pointed = tour?.keys && tour.at ? tour.info(tour.at) : undefined;
   return (
     <div className="canvas" data-view={mode} data-board={b.board}>
       {mode === '2D' ? <Flat {...view} /> : (
@@ -48,7 +54,7 @@ export function Canvas({ lit, lamps, danger, guide, theme, isHigh, onReset, chil
           <Space {...view} theme={theme} isHigh={isHigh} onReset={onReset} onFail={() => { show('2D'); setFailed(true); }} />
         </Suspense>
       )}
-      <p id="cursor-tapete" className="sr-only" aria-live="polite">{b.cursorText}</p>
+      <p id="cursor-tapete" className="sr-only" aria-live="polite">{tour ? pointed && `${pointed.title}. ${pointed.body}` : b.cursorText}</p>
       {b.selWire && !b.drag?.moved && (
         <div className="item-menu for-wire">
           {b.selWire.bends && <button onClick={() => b.straighten(b.selWire!.id)}>Enderezar</button>}
@@ -58,7 +64,7 @@ export function Canvas({ lit, lamps, danger, guide, theme, isHigh, onReset, chil
       <div className="view-switch" role="group" aria-label="Vista del circuito">
         {(['2D', '3D'] as const).map((m) => <button key={m} aria-pressed={mode === m} onClick={() => show(m)}>{m}</button>)}
       </div>
-      <p className="toast" role="status" data-empty={!(b.hint || failed) || undefined}>{failed ? 'Este navegador no puede mostrar la vista 3D' : b.hint}</p>
+      <p className="toast" role="status" data-empty={!(hint || failed) || undefined}>{failed ? 'Este navegador no puede mostrar la vista 3D' : hint}</p>
       {children}
     </div>
   );

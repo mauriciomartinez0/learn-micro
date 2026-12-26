@@ -22,7 +22,7 @@ const LESSON_ART: Record<string, () => React.JSX.Element> = {
 const BoardArt = ({ id }: { id: string }) => { const { box, Art } = BOARD_ART[id]; return <svg viewBox={box} aria-hidden="true"><Art /></svg>; };
 
 /** ¿Hay algo empezado en esa lección? */
-const started = (p: Progress, id: string) => id in p.code || !!(p.benches[id]?.parts.length || p.benches[id]?.wires.length);
+const started = (p: Progress, id: string) => id in p.code || !!(p.found[id]?.length || p.benches[id]?.parts.length || p.benches[id]?.wires.length);
 
 function LessonCard({ route, index, progress }: { route: Route; index: number; progress: Progress }) {
   const { title, detail } = route.lessons[index];

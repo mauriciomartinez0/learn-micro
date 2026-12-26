@@ -19,6 +19,11 @@ type BoardProps = { on: boolean; tx: boolean };
 const Uno = memo(({ on, tx }: BoardProps) => (
   <g>
     <UnoArt />
+    <g>
+      <rect x={205} y={516} width={18} height={9} fill="#c3cbce" />
+      {[199, 211, 223].map((x) => <rect key={x} x={x} y={542} width={5} height={9} fill="#c3cbce" />)}
+      <rect x={196} y={524} width={36} height={19} rx={1} fill="#1c2225" />
+    </g>
     <g className="pin-label">
       {PINS.uno.map((p) => (p.y === HEADER_TOP
         ? <text key={p.id} transform={`translate(${p.x + 3} 368) rotate(-90)`} textAnchor="end">{pinLabel(p.id)}</text>
@@ -26,6 +31,7 @@ const Uno = memo(({ on, tx }: BoardProps) => (
     </g>
     <text x={401} y={451} className="board-name">UNO</text>
     <g className="led-label">
+      {on && <circle cx={340.5} cy={401.4} r={10} fill="#ffc928" opacity={0.4} />}
       <rect x={336} y={398.4} width={9} height={6} fill={on ? '#ffc928' : '#e7ecee'} /><text x={347.6} y={404}>L</text>
       <rect x={336.6} y={425.5} width={8} height={5} fill={tx ? '#ffc928' : '#e7ecee'} /><text x={347.6} y={431}>TX</text>
       <rect x={336.6} y={439.5} width={8} height={5} fill="#e7ecee" /><text x={347.6} y={445}>RX</text>

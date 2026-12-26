@@ -1,4 +1,5 @@
-import { LED_COLORS, parsePin, type Circuit, type Part, type Point, type Wire } from '@learn-micro/core-circuit';
+import { LED_COLORS, parsePin, type BoardId, type Circuit, type Part, type Point, type Wire } from '@learn-micro/core-circuit';
+import { placeOf } from '../bench/places';
 import { fits, isPoint, isRigid, onMat } from '../bench/points';
 import { MAX_CODE } from './compile';
 
@@ -7,11 +8,11 @@ export type XY = { x: number; y: number };
 export type BenchWire = Wire & { tone: number; bends?: XY[] };
 export const MAX_BENDS = 12;
 export type Bench = { parts: Part[]; wires: BenchWire[] };
-export type Progress = { version: 1; done: string[]; benches: Record<string, Bench>; /** Programas cambiados por el estudiante. */ code: Record<string, string> };
+export type Progress = { version: 1; done: string[]; benches: Record<string, Bench>; /** Programas cambiados por el estudiante. */ code: Record<string, string>; /** Partes de la placa que ya encontró, en las lecciones que lo piden. */ found: Record<string, string[]> };
 
 const KEY = 'learn-micro';
 export const emptyBench = (): Bench => ({ parts: [], wires: [] });
-export const empty = (): Progress => ({ version: 1, done: [], benches: {}, code: {} });
+export const empty = (): Progress => ({ version: 1, done: [], benches: {}, code: {}, found: {} });
 
 const inBench = (lesson: string) => (p: unknown): p is Point => isPoint(p) && (parsePin(p)?.board ?? lesson.split('-')[0]) === lesson.split('-')[0];
 const isOhms = (n: unknown) => typeof n === 'number' && n > 0;
@@ -51,6 +52,12 @@ export function readProgress(raw: unknown): { progress: Progress; clean: boolean
   }
   for (const [id, c] of entries(r.code)) {
     if (LESSON.test(id) && typeof c === 'string' && c.length <= MAX_CODE) progress.code[id] = c; else clean = false;
+  }
+  for (const [id, f] of entries(r.found)) {
+    if (!LESSON.test(id) || !Array.isArray(f)) { clean = false; continue; }
+    const board = id.split('-')[0] as BoardId;
+    progress.found[id] = [...new Set(f)].filter((x) => typeof x === 'string' && placeOf(board, x));
+    if (progress.found[id].length !== f.length) clean = false;
   }
   return { progress, clean };
 }

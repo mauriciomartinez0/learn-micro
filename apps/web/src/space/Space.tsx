@@ -5,8 +5,10 @@ import { Icon } from '../art/icons';
 import { LED_ART } from '../art/led';
 import { HOLES, nearest, pinAt, spot } from '../bench/points';
 import { ItemMenu, menuHalf, type SpaceProps } from '../bench/Canvas';
+import { InfoCard } from '../bench/InfoCard';
+import { isPin, placeAt, placeOf } from '../bench/places';
 import { boardPart, PARTS, partInfo, partName, spotInfo, wireInfo, type Info } from './info';
-import { at, buildCursor, buildDanger, buildHandle, buildPart, buildPending, buildRing, buildStrip, buildWire, fade, GRIP, partCorners, partTop, surfaceY, topOf, wirePath3, Y } from './models';
+import { at, buildCursor, buildDanger, buildFrame, buildHandle, buildPart, buildPending, buildRing, buildStrip, buildWire, fade, GRIP, partCorners, partTop, surfaceY, topOf, wirePath3, Y } from './models';
 import { Stage, type Hit } from './Stage';
 
 /** Nombres fijos: qué se señala y dónde se cuelga la etiqueta. */
@@ -27,7 +29,7 @@ const NAMES: Record<BoardId, [string, number, number, number][]> = {
 type Tip = { key: string; info: Info; spot?: Point };
 type Move = { mode: 'orbit' | 'pan'; x: number; y: number; moved: boolean; tip: Tip | null; reset: boolean };
 
-export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onReset, onFail }: SpaceProps) {
+export default function Space({ b, lit, lamps, danger, guide, tour, theme, isHigh, onReset, onFail }: SpaceProps) {
   const { bench, drag, sel, selWire, selected } = b;
   const host = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
@@ -43,7 +45,7 @@ export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onR
   useEffect(() => {
     const el = host.current!;
     let s: Stage;
-    try { s = new Stage(el, b.board); } catch { onFail(); return; }
+    try { s = new Stage(el, b.board, !!tour); } catch { onFail(); return; }
     stage.current = s;
     let entered = false;
     const ro = new ResizeObserver(() => {
@@ -102,6 +104,7 @@ export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onR
       for (const p of guide?.parts ?? []) slot(p.id, p, () => fade(buildPart(p), 0.6));
       for (const w of guide?.wires ?? []) slot(w.id, w, () => fade(buildWire(w, colors), 0.6));
       [...(guide?.parts ?? []).flatMap(terminals), ...(guide?.wires ?? []).flatMap((w) => [w.from, w.to])].forEach((t, i) => slot(`g${i}`, t, () => buildRing(t)));
+      for (const id of guide?.places ?? []) { const p = placeOf(b.board, id); if (p) slot(`sitio-${id}`, id, () => (isPin(id) ? buildRing(id) : buildFrame(p))); }
       if (dangerPart) slot('peligro', dangerPart, () => buildDanger(partTop(dangerPart).add(new Vector3(0, -24, 0))));
       if (strip) slot('tira', strip, () => buildStrip(strip));
       if (b.keys) slot('cursor', b.cursor, () => buildCursor(b.cursor));
@@ -113,8 +116,9 @@ export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onR
   const litLed = bench.parts.find((p) => p.kind === 'led' && lit(p.id) > 0);
   const level = litLed ? Math.ceil(lit(litLed.id) * 10) / 10 : 0;
   useEffect(() => { stage.current?.lights(lamps.on, lamps.tx, litLed ? partTop(litLed).add(new Vector3(0, -10, 14)) : null, level, litLed?.kind === 'led' ? LED_ART[ledColor(litLed)].on3 : undefined); }, [lamps.on, lamps.tx, litLed, level]);
-  const shownTip: Tip | null = busy ? null : b.keys ? { key: b.cursor, spot: b.cursor, info: spotInfo(b.cursor, high(b.cursor)) } : tip;
-  useEffect(() => { stage.current?.tint(busy || b.keys ? null : tip?.key ?? null); }, [tip?.key, busy, b.keys]);
+  const walked = tour?.keys && tour.at ? { key: tour.at, info: tour.info(tour.at)! } : null;
+  const shownTip: Tip | null = busy ? null : walked ?? (b.keys ? { key: b.cursor, spot: b.cursor, info: spotInfo(b.cursor, high(b.cursor)) } : tip);
+  useEffect(() => { stage.current?.tint(busy || b.keys ? null : walked?.key ?? tip?.key ?? null); }, [walked?.key, tip?.key, busy, b.keys]);
 
   function high(p: Point) { return isGpio(p) && isHigh(parsePin(p)!.pin); }
   function about(part: Part) { return partInfo(part, part.kind === 'led' ? lit(part.id) : part.kind === 'servo' ? b.angle(part.id) : b.value(part), b.running); }
@@ -135,6 +139,9 @@ export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onR
       if (hole) return { key: hole.id, spot: hole.id, info: spotInfo(hole.id, false) };
       return z > 163 && z < 177 && x > 213 && x < 477 ? { key: 'canal', info: PARTS.canal } : { key: 'proto', info: PARTS.proto };
     }
+    // Al explorar, las luces pequeñas se aciertan aunque se toque un poco al lado.
+    const close = tour && hit.info === 'pcb' ? placeAt(b.board, { x, y: z }, 9) : null;
+    if (close && close !== 'pcb' && !isPin(close)) return { key: close, info: boardPart(b.board, close)! };
     const info = hit.info && boardPart(b.board, hit.info);
     return info ? { key: hit.info!, info } : null;
   }
@@ -157,6 +164,7 @@ export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onR
       Object.assign(menu.current.style, { left: `${Math.min(w - half, Math.max(half, p.x))}px`, top: `${Math.min(h - 8, Math.max(56, p.y))}px` });
     }
     if (card.current && b.keys) { const p = s.project(at(spot(b.cursor), topOf(b.cursor))); putCard(p.x, p.y); }
+    if (card.current && walked && tour?.place) { const { x, y, w, h, top } = tour.place; const p = s.project(new Vector3(x + w / 2, top, y + h / 2)); putCard(p.x, p.y); }
     if (names.current) {
       const tags = [...names.current.children] as HTMLElement[];
       const placed: { x: number; y: number; w: number; h: number }[] = [];
@@ -187,7 +195,7 @@ export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onR
     el.style.transform = `translate(${Math.max(8, left)}px, ${Math.max(8, top)}px)`;
   };
   const mouse = useRef({ x: 0, y: 0 });
-  useLayoutEffect(() => { if (stage.current) stage.current.onDraw = float; float(); if (!b.keys) putCard(mouse.current.x, mouse.current.y); });
+  useLayoutEffect(() => { if (stage.current) stage.current.onDraw = float; float(); if (!b.keys && !walked) putCard(mouse.current.x, mouse.current.y); });
 
   const track = (e: { clientX: number; clientY: number }) => { const r = host.current!.getBoundingClientRect(); mouse.current = { x: e.clientX - r.left, y: e.clientY - r.top }; };
   const point = (e: PointerEvent) => {
@@ -209,7 +217,7 @@ export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onR
     if (e.button !== 0 || e.shiftKey) { move.current = { ...start, mode: 'pan' }; return; }
     const hit = s.hit(e);
     const wire = b.wires.find((w) => w.id === hit?.item) ?? (hit?.handle?.startsWith('bend') ? selWire : undefined);
-    const took = b.press({
+    const took = !tour && b.press({
       at: s.surface(e, hit), grab: s.plane(e, wire ? Y.wire : hit?.zone ? GRIP[hit.zone] : Y.proto), zone: hit?.zone ?? null, reach: (e.pointerType === 'touch' ? 14 : 9) / Math.min(1, s.scale), item: hit?.item ?? null, handle: hit?.handle ?? null,
       path: wire && wirePath3(wire),
     });
@@ -261,7 +269,7 @@ export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onR
     if (!m) { b.release(point(e)); return; }
     if (m.moved || m.mode === 'pan') return;
     b.deselect();
-    if (m.reset) onReset();
+    if (tour) { if (m.tip) tour.pick(m.tip.key); tour.focus(false); } else if (m.reset) onReset();
     // Al tocar no hay cursor que pasar por encima: la ficha sale con el toque.
     track(e);
     setTip(m.tip);
@@ -270,34 +278,34 @@ export default function Space({ b, lit, lamps, danger, guide, theme, isHigh, onR
     const s = stage.current;
     if (!s || e.target !== host.current) return;
     const k = e.key.toLowerCase();
-    if (e.ctrlKey || e.metaKey || e.altKey) { b.key(e); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) { if (!tour) b.key(e); return; }
     if (k === 'q') s.rotate(-Math.PI / 4);
     else if (k === 'e') s.rotate(Math.PI / 4);
     else if (k === '+' || k === '=') s.zoom(1.25, true);
     else if (k === '-') s.zoom(0.8, true);
-    else { b.key(e, s.turn); return; }
+    else { if (tour) tour.key(e); else b.key(e, s.turn); return; }
     e.preventDefault();
   };
 
   return (
     <div
       className="space" ref={host} tabIndex={0} role="application" data-bench data-tool={b.tool ?? (b.wireFrom ? 'wire' : undefined)}
-      aria-label="Tapete de trabajo en 3D. Flechas para moverte entre agujeros y pines, Enter para poner una pieza o un cable, Suprimir para quitar, G para girar el LED, Mayúsculas y flechas para mover la pieza elegida, Q y E para girar la vista, más y menos para acercarla."
+      aria-label={tour ? 'Placa en 3D para explorar. Flechas para pasar de una parte a otra, Enter para elegirla, Q y E para girar la vista, más y menos para acercarla.' : "Tapete de trabajo en 3D. Flechas para moverte entre agujeros y pines, Enter para poner una pieza o un cable, Suprimir para quitar, G para girar el LED, Mayúsculas y flechas para mover la pieza elegida, Q y E para girar la vista, más y menos para acercarla."}
       aria-describedby="cursor-tapete" style={{ cursor }}
       onPointerDown={down} onPointerMove={moveTo} onPointerUp={up}
       onPointerCancel={(e) => { fingers.current.delete(e.pointerId); move.current = null; b.cancel(); }}
       onPointerLeave={(e) => { if (e.pointerType !== 'touch' && !fingers.current.size) { setTip(null); if (!b.carrying) b.setHover(null); } }}
-      onContextMenu={(e) => e.preventDefault()} onKeyDown={key} onBlur={() => b.setKeys(false)}
-      onFocus={(e) => { if (e.target === e.currentTarget) b.setKeys(e.currentTarget.matches(':focus-visible')); }}
+      onContextMenu={(e) => e.preventDefault()} onKeyDown={key} onBlur={() => { if (tour) tour.focus(false); else b.setKeys(false); }}
+      onFocus={(e) => { if (e.target === e.currentTarget) (tour ?? { focus: b.setKeys }).focus(e.currentTarget.matches(':focus-visible')); }}
     >
       {showNames && !busy && (
         <div className="names" ref={names} aria-hidden="true">
-          {NAMES[b.board].map(([name, x, y, z]) => <span key={name} data-at={`${x},${y},${z}`}>{name}</span>)}
+          {NAMES[b.board].filter(([name]) => !tour || name !== 'Protoboard').map(([name, x, y, z]) => <span key={name} data-at={`${x},${y},${z}`}>{name}</span>)}
           {bench.parts.map((p) => { const v = partTop(p); return <span key={p.id} data-at={`${v.x},${v.y},${v.z}`}>{partName(p)}</span>; })}
         </div>
       )}
       {sel && !drag?.moved && <div className="menu-anchor" ref={menu}><ItemMenu b={b} /></div>}
-      {live && !sel && !selWire && <div className="info-card" ref={card} role={b.keys ? 'status' : undefined}><strong>{live.title}</strong><p>{live.body}</p></div>}
+      {live && !sel && !selWire && <InfoCard info={live} solved={tour?.solved(shownTip!.key)} live={b.keys} ref={card} />}
       <div className="zoom" role="group" aria-label="Cámara">
         <button aria-label="Girar a la izquierda" title="Girar a la izquierda (Q)" onClick={() => stage.current?.rotate(-Math.PI / 4)}><Icon name="reset" /></button>
         <button aria-label="Girar a la derecha" title="Girar a la derecha (E)" onClick={() => stage.current?.rotate(Math.PI / 4)}><span className="mirror"><Icon name="reset" /></span></button>

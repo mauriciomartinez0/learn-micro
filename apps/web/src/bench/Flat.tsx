@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { parsePin, terminals, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
 import { Icon } from '../art/icons';
 import type { Bench, BenchWire, XY } from '../lib/progress';
+import { InfoCard } from './InfoCard';
+import { placeAt, placeOf, type Place } from './places';
 import { spot } from './points';
 import { BoardView, PartView, PinTags, Protoboard, WireTag, WireView, partBox, tagShifts, pendingPath, plugBox, wirePoints, wireRole, type Now } from './pieces';
 import type { Drag, Zone } from './useBench';
@@ -15,6 +17,11 @@ const FRAMES: Record<BoardId, { x: number; y: number; w: number; h: number }> = 
   pico: { x: 462, y: 215, w: 520, h: 350 },
 };
 
+/** Al explorar no hay protoboard: la placa se ve más grande. */
+const ALONE: Partial<typeof FRAMES> = { uno: { x: 352, y: 494, w: 444, h: 304 } };
+/** Lo que se deja libre al explorar: arriba los botones de la vista, abajo lo que pide el paso. */
+const CLEAR = { top: 60, bottom: 72 };
+
 /** Hace sitio a lo que sobresale: el sensor por arriba, el servo por un lado y los cables que rodean la placa. */
 function frameFor(board: BoardId, { parts, wires }: Bench) {
   const f = FRAMES[board];
@@ -26,9 +33,10 @@ function frameFor(board: BoardId, { parts, wires }: Bench) {
   return { x: (edges.l + edges.r) / 2, y: (edges.t + edges.b) / 2, w: edges.r - edges.l, h: edges.b - edges.t };
 }
 
-export function Flat({ b, lit, lamps, danger, guide }: ViewProps) {
+export function Flat({ b, lit, lamps, danger, guide, tour }: ViewProps) {
   const { bench, wires, drag, selected, sel, selWire, tool, wireFrom } = b;
-  const frame = useMemo(() => frameFor(b.board, bench), [b.board, bench]);
+  const alone = !!tour;
+  const frame = useMemo(() => (alone && ALONE[b.board]) || frameFor(b.board, bench), [b.board, bench, alone]);
   const tall = bench.parts.some((p) => p.kind === 'sonar');
   const peeks = bench.parts.some((p) => p.kind === 'led' && partBox(p).y < 60);
   const Board = BoardView[b.board];
@@ -40,12 +48,18 @@ export function Flat({ b, lit, lamps, danger, guide }: ViewProps) {
   const [pan, setPan] = useState<{ x: number; y: number; view: View; moved: boolean } | null>(null);
 
   const fit = useCallback((w: number, h: number) => {
+    if (alone) {
+      const room = h - CLEAR.top - CLEAR.bottom;
+      const k = Math.min(1.5, w / frame.w, room / frame.h);
+      setView({ k, x: w / 2 - frame.x * k, y: CLEAR.top + room / 2 - frame.y * k });
+      return;
+    }
     // El sensor llega hasta el borde: se deja una franja arriba para su menú y el interruptor 2D/3D.
     // Un LED alto solo la necesita en el móvil, donde el interruptor queda encima del protoboard.
     const band = tall ? 56 : peeks && w < 600 ? 68 : 0;
     const k = Math.min(1, w / frame.w, (h - band) / frame.h);
     setView({ k, x: w / 2 - frame.x * k, y: Math.max(band, (h - frame.h * k) / 2) - (frame.y - frame.h / 2) * k });
-  }, [frame, tall, peeks]);
+  }, [frame, alone, tall, peeks]);
   useLayoutEffect(() => {
     const el = box.current!;
     const ro = new ResizeObserver(() => {
@@ -94,15 +108,16 @@ export function Flat({ b, lit, lamps, danger, guide }: ViewProps) {
     svg.current!.setPointerCapture(e.pointerId);
     const at = world(e);
     const el = e.target as Element;
-    const took = b.press({
+    const took = !tour && b.press({
       at, grab: at, reach: (e.pointerType === 'touch' ? 14 : 9) / Math.min(1, view.k),
       item: el.closest('[data-item]')?.getAttribute('data-item') ?? null, handle: el.closest('[data-handle]')?.getAttribute('data-handle') ?? null,
       zone: (el.closest('[data-zone]')?.getAttribute('data-zone') ?? null) as Zone | null,
     });
     if (!took) setPan({ x: e.clientX, y: e.clientY, view, moved: false });
   };
+  const sense = (e: PointerEvent) => placeAt(b.board, world(e), (e.pointerType === 'touch' ? 9 : 5) / Math.min(1, view.k));
   const move = (e: PointerEvent<SVGSVGElement>) => {
-    b.dragTo(world(e));
+    if (tour) { if (!pan && e.pointerType !== 'touch') tour.point(sense(e)); } else b.dragTo(world(e));
     if (!pan) return;
     const moved = pan.moved || Math.hypot(e.clientX - pan.x, e.clientY - pan.y) >= 4;
     setPan({ ...pan, moved });
@@ -112,8 +127,26 @@ export function Flat({ b, lit, lamps, danger, guide }: ViewProps) {
     }
   };
   const up = (e: PointerEvent<SVGSVGElement>) => {
-    if (pan) { if (!pan.moved) b.deselect(); setPan(null); } else b.release(world(e));
+    if (pan) {
+      if (!pan.moved) { b.deselect(); const id = tour && sense(e); if (id) tour.pick(id); else tour?.point(null); }
+      setPan(null);
+    } else b.release(world(e));
   };
+
+  // La ficha va al lado de lo que explica, sin taparlo.
+  const card = useRef<HTMLDivElement>(null);
+  const place = tour?.place;
+  const about = tour?.at ? tour.info(tour.at) : undefined;
+  useLayoutEffect(() => {
+    const el = card.current;
+    if (!el || !place) return;
+    const [l, t, r, d] = [place.x * view.k + view.x, place.y * view.k + view.y, (place.x + place.w) * view.k + view.x, (place.y + place.h) * view.k + view.y];
+    const [w, h] = [el.offsetWidth, el.offsetHeight];
+    const side = r + 12 + w <= size.w - 8 ? r + 12 : l - 12 - w >= 8 ? l - 12 - w : null;
+    const x = side ?? Math.min(size.w - w - 8, Math.max(8, (l + r - w) / 2));
+    const y = side !== null ? (t + d - h) / 2 : t - 12 - h >= 8 ? t - 12 - h : d + 12;
+    el.style.transform = `translate(${x}px, ${Math.min(size.h - h - 56, Math.max(8, y))}px)`;
+  });
 
   const dangerPart = bench.parts.find((p) => p.id === danger);
   const anchor = sel && partBox(sel);
@@ -132,12 +165,13 @@ export function Flat({ b, lit, lamps, danger, guide }: ViewProps) {
     <div className="flat" ref={box}>
       <svg
         ref={svg} data-bench width={size.w} height={size.h} tabIndex={0} role="application"
-        aria-label="Tapete de trabajo. Flechas para moverte entre agujeros y pines, Enter para poner una pieza o un cable, Suprimir para quitar, G para girar el LED o la resistencia, Mayúsculas y flechas para mover la pieza elegida."
+        aria-label={tour ? 'Placa para explorar. Flechas para pasar de una parte a otra, Enter para elegirla.' : "Tapete de trabajo. Flechas para moverte entre agujeros y pines, Enter para poner una pieza o un cable, Suprimir para quitar, G para girar el LED o la resistencia, Mayúsculas y flechas para mover la pieza elegida."}
         aria-describedby="cursor-tapete"
-        data-running={b.running || undefined} data-tool={tool ?? (wireFrom ? 'wire' : undefined)}
+        data-running={b.running || undefined} data-tool={tool ?? (wireFrom ? 'wire' : undefined)} data-tour={!!tour || undefined}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { b.cancel(); setPan(null); }}
-        onPointerLeave={() => !b.carrying && b.setHover(null)} onKeyDown={(e) => b.key(e)} onBlur={() => b.setKeys(false)}
-        onFocus={(e) => b.setKeys(e.currentTarget.matches(':focus-visible'))}
+        onPointerLeave={(e) => { if (tour) { if (e.pointerType !== 'touch') tour.point(null); } else if (!b.carrying) b.setHover(null); }}
+        onKeyDown={(e) => { if (tour) tour.key(e); else b.key(e); }} onBlur={() => { if (tour) tour.focus(false); else b.setKeys(false); }}
+        onFocus={(e) => (tour ?? { focus: b.setKeys }).focus(e.currentTarget.matches(':focus-visible'))}
       >
         <defs>
           <pattern id="cuadricula" width={28} height={28} patternUnits="userSpaceOnUse" patternTransform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
@@ -151,7 +185,7 @@ export function Flat({ b, lit, lamps, danger, guide }: ViewProps) {
         <rect width="100%" height={12} fill="url(#regla-x)" />
         <rect width={12} height="100%" fill="url(#regla-y)" />
         <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
-          <Protoboard />
+          {!tour && <Protoboard />}
           <Board on={lamps.on} tx={lamps.tx} />
           {bench.parts.filter(isFlat).map(item)}
           {wires.map((w) => <g key={w.id} data-item={w.id} className="item" opacity={away(w)}><WireView wire={b.live(w)} selected={w.id === selected} /></g>)}
@@ -160,6 +194,8 @@ export function Flat({ b, lit, lamps, danger, guide }: ViewProps) {
           {bench.parts.filter((p) => !isFlat(p)).sort((p, q) => partBox(p).y - partBox(q).y).map(item)}
           {selWire && !tool && !wireFrom && <WireHandles wire={b.live(selWire)} />}
           {sel?.kind === 'resistor' && !tool && !(drag?.moved) && (['a', 'b'] as const).map((leg) => <Handle key={leg} id={`leg:${leg}`} x={spot(sel[leg]).x} y={spot(sel[leg]).y} />)}
+          {place && place.id !== 'pcb' && <rect className="place" {...framed(place)} />}
+          {guide?.places.map((id) => placeOf(b.board, id)).map((p) => p && <g key={p.id} className="guide" pointerEvents="none"><rect className="place ring" {...framed(p)} /></g>)}
           {guide && <Guide {...guide} shifts={shifts} />}
           {dangerPart && (() => { const p = partBox(dangerPart); return <circle className="danger-ring" cx={p.x + p.w / 2} cy={p.y + Math.min(47, p.h / 2)} r={dangerPart.kind === 'sonar' ? 84 : 44} />; })()}
           {b.ghost && <g opacity={b.free(b.ghost, b.ghost.id) ? 0.65 : 0.25} pointerEvents="none"><PartView part={b.ghost} />{terminals(b.ghost).map((t) => <Ring key={t} at={t} />)}</g>}
@@ -174,6 +210,7 @@ export function Flat({ b, lit, lamps, danger, guide }: ViewProps) {
           top: Math.max(52, anchor.y * view.k + view.y),
         }} />
       )}
+      {about && place && <InfoCard info={about} solved={tour!.solved(place.id)} ref={card} />}
       <div className="zoom" role="group" aria-label="Zoom del tapete">
         <button aria-label="Acercar" onClick={() => zoom(1.25)}><Icon name="plus" /></button>
         <button aria-label="Alejar" onClick={() => zoom(0.8)}><Icon name="minus" /></button>
@@ -182,6 +219,8 @@ export function Flat({ b, lit, lamps, danger, guide }: ViewProps) {
     </div>
   );
 }
+
+const framed = ({ x, y, w, h }: Place) => ({ x: x - 2, y: y - 2, width: w + 4, height: h + 4, rx: 4 });
 
 /** Van pegadas al protoboard: los cables les pasan por encima. */
 const isFlat = (p: Part) => p.kind === 'resistor' || p.kind === 'button';

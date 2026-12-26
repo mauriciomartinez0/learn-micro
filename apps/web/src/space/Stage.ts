@@ -1,5 +1,5 @@
 import {
-  CanvasTexture, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshLambertMaterial, Object3D, PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry,
+  Box3, CanvasTexture, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry,
   PointLight, Raycaster, RepeatWrapping, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import type { BoardId } from '@learn-micro/core-circuit';
@@ -11,9 +11,11 @@ type Pose = { az: number; pol: number; dist: number; x: number; z: number };
 export type Hit = { item: string | null; handle: string | null; info: string | null; zone: Zone | null; point: Vector3 };
 
 const HOME = { az: -0.42, pol: 0.86 };
-/** Altura del punto al que mira la cámara. */
 /** Color del LED de cada placa. */
 const LAMP: Record<BoardId, string> = { uno: '#ffb000', esp32: '#2f9bff', pico: '#a8ff3c' };
+/** Lo que se aclara al señalar. */
+const HOT = new Color('#3a3420');
+/** Altura del punto al que mira la cámara. */
 const TARGET_Y = 20;
 const FOV = 26;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -34,6 +36,7 @@ export class Stage {
   private extra = '';
   private middle: Vector3;
   private floor: Mesh<PlaneGeometry, MeshLambertMaterial>;
+  private halo: Mesh;
   private lamp = new PointLight('#ff5a4d', 0, 420, 1);
   private world = new Group();
   private slots = new Map<string, { sig: string; object: Object3D; used: boolean }>();
@@ -46,9 +49,10 @@ export class Stage {
   private hot: string | null = null;
   private calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  constructor(host: HTMLElement, private kind: BoardId) {
+  /** `alone`: solo la placa, sin el protoboard. */
+  constructor(host: HTMLElement, private kind: BoardId, alone = false) {
     this.board = BUILD[kind](this.prints);
-    const { x, z, top } = this.board.frame;
+    const { x, z, top } = (alone && this.board.alone) || this.board.frame;
     this.corners = this.base = x.flatMap((a) => [0, top].flatMap((b) => z.map((c) => new Vector3(a, b, c))));
     this.middle = new Vector3((x[0] + x[1]) / 2, TARGET_Y, (z[0] + z[1]) / 2);
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
@@ -74,7 +78,9 @@ export class Stage {
     this.floor.rotation.x = -Math.PI / 2;
     this.floor.receiveShadow = true;
     this.floor.raycast = () => {};
-    this.world.add(this.board.group, buildProto(this.prints));
+    this.halo = this.buildHalo();
+    this.world.add(this.board.group, this.halo);
+    if (!alone) this.world.add(buildProto(this.prints));
     this.scene.add(new HemisphereLight('#fff', '#9fb8b0', 1.75), sun, sun.target, this.floor, this.lamp, this.world);
     this.paint();
     void this.prints.fonts().then(() => this.invalidate());
@@ -144,11 +150,32 @@ export class Stage {
     this.invalidate();
   }
   lights(on: boolean, tx: boolean, led: Vector3 | null, level = 1, color = '#ff5a4d') {
-    this.board.lamps.l.emissive.set(on ? LAMP[this.kind] : '#000');
-    this.board.lamps.tx?.emissive.set(tx ? '#ffb000' : '#000');
+    this.shine(this.board.lamps.l, on, LAMP[this.kind]);
+    if (this.board.lamps.tx) this.shine(this.board.lamps.tx, tx, '#ffb000');
+    this.halo.visible = on;
     this.lamp.intensity = led ? 150 * level : 0;
     if (led) { this.lamp.position.copy(led); this.lamp.color.set(color); }
     this.invalidate();
+  }
+  /** Enciende una luz de la placa, también mientras se la señala. */
+  private shine(m: MeshLambertMaterial, on: boolean, color: string) {
+    m.userData.base ??= m.color.getHex();
+    m.color.set(on ? color : m.userData.base);
+    const glow = new Color(on ? color : '#000');
+    if (m.userData.hot) { m.userData.rest = glow.getHex(); glow.add(HOT); }
+    m.emissive.copy(glow);
+  }
+  /** Resplandor del LED de la placa: es tan pequeño que solo con el color casi no se ve. */
+  private buildHalo() {
+    const box = new Box3();
+    this.board.group.traverse((o) => { if ((o as Mesh).material === this.board.lamps.l) box.setFromObject(o); });
+    const size = box.getSize(new Vector3());
+    const disc = new Mesh(new CircleGeometry(Math.max(size.x, size.z) * 1.3, 32), new MeshBasicMaterial({ color: LAMP[this.kind], transparent: true, opacity: 0.45, depthWrite: false }));
+    disc.rotation.x = -Math.PI / 2;
+    box.getCenter(disc.position).setY(box.max.y + 0.5);
+    disc.raycast = () => {};
+    disc.visible = false;
+    return disc;
   }
   /** Aclara la pieza que se está señalando. */
   tint(key: string | null) {
@@ -162,7 +189,7 @@ export class Stage {
       for (const m of [mats].flat()) {
         if (!(m instanceof MeshLambertMaterial) || !!m.userData.hot === on) continue;
         if (on) m.userData.rest = m.emissive.getHex();
-        m.emissive.set(on ? new Color(m.userData.rest).add(new Color('#3a3420')) : m.userData.rest);
+        m.emissive.set(on ? new Color(m.userData.rest).add(HOT) : m.userData.rest);
         m.userData.hot = on;
       }
     });

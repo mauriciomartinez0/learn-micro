@@ -8,6 +8,7 @@ import { LED_ART } from '../art/led';
 import type { BenchWire } from '../lib/progress';
 import { ESP32, HOLES, PICO, PINS, PITCH, POT, SIDE, SWEEP, knobAt, pinLabel, spot } from '../bench/points';
 import { servoSide, wireRole } from '../bench/pieces';
+import type { Place } from '../bench/places';
 
 /**
  * Modelos propios, en las mismas coordenadas del tapete: x a la derecha, z hacia abajo del dibujo, y hacia arriba.
@@ -106,11 +107,14 @@ const HEADERS: { x: number; z: number; pins: (Point | null)[] }[] = [
   { x: 454, z: 617, pins: ['A0', 'A1', 'A2', 'A3', 'A4', 'A5'] },
 ];
 
+type Frame = { x: [number, number]; z: [number, number]; top: number };
 export type Board = {
   group: Group;
   lamps: { l: MeshLambertMaterial; tx?: MeshLambertMaterial };
   /** Lo que siempre debe caber en pantalla, con el protoboard: de dónde a dónde en el tapete, y su altura. */
-  frame: { x: [number, number]; z: [number, number]; top: number };
+  frame: Frame;
+  /** Lo mismo, sin el protoboard. */
+  alone?: Frame;
 };
 function buildUno(prints: Prints): Board {
   const group = new Group();
@@ -195,7 +199,7 @@ function buildUno(prints: Prints): Board {
   lamps.on.emissive.set('#3f7a1c');
   group.add(named('led-l', box(336, 398.4, 9, 6, Y.pcb, 4, lamps.l)), named('led-tx', box(336.6, 425.5, 8, 5, Y.pcb, 4, lamps.tx)),
     named('led-rx', box(336.6, 439.5, 8, 5, Y.pcb, 4, lamp('#e7ecee'))), named('led-on', box(506, 428.3, 8, 5, Y.pcb, 4, lamps.on)));
-  return { group, lamps, frame: { x: [146, 559], z: [72, 638], top: 125 } };
+  return { group, lamps, frame: { x: [146, 559], z: [72, 638], top: 125 }, alone: { x: [146, 559], z: [344, 638], top: 84 } };
 }
 
 /** Dos regletas de pines, una a cada lado de la placa. Los nombres van en el tapete, como en 2D: en la placa no caben. */
@@ -558,6 +562,14 @@ export function buildRing(p: Point) {
   const r = above(new Mesh(new TorusGeometry(8.5, 1.5, 8, 28), accent()));
   r.rotation.x = Math.PI / 2;
   return place(r, spot(p).x, topOf(p) + 1, spot(p).y);
+}
+/** Marco alrededor de una parte de la placa. */
+export function buildFrame({ x, y, w, h, top }: Place) {
+  const g = new Group();
+  const bar = (cx: number, cz: number, dx: number, dz: number) => g.add(place(above(new Mesh(new BoxGeometry(dx, 3, dz), accent())), cx, top + 2, cz));
+  for (const s of [-3, h + 3]) bar(x + w / 2, y + s, w + 9, 3);
+  for (const s of [-3, w + 3]) bar(x + s, y + h / 2, 3, h + 9);
+  return g;
 }
 export function buildCursor(p: Point) {
   const g = new Group();
