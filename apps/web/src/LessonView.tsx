@@ -104,9 +104,9 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   const lit = (id: string) => (running ? glow(paths, id, controls, power) : 0);
   // Un pin al aire lee cualquier cosa: lo que se vea entonces no cuenta.
   const floating = running ? sim.floating[0] : undefined;
-  const line = sim.lines.findLast((l) => !l.mine && !l.note)?.text;
+  const recent = sim.lines.slice(-20).filter((l) => !l.mine && !l.note).slice(-2).map((l) => l.text);
   useEffect(() => {
-    if (running && wired && !floating) setSeen((s) => watch(lesson.goal, s, observe(circuit, { controls, angles: sim.angles, line, lamp: pinIsHigh(sim.levels, ui.lamp), power })));
+    if (running && wired && !floating) setSeen((s) => watch(lesson.goal, s, observe(circuit, { controls, angles: sim.angles, lines: recent, lamp: pinIsHigh(sim.levels, ui.lamp), power })));
   });
 
   const setCode = useCallback((next: string) => {

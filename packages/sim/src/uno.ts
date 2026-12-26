@@ -2,7 +2,8 @@ import {
   CPU, avrInstruction, AVRTimer, timer0Config, timer1Config, timer2Config, AVRIOPort, portBConfig, portCConfig,
   portDConfig, AVRUSART, usart0Config, AVRADC, adcConfig, PinState,
 } from 'avr8js';
-import { SONAR_US, type Machine, type SerialLine, type Sonar } from './machine.ts';
+import { DhtLine, dhtReply } from './dht.ts';
+import { SONAR_US, type Dht, type Machine, type SerialLine, type Sonar } from './machine.ts';
 import { Scope } from './scope.ts';
 
 export const FREQ = 16_000_000;
@@ -43,6 +44,10 @@ export class Uno implements Machine {
   private scope = new Scope();
   private sonar: Sonar | null = null;
   private trigAt = 0;
+  private dht: Dht | null = null;
+  private dhtLine = new DhtLine();
+  /** Cambia al empezar o cortar una respuesta: los niveles de la anterior ya no llegan. */
+  private dhtTurn = 0;
   /** Voltaje de los pines a los que no les llega nada. */
   private loose: (number | null)[] = new Array(20).fill(0);
 
@@ -61,6 +66,7 @@ export class Uno implements Machine {
         let next = 0;
         for (let bit = 0; bit < 8; bit++) {
           const state = port.pinState(bit);
+          if (base + bit === this.dht?.pin) this.watchDht(this.dht, state === PinState.Low);
           if (state === PinState.High) next |= 1 << bit;
           else if (state !== PinState.Low && base + bit < 20) this.float(base + bit);
         }
@@ -95,6 +101,20 @@ export class Uno implements Machine {
   setSonar(sonar: Sonar | null) {
     if (sonar?.echo !== this.sonar?.echo && sonar) this.setPin(sonar.echo, 0, false);
     this.sonar = sonar;
+  }
+  setDht(dht: Dht | null) {
+    if (dht?.pin !== this.dht?.pin) { this.dhtTurn++; this.dhtLine = new DhtLine(); if (dht) this.setPin(dht.pin, 5, true); }
+    this.dht = dht;
+  }
+  private watchDht(dht: Dht, low: boolean) {
+    if (low) { this.dhtTurn++; this.put(dht.pin, 5, true); }
+    if (!this.dhtLine.asked(low, this.ms)) return;
+    const turn = ++this.dhtTurn;
+    let at = 0;
+    for (const [high, us] of dhtReply(dht)) {
+      this.cpu.addClockEvent(() => { if (turn === this.dhtTurn) this.put(dht.pin, high ? 5 : 0, high); }, Math.round((at * FREQ) / 1e6));
+      at += us;
+    }
   }
   pulse(pin: number) { return this.scope.pulse(pin, this.ms); }
   duties() { return this.scope.duties(); }

@@ -1,6 +1,13 @@
 # Archivos de las placas
 
-La página los descarga solo al abrir una lección de esa placa.
+La página los descarga solo al abrir una lección de esa placa. Aquí están también las licencias de lo que llevan los programas ya compilados.
+
+## Arduino Uno
+
+No hay archivos de la placa. Los programas ya compilados (`.hex` de las lecciones) incluyen:
+- El núcleo de Arduino para AVR 1.8.8 y la librería Servo 1.3.0, LGPL-2.1: https://github.com/arduino/ArduinoCore-avr y https://github.com/arduino-libraries/Servo
+- **DHT sensor library 1.4.7**: MIT (texto más abajo), Copyright (c) 2020 Adafruit Industries. https://github.com/adafruit/DHT-sensor-library
+- **Adafruit Unified Sensor 1.2.0**: Apache-2.0. https://github.com/adafruit/Adafruit_Sensor
 
 ## ESP32 (`esp32/`)
 

@@ -94,8 +94,8 @@ test('2D: poner, mover y quitar las cuatro piezas', async (t) => {
   assert.equal((await parts()).length, 4, 'se conservan al recargar');
   // De un progreso dañado se conserva solo lo que vale.
   const [ok] = UNO.parts;
-  await seed(page, only('uno-02', { wires: [], parts: [ok, { ...ok, id: 'x1', at: 'bb.g9' }, { id: 'x2', kind: 'pot', at: 'bb.h16', ohms: 10000 }, { id: 'x3', kind: 'servo', at: 'bb.h13', x: 1e9, y: 0 }, { id: 'x4', kind: 'toString', at: 'bb.a1' }, { id: 's1', kind: 'sonar', at: 'bb.a8' }, { id: 's2', kind: 'sonar', at: 'bb.b1' }] }));
-  assert.deepEqual(await page.$$eval('.item[data-kind]', (g) => g.map((e) => e.dataset.item)), ['boton', 's1']);
+  await seed(page, only('uno-02', { wires: [], parts: [ok, { ...ok, id: 'x1', at: 'bb.g9' }, { id: 'x2', kind: 'pot', at: 'bb.h16', ohms: 10000 }, { id: 'x3', kind: 'servo', at: 'bb.h13', x: 1e9, y: 0 }, { id: 'x4', kind: 'toString', at: 'bb.a1' }, { id: 's1', kind: 'sonar', at: 'bb.a8' }, { id: 's2', kind: 'sonar', at: 'bb.b1' }, { id: 'd1', kind: 'dht', at: 'bb.a13' }, { id: 'd2', kind: 'dht', at: 'bb.h1' }] }));
+  assert.deepEqual((await page.$$eval('.item[data-kind]', (g) => g.map((e) => e.dataset.item))).sort(), ['boton', 'd1', 's1'], 'y de cada sensor, uno solo');
 });
 
 test('2D: el programa del Uno lee botón, perilla y sensor, y mueve servo y LED', async (t) => {

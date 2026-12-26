@@ -11,14 +11,17 @@ let server, browser, url;
 let broken = null;
 /** El servidor responde con error a lo que coincida, también a lo que pide un Worker. Con `null` vuelve a la normalidad. */
 export const breakRequests = (pattern) => { broken = pattern; };
+const launch = () => puppeteer.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', headless: true, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 export function useBrowser() {
   before(async () => {
+    // Con SITE se prueba una página ya publicada en vez de la compilada aquí.
+    if (process.env.SITE) { url = `${process.env.SITE.replace(/\/$/, '')}/`; browser = await launch(); return; }
     server = await preview({ root: 'apps/web', logLevel: 'error', preview: { port: 0, host: '127.0.0.1' } });
     const [serve] = server.httpServer.listeners('request');
     server.httpServer.removeListener('request', serve);
     server.httpServer.on('request', (req, res) => { if (broken?.test(req.url)) { res.statusCode = 503; res.end(); } else serve(req, res); });
     url = server.resolvedUrls.local[0];
-    browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', headless: true, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+    browser = await launch();
   });
   after(async () => { await browser?.close(); await server?.close(); });
 }

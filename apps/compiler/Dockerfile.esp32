@@ -13,6 +13,7 @@ ENV ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS=https://espressif.github.io/arduino-es
 RUN arduino-cli core update-index && arduino-cli core install esp32:esp32@$CORE && rm -rf ~/.arduino15/staging
 COPY esp32/ /tmp/
 RUN bash /tmp/trim.sh $CORE
+RUN arduino-cli lib install --no-deps 'DHT sensor library@1.4.7' 'Adafruit Unified Sensor@1.2.0'
 
 # El `esptool` que trae el núcleo se desempaqueta en /tmp cada vez: más lento, y necesitaría ejecutar desde ahí.
 FROM debian:12-slim AS esptool
@@ -26,6 +27,7 @@ COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=core /usr/local/bin/arduino-cli /usr/local/bin/arduino-cli
 COPY --from=esptool /opt/esptool /opt/esptool
 COPY --from=core --chown=builder /home/builder/.arduino15 /home/builder/.arduino15
+COPY --from=core --chown=builder /home/builder/Arduino /home/builder/Arduino
 USER builder
 ENV BOARD=esp32
 COPY src/*.ts /app/

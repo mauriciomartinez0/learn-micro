@@ -1,4 +1,5 @@
-import type { Machine, SerialLine, Sonar } from './machine.ts';
+import { DhtLine, dhtReply } from './dht.ts';
+import type { Dht, Machine, SerialLine, Sonar } from './machine.ts';
 
 /** Lo que se descarga una vez y sirve para todos los programas. */
 export type Esp32Files = { engine: WebAssembly.Module; rom: Uint8Array; bootloader: Uint8Array; partitions: Uint8Array };
@@ -21,6 +22,11 @@ const OUTPUTS = [0, 1, 2, 3, 4, 5, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 2
 const ANALOG = [0, 2, 4, 12, 13, 14, 15, 25, 26, 27, 32, 33, 34, 35, 36, 39];
 const NO_PIN = 255;
 const STEP_MS = 10;
+/** Con un DHT11 se avanza así para ver cuándo le piden una medida; con la línea ya en bajo, más fino: contesta a los 30 µs. */
+const DHT_STEP_MS = 1;
+const DHT_FINE_MS = 0.01;
+/** Más tiempo en bajo no es una petición: no vale la pena ir despacio. */
+const DHT_LONG_MS = 60;
 /** Un texto sin salto de línea se muestra tras esta pausa. */
 const PROMPT_MS = 300;
 const MAX_LINE = 240;
@@ -50,6 +56,10 @@ export class Esp32 implements Machine {
   private entry = 0;
   private t0 = 0;
   private rx = '';
+  private dht: Dht | null = null;
+  private dhtLine = new DhtLine();
+  /** Lo que queda de la respuesta del DHT11: en qué momento cambia la línea, y a qué nivel. */
+  private dhtNext: [at: number, high: boolean][] = [];
   /** Avisos por entregar. Lo primero que hace el programa ocurre antes de que alguien escuche. */
   private news: (() => void)[] = [];
 
@@ -93,6 +103,23 @@ export class Esp32 implements Machine {
   setSonar(sonar: Sonar | null) {
     if (sonar) this.wasm.lm_hcsr04(sonar.trig, sonar.echo, sonar.us); else this.wasm.lm_hcsr04(NO_PIN, NO_PIN, 0);
   }
+  setDht(dht: Dht | null) {
+    if (dht?.pin !== this.dht?.pin) { this.dhtNext = []; this.dhtLine = new DhtLine(); if (dht) this.setPin(dht.pin, 3.3, true); }
+    this.dht = dht;
+  }
+  /** Atiende al DHT11 y dice cuánto se puede avanzar sin perderse nada. */
+  private dhtStep(): number {
+    const { dht, clock } = this;
+    if (!dht) return STEP_MS;
+    const low = this.output(dht.pin) === false;
+    if (low && this.dhtNext.length) { this.dhtNext = []; this.wasm.lm_input(this.emu, dht.pin, 1); }
+    if (this.dhtLine.asked(low, clock)) {
+      let at = clock;
+      this.dhtNext = dhtReply(dht).map(([high, us]) => { const now = at; at += us / 1000; return [now, high]; });
+    }
+    while (this.dhtNext.length && this.dhtNext[0][0] <= clock + 0.0005) this.wasm.lm_input(this.emu, dht.pin, this.dhtNext.shift()![1] ? 1 : 0);
+    return this.dhtNext.length ? this.dhtNext[0][0] - clock : low && this.dhtLine.held(clock) < DHT_LONG_MS ? DHT_FINE_MS : DHT_STEP_MS;
+  }
   pulse(pin: number) {
     const hz = this.wasm.lm_pwm_hz(this.emu, pin);
     return hz > 0 ? (this.wasm.lm_pwm_duty(this.emu, pin) / hz) * 1e6 : null;
@@ -110,7 +137,7 @@ export class Esp32 implements Machine {
   send(text: string) { this.rx += text; }
 
   runTo(clock: number) {
-    for (let left = clock - this.clock; left > 0.01; left = clock - this.clock) this.step(Math.min(STEP_MS, left));
+    for (let left = clock - this.clock; left > 0.01; left = clock - this.clock) this.step(Math.min(this.dhtStep(), left));
     if (this.mode === 'run' && this.text && this.clock - this.lastText > PROMPT_MS) this.flush();
     for (const tell of this.news.splice(0)) tell();
   }

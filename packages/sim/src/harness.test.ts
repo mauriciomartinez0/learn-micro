@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import type { BoardId, Circuit, Controls, Part } from '@learn-micro/core-circuit';
+import { humidityKey, type BoardId, type Circuit, type Controls, type Part } from '@learn-micro/core-circuit';
 import { esp32Files } from './esp32-files.ts';
 import { Esp32 } from './esp32.ts';
 import { Harness } from './harness.ts';
@@ -146,4 +146,46 @@ test('Pico: botón, perilla, PWM, HC-SR04 con dos resistencias y servo', () => {
   const r = rig(machine, 'pico', circuit);
   machine.start(PICO);
   check(r, { max: 65535, pwm: 13 });
+});
+
+/** El DHT11 con la librería de cada placa: responde con lo que se le ponga, y calla si le falta la corriente. */
+const dht: Part = { id: 'd', kind: 'dht', at: 'bb.a8' };
+function climate(machine: Machine, board: BoardId, [five, data, gnd]: string[], start?: () => void) {
+  const circuit: Circuit = { parts: [dht], wires: wires([[five, 'bb.b8'], [data, 'bb.b9'], [gnd, 'bb.b11']]) };
+  const r = rig(machine, board, circuit);
+  start?.();
+  const now = (ms = 3000) => { r.run(ms); return r.lines.at(-1)?.match(/[\d.]+/g)?.map(Number); };
+  assert.deepEqual(now(), [24, 60], 'lo que hay al empezar');
+  r.h.control('d', 0); r.h.control(humidityKey('d'), 90);
+  assert.deepEqual(now(), [0, 90]);
+  r.h.control('d', 50); r.h.control(humidityKey('d'), 21);
+  assert.deepEqual(now(), [50, 21]);
+  r.h.adopt({ ...circuit, wires: circuit.wires.slice(1) }, {});
+  assert.equal(now(), undefined, `sin corriente no responde: ${r.lines.at(-1)}`);
+  r.h.adopt(circuit, { d: 31 });
+  assert.deepEqual(now(), [31, 60], 'y vuelve a medir al conectarla');
+}
+test('Uno: DHT11 con el programa de la lección', () => {
+  climate(new Uno(read('../../lessons/src/uno-08/clima.hex').toString()), 'uno', ['uno.5V', 'uno.2', 'uno.GND1']);
+});
+test('Uno: el DHT11 también funciona a 3,3 V', () => {
+  climate(new Uno(read('../../lessons/src/uno-08/clima.hex').toString()), 'uno', ['uno.3V3', 'uno.2', 'uno.GND1']);
+});
+test('ESP32: DHT11 con la librería', () => {
+  climate(new Esp32(esp32Files(), new Uint8Array(read('../fixtures/dht_esp32/dht_esp32.bin'))), 'esp32', ['esp32.3V3', 'esp32.D4', 'esp32.GND1']);
+});
+test('Pico: DHT11 con el módulo de MicroPython', () => {
+  const machine = new Pico(new Uint8Array(read('../firmware/bootrom.bin')), new Uint8Array(read('../firmware/micropython.bin')));
+  climate(machine, 'pico', ['pico.3V3', 'pico.GP15', 'pico.GND18'], () => machine.start(`from dht import DHT11
+from machine import Pin
+from time import sleep
+s = DHT11(Pin(15))
+while True:
+    try:
+        s.measure()
+        print(s.temperature(), s.humidity())
+    except OSError:
+        print('El sensor no responde')
+    sleep(1)
+`));
 });

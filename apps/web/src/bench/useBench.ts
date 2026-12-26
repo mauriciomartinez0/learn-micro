@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { FIRST_CONTROL, terminals, type BoardId, type Controls, type Part, type Point } from '@learn-micro/core-circuit';
+import { FIRST_CONTROL, humidityOf, terminals, type BoardId, type Controls, type Part, type Point } from '@learn-micro/core-circuit';
 import { MAX_BENDS, type Bench, type BenchWire, type XY } from '../lib/progress';
-import { HOLES, SPOTS, firstLeg, fitsResistor, movePart, nearest, neighbor, nudge, onMat, place, spot, toolKind, turnAt, turned, type Pose, type Tool } from './points';
+import { HOLES, SPOTS, firstLeg, fitsResistor, movePart, nearest, neighbor, nudge, onMat, place, SINGLE, spot, toolKind, turnAt, turned, type Pose, type Tool } from './points';
 import { dressed, segmentAt, snapBend, tidyBends, wirePoints, wireRole } from './pieces';
 
 export type Drag =
@@ -52,6 +52,7 @@ const HOLD: Record<Part['kind'], string> = {
   pot: 'Toca el agujero donde va la pata izquierda',
   sonar: 'Toca el agujero donde va VCC, la primera pata',
   servo: 'Toca el agujero donde va GND, el cable café del servo',
+  dht: 'Toca el agujero donde va VCC, la primera pata',
 };
 const CHOSEN: Record<Part['kind'], string> = {
   led: 'Arrastra el LED para moverlo',
@@ -60,6 +61,7 @@ const CHOSEN: Record<Part['kind'], string> = {
   pot: 'Gira la perilla, o arrastra la parte azul para moverlo',
   sonar: 'Cambia la distancia del objeto, o arrastra el sensor para moverlo',
   servo: 'Arrastra el cuerpo o el enchufe para moverlos',
+  dht: 'Cambia la temperatura y la humedad, o arrastra el sensor para moverlo',
 };
 const uid = () => Math.random().toString(36).slice(2, 9);
 const usedPoints = (b: Bench, except?: string) => new Set([
@@ -84,6 +86,8 @@ export function useBench({ board, start, pose, bench, onChange, onUndo, tool, se
 
   const say = (m: string) => setMessage(m);
   const value = (p: Part) => controls[p.id] ?? FIRST_CONTROL[p.kind] ?? 0;
+  /** La otra medida de un DHT11. */
+  const humidity = (p: Part) => humidityOf(controls, p.id);
   useEffect(() => {
     if (!message) return;
     const t = setTimeout(() => setMessage(''), 3500);
@@ -106,7 +110,7 @@ export function useBench({ board, start, pose, bench, onChange, onUndo, tool, se
   const putPart = (p: Part | null): boolean => {
     if (!p) { say('Las piezas van en los agujeros del protoboard.'); return false; }
     if (!free(p)) { say('Ese agujero ya está ocupado.'); return false; }
-    if (p.kind === 'sonar' && bench.parts.some((q) => q.kind === 'sonar')) { say('Solo cabe un HC-SR04.'); return false; }
+    if (SINGLE[p.kind] && bench.parts.some((q) => q.kind === p.kind)) { say(`Solo cabe un ${SINGLE[p.kind]}.`); return false; }
     const id = `${p.kind}-${uid()}`;
     // Dos servos no van uno encima del otro.
     const crowd = bench.parts.filter((q) => q.kind === 'servo').length;
@@ -327,7 +331,7 @@ export function useBench({ board, start, pose, bench, onChange, onUndo, tool, se
   const cursorText = keys ? `${spot(cursor).name}, ${used.has(cursor) ? 'ocupado' : 'libre'}` : '';
   return {
     board, bench, wires, tool, carrying, drag, wireFrom, selected, cursor, keys, ghost, pending, moving, sel, selWire, hint, cursorText, surface,
-    running, value, setControl, angle: (id: string) => angles[id] ?? 0, livePart,
+    running, value, humidity, setControl, angle: (id: string) => angles[id] ?? 0, livePart,
     setHover, setKeys, cancel, deselect: () => setSelected(null),
     free, press, dragTo, release, key, live, remove, rotate, straighten: (id: string) => setWire(id, { bends: undefined }),
   };

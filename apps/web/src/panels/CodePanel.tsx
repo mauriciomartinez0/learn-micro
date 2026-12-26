@@ -61,7 +61,7 @@ export function SerialMonitor({ title, link, ended, lines, running, blocked, com
       <header className="bar"><Icon name="term" /><h2>{title}</h2><span className="mono">{link}</span></header>
       <div className="output" ref={out} tabIndex={0} onScroll={(e) => { const t = e.currentTarget; stick.current = t.scrollHeight - t.scrollTop - t.clientHeight < 30; }}>
         {error ? <p className="empty">La simulación se detuvo: {error}</p>
-          : !lines.length && <p className="empty">{compiling ? 'Compilando tu código…' : blocked ? 'La simulación no arrancó. Corrige el circuito y vuelve a ejecutar.' : broken ? 'El código tiene un error. Mira el aviso del editor y vuelve a ejecutar.' : running ? 'Esperando datos de la placa…' : 'Ejecuta el código para ver aquí lo que envía la placa.'}</p>}
+          : !lines.length && <p className="empty">{compiling ? 'Compilando tu código…' : blocked ? 'La simulación no arrancó. Corrige el circuito y vuelve a ejecutar.' : broken ? 'El programa no se pudo compilar. Mira el aviso del editor.' : running ? 'Esperando datos de la placa…' : 'Ejecuta el código para ver aquí lo que envía la placa.'}</p>}
         {lines.map((l) => <p key={l.key} data-mine={l.mine} data-note={l.note}><time>{clock(l.ms)}</time>{l.mine && <span className="sr-only">Enviado: </span>}{l.mine ? `› ${l.text}` : l.text}</p>)}
       </div>
       <form onSubmit={submit}>

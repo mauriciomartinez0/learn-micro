@@ -7,7 +7,7 @@ import { placeAt, placeOf, type Place } from './places';
 import { spot } from './points';
 import { BoardView, PartView, PinTags, Protoboard, WireTag, WireView, partBox, tagShifts, pendingPath, plugBox, wirePoints, wireRole, type Now } from './pieces';
 import type { Drag, Zone } from './useBench';
-import { ItemMenu, menuHalf, type ViewProps } from './Canvas';
+import { ItemMenu, menuRoom, menuSpot, NARROW, type ViewProps } from './Canvas';
 
 type View = { k: number; x: number; y: number };
 /** Lo que debe caber en pantalla: el protoboard y la placa. */
@@ -27,7 +27,7 @@ function frameFor(board: BoardId, { parts, wires }: Bench) {
   const f = FRAMES[board];
   const edges = { l: f.x - f.w / 2, r: f.x + f.w / 2, t: f.y - f.h / 2, b: f.y + f.h / 2 };
   const around = wires.filter((w) => !w.bends?.length).flatMap(wirePoints).map((p) => ({ ...p, w: 0, h: 0 }));
-  for (const q of [...parts.filter((p) => p.kind === 'sonar' || p.kind === 'servo' || p.kind === 'led').map(partBox), ...around]) {
+  for (const q of [...parts.filter((p) => p.kind !== 'resistor' && p.kind !== 'button' && p.kind !== 'pot').map(partBox), ...around]) {
     Object.assign(edges, { l: Math.min(edges.l, q.x - 12), r: Math.max(edges.r, q.x + q.w + 12), t: Math.min(edges.t, q.y - 12), b: Math.max(edges.b, q.y + q.h + 12) });
   }
   return { x: (edges.l + edges.r) / 2, y: (edges.t + edges.b) / 2, w: edges.r - edges.l, h: edges.b - edges.t };
@@ -37,7 +37,7 @@ export function Flat({ b, lit, lamps, danger, guide, tour }: ViewProps) {
   const { bench, wires, drag, selected, sel, selWire, tool, wireFrom } = b;
   const alone = !!tour;
   const frame = useMemo(() => (alone && ALONE[b.board]) || frameFor(b.board, bench), [b.board, bench, alone]);
-  const tall = bench.parts.some((p) => p.kind === 'sonar');
+  const tall = Math.max(0, ...bench.parts.filter((p) => p.kind === 'sonar' || p.kind === 'dht').map((p) => menuRoom(p) + 4));
   const peeks = bench.parts.some((p) => p.kind === 'led' && partBox(p).y < 60);
   const Board = BoardView[b.board];
   const box = useRef<HTMLDivElement>(null);
@@ -56,7 +56,7 @@ export function Flat({ b, lit, lamps, danger, guide, tour }: ViewProps) {
     }
     // El sensor llega hasta el borde: se deja una franja arriba para su menú y el interruptor 2D/3D.
     // Un LED alto solo la necesita en el móvil, donde el interruptor queda encima del protoboard.
-    const band = tall ? 56 : peeks && w < 600 ? 68 : 0;
+    const band = w < NARROW ? (tall || peeks ? 68 : 0) : tall;
     const k = Math.min(1, w / frame.w, (h - band) / frame.h);
     setView({ k, x: w / 2 - frame.x * k, y: Math.max(band, (h - frame.h * k) / 2) - (frame.y - frame.h / 2) * k });
   }, [frame, alone, tall, peeks]);
@@ -151,7 +151,7 @@ export function Flat({ b, lit, lamps, danger, guide, tour }: ViewProps) {
   const dangerPart = bench.parts.find((p) => p.id === danger);
   const anchor = sel && partBox(sel);
   const item = (p: Part) => (
-    <Item key={p.id} part={b.livePart(p)} drag={drag} selected={selected} now={{ value: p.kind === 'led' ? lit(p.id) : p.kind === 'servo' ? b.angle(p.id) : b.value(p), running: b.running }} />
+    <Item key={p.id} part={b.livePart(p)} drag={drag} selected={selected} now={{ value: p.kind === 'led' ? lit(p.id) : p.kind === 'servo' ? b.angle(p.id) : b.value(p), running: b.running, humidity: p.kind === 'dht' ? b.humidity(p) : undefined }} />
   );
   const at = spot(b.cursor);
   const away = (w: BenchWire) => (drag?.kind === 'end' && drag.moved && drag.id === w.id ? 0.3 : 1);
@@ -197,7 +197,7 @@ export function Flat({ b, lit, lamps, danger, guide, tour }: ViewProps) {
           {place && place.id !== 'pcb' && <rect className="place" {...framed(place)} />}
           {guide?.places.map((id) => placeOf(b.board, id)).map((p) => p && <g key={p.id} className="guide" pointerEvents="none"><rect className="place ring" {...framed(p)} /></g>)}
           {guide && <Guide {...guide} shifts={shifts} />}
-          {dangerPart && (() => { const p = partBox(dangerPart); return <circle className="danger-ring" cx={p.x + p.w / 2} cy={p.y + Math.min(47, p.h / 2)} r={dangerPart.kind === 'sonar' ? 84 : 44} />; })()}
+          {dangerPart && (() => { const p = partBox(dangerPart); return <circle className="danger-ring" cx={p.x + p.w / 2} cy={p.y + Math.min(47, p.h / 2)} r={dangerPart.kind === 'sonar' ? 84 : dangerPart.kind === 'dht' ? 62 : 44} />; })()}
           {b.ghost && <g opacity={b.free(b.ghost, b.ghost.id) ? 0.65 : 0.25} pointerEvents="none"><PartView part={b.ghost} />{terminals(b.ghost).map((t) => <Ring key={t} at={t} />)}</g>}
           {[b.pending, b.moving].map((w, i) => w && <path key={i} className="pending" d={pendingPath(b.board, spot(w.from), w)} />)}
           {wireFrom && <Ring at={wireFrom} />}
@@ -205,10 +205,7 @@ export function Flat({ b, lit, lamps, danger, guide, tour }: ViewProps) {
         </g>
       </svg>
       {anchor && !drag?.moved && (
-        <ItemMenu b={b} style={{
-          left: Math.min(size.w - menuHalf(sel), Math.max(menuHalf(sel), (anchor.x + anchor.w / 2) * view.k + view.x)),
-          top: Math.max(52, anchor.y * view.k + view.y),
-        }} />
+        <ItemMenu b={b} style={menuSpot(sel, (anchor.x + anchor.w / 2) * view.k + view.x, anchor.y * view.k + view.y, size.w)} />
       )}
       {about && place && <InfoCard info={about} solved={tour!.solved(place.id)} ref={card} />}
       <div className="zoom" role="group" aria-label="Zoom del tapete">

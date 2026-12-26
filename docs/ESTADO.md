@@ -26,7 +26,22 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 - En Chrome (i5-9300H): tiempo real; máximo 2,6x en parpadeo y 1,9x en barrera. Con un hilo y 1 proceso compitiendo, barrera baja al 79 %; con 2, al 54 %.
 - Es código de prueba, no la app. Las filas x2/x4 de `measure.mjs` no miden el motor.
 
-**Lección 01 del Uno (2026-12-26), en local:** «Conoce tu placa», en 2D y 3D. No se arma nada: se buscan siete partes de la placa (USB, cerebro, 5V, GND, pin 13, un pin analógico y el LED «L») y se ejecuta el primer programa, que saluda por el monitor y hace parpadear el LED «L». Es una propuesta de Claude: Penpot solo trae el título y «Pines, alimentación y USB · 15 min».
+**Publicado (2026-12-26): https://learn-micro.up.railway.app**, en Railway, proyecto `learn-micro` (a petición del usuario).
+- Es solo la página: `apps/web/Dockerfile` la compila y Caddy la sirve (`apps/web/Caddyfile`: cabeceras de seguridad y caché). Uso de memoria en reposo: 12 MB; límites de 0,5 GB y 1 procesador.
+- **Los compiladores no están publicados.** Todas las lecciones funcionan con su programa; si se cambia el código del Uno o del ESP32, allí no se compila y se avisa. La Pico sí funciona completa. Motivo: ejecutan código de cualquiera, Railway no permite dejarlos sin red como aquí, y gastarían más que el plan.
+- Subir a GitHub no publica. Para publicar, desde la raíz: `railway up --project <id> --environment production --service learn-micro --detach`, y comprobar que queda en SUCCESS con `railway deployment list`. El Dockerfile y la comprobación de salud están puestos en el servicio; `railway.json` está en desuso y no se usa.
+- Para probar la página publicada: `SITE=https://learn-micro.up.railway.app node --test tests/e2e/uno-lecciones.test.mjs`. Fallan solo las que necesitan compilador o cortar el servidor.
+- `node tools/licencias.mjs` junta las licencias en `apps/web/public/licencias.txt` (enlace en Ajustes). Repetirlo al cambiar dependencias.
+
+**Lección 08 del Uno (2026-12-26), en `fase-2`:** «Temperatura y humedad», con el DHT11, en 2D y 3D. Con ella están las ocho del Uno. Sensor en las columnas 8 a 11, DATA en el pin 2. Se completa al cambiar las dos medidas y verlas en el monitor (en una línea o en dos).
+- La temperatura (0 a 50 °C) y la humedad (20 a 90 %) se eligen en el menú del sensor. Montaje propuesto por Claude; el dibujo del sensor sale de Penpot.
+- El DHT11 funciona en las tres placas (`sim/src/dht.ts`): responde bit a bit a la librería DHT de Adafruit y al módulo `dht` de MicroPython. Uno por circuito.
+- Avisos: sin corriente, sin señal, DATA en otro pin, corriente al revés, y 5 V en una placa de 3,3 V.
+- Simplificación: aquí la línea se mantiene en alto sola. En la realidad la mantiene la resistencia interna que activa la librería, o una externa.
+- Los dos compiladores traen `DHT.h` (1.4.7) y `Adafruit_Sensor.h` (1.2.0).
+- En el móvil, los menús con barras (HC-SR04 y DHT11) van abajo: arriba tapaban el interruptor 2D/3D.
+
+**Lección 01 del Uno (2026-12-26), en `fase-2`:** «Conoce tu placa», en 2D y 3D. No se arma nada: se buscan siete partes de la placa (USB, cerebro, 5V, GND, pin 13, un pin analógico y el LED «L») y se ejecuta el primer programa, que saluda por el monitor y hace parpadear el LED «L». Es una propuesta de Claude: Penpot solo trae el título y «Pines, alimentación y USB · 15 min».
 - Un paso puede pedir encontrar una parte (`finds`). Pasar por encima explica qué es; solo cuenta tocarla. Con ratón, dedo o teclado (flechas y Enter).
 - Una lección con `finds` muestra la placa sola, más grande, sin protoboard ni cajón de piezas. `bench/useTour.ts` es la lógica y `bench/places.ts` dice dónde está cada parte: para la 01 del ESP32 y la Pico hay que añadir ahí su placa, su encuadre en `Flat.tsx` (`ALONE`) y en `space/models.ts` (`alone`).
 - Lo encontrado se guarda en el progreso (`found`). Los archivos exportados antes siguen sirviendo.
@@ -41,7 +56,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 **Lecciones 04 a 07 del Uno (2026-12-26), en `fase-2`:** «Botón que enciende», «Perilla y brillo», «Mide una distancia» y «Mueve un servo», en 2D y 3D.
 - Cada lección declara en qué pines espera sus piezas (`uses`) y qué debe verse para terminarla (`goal`): pulsar y soltar el botón, llevar la perilla de tope a tope, que el monitor muestre la distancia después de mover el objeto, que el servo vaya a 180 y vuelva. Están en `packages/lessons/src/goal.ts`.
 - Avisos nuevos: pieza en otro pin, «TRIG y ECHO están al revés», «Al botón le falta GND». Si la pieza es de la lección, «Muéstrame cómo» lleva al paso que lo arregla. Un pin al aire no deja terminar la lección.
-- Al completar una lección sale «Siguiente lección». En orden: de la 01 a la 07.
+- Al completar una lección sale «Siguiente lección». En orden: de la 01 a la 08.
 - Para sumar una lección: su carpeta en `packages/lessons/src` (`lesson.ts` y el programa), `tools/compile-sketches.sh /uno-XX/`, exportarla en `index.ts` y añadirla en `apps/web/src/lib/lessons.ts`. `uno.test.ts` corre la solución con su programa real.
 
 **Piezas nuevas (2026-12-26), en `fase-2`:** botón, potenciómetro de 10 kΩ, HC-SR04 y servo SG90, en las tres placas, en 2D y 3D.
@@ -54,7 +69,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 **ESP32 en la app (2026-12-26), en local:** lección 02 del ESP32, «LED en el GPIO 23», en 2D y 3D.
 - Programas de Arduino sin modificar, en el navegador y a la hora real. Al abrir la lección descarga unos 2,1 MB (comprimido); el navegador los guarda.
 - Compilador propio: `npm run compiler -- esp32`, en otro contenedor sin red. La primera vez descarga unos 2 GB; la imagen queda en 1,5 GB. Compila en unos 5 s. La lección funciona sin él mientras no se cambie el código.
-- Por ahora sin librerías: ni WiFi ni Servo. Los errores graves (dividir entre cero, reinicios) se explican en el monitor serial.
+- De librerías, solo `DHT.h`: ni WiFi ni Servo. Los errores graves (dividir entre cero, reinicios) se explican en el monitor serial.
 - Motor y archivos del chip en `packages/sim/firmware/esp32`, con sus licencias; se reconstruyen con `tools/esp32-engine/build.sh`.
 - Límite conocido: una función que se llama a sí misma sin parar deja el programa quieto, sin aviso (ADR 0003).
 
@@ -69,8 +84,8 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 **Lección 02 del Uno (fase 1):** `apps/web`, con `packages/{core-circuit,sim,lessons}`. `npm install`, `npm run dev`.
 - Cablear con ratón, dedo o teclado; ejecutar; monitor serial en los dos sentidos; error sin resistencia y otros ocho.
 - Escritorio, 1366x640, móvil y tema oscuro. El circuito y el avance se guardan en `localStorage`.
-- `npm test`: reglas eléctricas, motor y lección. `npm run test:e2e`: 7 recorridos de la lección 01 del Uno, 16 de la 02, 9 de las 03 a 07, 7 del ESP32, 7 de la Pico y 5 de las piezas en Chrome, y 12 pruebas de los dos compiladores (antes, `npm run compiler` y `npm run compiler -- esp32`). Van de dos en dos archivos: con más, el equipo se satura y fallan por tiempo.
-- `tools/compile-sketches.sh` recompila los `.ino` (necesita las imágenes `lm-s1-compiler` y `learn-micro-compiler-esp32`).
+- `npm test`: reglas eléctricas, motor y lección. `npm run test:e2e`: 7 recorridos de la lección 01 del Uno, 16 de la 02, 12 de las 03 a 08, 7 del ESP32, 7 de la Pico y 5 de las piezas en Chrome, y 15 pruebas de los dos compiladores (antes, `npm run compiler` y `npm run compiler -- esp32`). Van de dos en dos archivos: con más, el equipo se satura y fallan por tiempo.
+- `tools/compile-sketches.sh` recompila los `.ino` (usa las imágenes de los dos compiladores).
 - Se usan workspaces de npm, no pnpm: pnpm no está instalado.
 - Falta la prueba de aceptación de la fase 1: que un estudiante la termine sin ayuda.
 
@@ -78,7 +93,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 
 **Fase 2 (2026-12-25), en local:**
 - `apps/compiler`: servicio con arduino-cli. `npm run compiler` lo arranca en Docker; Vite le pasa `/api` por el socket `.run/compilador.sock`. Compila en 1 a 2 s y guarda en memoria lo ya compilado.
-- Aislamiento: **sin red** (solo se le habla por el socket), sin privilegios, disco de solo lectura con `/tmp` temporal, límites de CPU, memoria, procesos y tiempo, solo Servo y librerías básicas, 120 peticiones por minuto e IP (la que anota el proxy, no la que diga el navegador).
+- Aislamiento: **sin red** (solo se le habla por el socket), sin privilegios, disco de solo lectura con `/tmp` temporal, límites de CPU, memoria, procesos y tiempo, solo Servo, DHT y librerías básicas, 120 peticiones por minuto e IP (la que anota el proxy, no la que diga el navegador).
 - Editor con CodeMirror: errores en español con su línea, Restaurar, y el código cambiado se guarda. Sin servidor, el programa original de la lección sigue funcionando.
 - Exportar e importar progreso en Ajustes. Un archivo se acepta entero o se rechaza; importar nunca ejecuta el código.
 
@@ -94,14 +109,14 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 
 **Prueba S3, ESP32 (2026-12-26): pasa; puede entrar en la v1.** Programas de Arduino sin modificar en el navegador, en tiempo real. Ver `docs/adr/0003-motor-esp32.md`. Ya está en la app. La imagen local `lm-s3-compiler` (7,2 GB) solo la usa la prueba: se puede borrar.
 
-**Falta para desplegar el compilador:** decidir dónde. El proxy que se ponga delante debe mantener abiertas las conexiones (`keepAlive`, como en `apps/web/vite.config.ts`): si no, con el equipo cargado falla parte de las peticiones. Necesita un sitio con Docker donde el proxy y los dos compiladores compartan una carpeta (los sockets); el del ESP32 pide 1,5 GB de memoria y 3 procesadores para ir a este ritmo. La librería DHT se añade con su lección.
+**Falta para desplegar el compilador:** decidir dónde. El proxy que se ponga delante debe mantener abiertas las conexiones (`keepAlive`, como en `apps/web/vite.config.ts`): si no, con el equipo cargado falla parte de las peticiones. Necesita un sitio con Docker donde el proxy y los dos compiladores compartan una carpeta (los sockets); el del ESP32 pide 1,5 GB de memoria y 3 procesadores para ir a este ritmo.
 
-**Limitaciones a propósito:** del Uno existen las lecciones 01 a 07, y del ESP32 y la Pico solo la 02; no hay página de inicio ni biblioteca de componentes, así que no se enlazan. En la Pico no se probó guardar archivos, DHT11, `machine.Timer` ni el segundo núcleo.
+**Limitaciones a propósito:** están las ocho lecciones del Uno, y del ESP32 y la Pico solo la 02; no hay página de inicio ni biblioteca de componentes, así que no se enlazan. En la Pico no se probó guardar archivos, `machine.Timer` ni el segundo núcleo.
 
-**Repositorio:** github.com/mauriciomartinez0/learn-micro (ramas `main` y `fase-2`; esta última tiene lo más reciente). **GitHub lo muestra como público** (visto el 2026-12-25), aunque aquí constaba como privado: el usuario debe decidir. Nada desplegado.
+**Repositorio:** github.com/mauriciomartinez0/learn-micro (ramas `main` y `fase-2`; esta última tiene lo más reciente). **GitHub lo muestra como público** (visto el 2026-12-25), aunque aquí constaba como privado: el usuario debe decidir.
 
 ## Próximos pasos
-1. Seguir con las fases 3 a 5 de `PLAN.md` (de la 3 ya están las rutas, las piezas y siete de las ocho lecciones del Uno): faltan la 08 (DHT11) y casi todas las del ESP32 y la Pico.
+1. Seguir con las fases 3 a 5 de `PLAN.md` (de la 3 ya están las rutas, las piezas y las ocho lecciones del Uno): faltan casi todas las del ESP32 y la Pico.
 2. Decidir dónde desplegar los compiladores (el del ESP32 necesita más disco y procesador).
 
 No hacer público el repositorio sin que el usuario lo pida.

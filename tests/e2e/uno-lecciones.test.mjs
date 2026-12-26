@@ -1,23 +1,28 @@
-// Lecciones 03 a 07 del Uno: se arman con el ratón siguiendo sus pasos, se usan y se terminan. Uso: npm run test:e2e
+// Lecciones 03 a 08 del Uno: se arman con el ratón siguiendo sus pasos, se usan y se terminan. Uso: npm run test:e2e
 import { describe, it as test } from 'node:test';
 import assert from 'node:assert/strict';
 import { firstLeg, knobAt, spot } from '../../apps/web/src/bench/points.ts';
 import { LED_COLORS, terminals } from '../../packages/core-circuit/src/index.ts';
-import { itemsOf, uno03, uno04, uno05, uno06, uno07 } from '../../packages/lessons/src/index.ts';
+import { itemsOf, uno03, uno04, uno05, uno06, uno07, uno08 } from '../../packages/lessons/src/index.ts';
 import { on, open as visit, seed, stored, to3d, useBrowser } from './helpers.mjs';
 
 useBrowser();
-const NAME = { led: 'LED', resistor: 'Resistencia', button: 'Botón', pot: 'Potenciómetro', sonar: 'HC-SR04', servo: 'Servo SG90' };
+const NAME = { led: 'LED', resistor: 'Resistencia', button: 'Botón', pot: 'Potenciómetro', sonar: 'HC-SR04', servo: 'Servo SG90', dht: 'DHT11' };
 const seeded = (lesson, change = {}, code) => ({
   version: 1, done: [], code: code ? { [lesson.id]: code } : {},
   benches: { [lesson.id]: { parts: lesson.solution.parts, wires: lesson.solution.wires.map((w, i) => ({ ...w, tone: i, ...change[w.id] })) } },
 });
 const part = (lesson, kind) => lesson.solution.parts.find((p) => p.kind === kind);
 /** Barra de la pieza elegida. */
-const slide = (page, value) => page.$eval('.item-menu input[type=range]', (el, v) => {
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v);
-  el.dispatchEvent(new Event('input', { bubbles: true }));
-}, String(value));
+const slide = (page, value, nth = 0) => page.$$eval('.item-menu input[type=range]', (els, v, i) => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(els[i], v);
+  els[i].dispatchEvent(new Event('input', { bubbles: true }));
+}, String(value), nth);
+/** El menú de la pieza elegida se ve entero y no tapa el interruptor 2D/3D. */
+const menuFits = (page) => page.evaluate(() => {
+  const [m, c, s] = ['.item-menu', '.canvas', '.view-switch'].map((q) => document.querySelector(q).getBoundingClientRect());
+  return m.left >= c.left && m.right <= c.right && m.top >= c.top && m.bottom <= c.bottom && !(m.left < s.right && m.right > s.left && m.top < s.bottom && m.bottom > s.top);
+});
 
 /** Arma la lección paso a paso, arrastrando, y comprueba que cada paso se marca. */
 async function build(v, lesson) {
@@ -166,6 +171,94 @@ test('07: mueve un servo, y en 3D', async (t) => {
   await shot('l7-3d');
   await finish(v, uno07);
   assert.ok(await on(page, 'bb.a1'));
+});
+test('08: temperatura y humedad', async (t) => {
+  const v = await visit(t, 'uno-08', 1440, 900);
+  const { page, shot, at, button, waitText } = v;
+  await waitText('La tercera pata no se usa');
+  await build(v, uno08);
+  await shot('l8-armada');
+  await button('Ejecutar');
+  await waitText('Toca el sensor y mueve las dos barras');
+  const grid = await at(spot('bb.a8').x + 21, 30);
+  await page.mouse.click(grid.x, grid.y);
+  await page.waitForSelector('.item-menu .sliders');
+  assert.ok(await menuFits(page));
+  await slide(page, 33);
+  await slide(page, 75, 1);
+  assert.deepEqual(await page.$$eval('.item-menu output', (o) => o.map((x) => x.innerText)), ['33 °C', '75 %']);
+  assert.deepEqual(await page.$$eval('[data-kind="dht"] .part-chip text', (o) => o.map((x) => x.textContent)), ['33 °C', '75 %']);
+  await shot('l8-corriendo');
+  await waitText('33.00 °C, 75.00 % de humedad', 6000);
+  await finish(v, uno08);
+  await shot('l8-completada');
+  // DATA en la tercera pata: se explica y se ofrece el paso.
+  await seed(page, seeded(uno08, { datos: { to: 'bb.b10' } }));
+  await button('Comprobar');
+  await waitText('Te falta el paso 3');
+  await button('Muéstrame cómo');
+  await page.waitForSelector('.guide');
+  await shot('l8-guia');
+  // Sin GND, el programa corre y el monitor lo dice.
+  await seed(page, seeded(uno08, { gnd: { to: 'bb.b12' } }));
+  await button('Ejecutar');
+  await waitText('Al sensor le falta corriente');
+  await page.waitForFunction(() => document.querySelector('.output').innerText.includes('El sensor no responde'), { timeout: 6000 });
+  await shot('l8-sin-gnd');
+});
+test('08: en 3D y en una pantalla baja', async (t) => {
+  const { page, shot, button, waitText } = await visit(t, 'uno-08', 1366, 640);
+  await seed(page, seeded(uno08));
+  await shot('l8-1366');
+  await to3d(page, button);
+  await shot('l8-3d');
+  await button('Ejecutar');
+  await waitText('24.00 °C, 60.00 % de humedad', 9000);
+  const body = await on(page, [spot('bb.a8').x + 21, 118, 105]);
+  await page.mouse.move(body.x, body.y);
+  await page.waitForFunction(() => document.body.innerText.includes('DHT11 (24 °C, 60 %)'), { timeout: 5000 });
+  await page.mouse.click(body.x, body.y);
+  await page.waitForSelector('.item-menu .sliders');
+  assert.ok(await menuFits(page));
+  await slide(page, 5); await slide(page, 30, 1);
+  await waitText('5.00 °C, 30.00 % de humedad', 9000);
+  await waitText('¡Circuito correcto!');
+  await shot('l8-3d-corriendo');
+});
+test('08 en el móvil y en oscuro', async (t) => {
+  const { page, shot, at, button, settled, waitText } = await visit(t, 'uno-08', 360, 740, true);
+  await seed(page, seeded(uno08));
+  await button('Circuito'); await settled();
+  const grid = await at(spot('bb.a8').x + 21, 30);
+  await page.touchscreen.tap(grid.x, grid.y);
+  await page.waitForSelector('.item-menu .sliders');
+  assert.ok(await menuFits(page), 'el menú cabe en 360 px');
+  await button('Ejecutar');
+  await slide(page, 40); await slide(page, 25, 1);
+  await waitText('40.00 °C, 25.00 % de humedad', 9000);
+  await shot('l8-movil');
+  // El otro sensor con barra.
+  await seed(page, seeded(uno06));
+  await page.evaluate(() => { location.hash = '#/uno-06'; });
+  await waitText('Mide una dist');
+  await button('Circuito'); await settled();
+  const eye = await at(spot('bb.a8').x, 30);
+  await page.touchscreen.tap(eye.x, eye.y);
+  await page.waitForSelector('.item-menu input');
+  assert.ok(await menuFits(page));
+  await shot('l6-movil');
+  await seed(page, seeded(uno08));
+  await page.evaluate(() => { location.hash = '#/uno-08'; });
+  await waitText('Temperatura y h');
+  await button('Circuito'); await settled();
+  await to3d(page, button);
+  const body = await on(page, [spot('bb.a8').x + 21, 118, 105]);
+  await page.touchscreen.tap(body.x, body.y);
+  await page.waitForSelector('.item-menu .sliders');
+  assert.ok(await menuFits(page), 'también en 3D');
+  await shot('l8-movil-3d');
+  await page.evaluate(() => { localStorage.setItem('learn-micro:tema', 'oscuro'); document.documentElement.dataset.theme = 'oscuro'; });
+  await shot('l8-movil-oscuro');
 });
 test('móvil: 03, sin que el interruptor 2D/3D tape un LED', async (t) => {
   const { page, shot, button, settled, waitText } = await visit(t, 'uno-03', 390, 844, true);

@@ -95,9 +95,11 @@ export const toolOf = (p: Part): Tool => (p.kind === 'led' && p.color ? `led-${p
 /** Cómo se ponen las piezas nuevas: el LED con la pata larga a la izquierda, la resistencia de pie sobre el canal. */
 export type Pose = { flipped: boolean; upright: boolean };
 /** Piezas de forma fija: cuántas columnas ocupan a la derecha de su primera pata. */
-const REACH = { button: 2, pot: 2, sonar: 3, servo: 2 };
+const REACH = { button: 2, pot: 2, sonar: 3, servo: 2, dht: 3 };
 export type Rigid = Extract<Part, { at: Point }>;
 export const isRigid = (p: Part): p is Rigid => p.kind in REACH;
+/** De estas solo cabe una por circuito. */
+export const SINGLE: Partial<Record<Part['kind'], string>> = { sonar: 'HC-SR04', dht: 'DHT11' };
 
 /** Dónde queda el cuerpo de un servo recién puesto: al lado libre del protoboard. */
 const SERVO_HOME: Record<BoardId, XY> = { uno: { x: 552, y: 212 }, esp32: { x: 552, y: 212 }, pico: { x: 134, y: 212 } };

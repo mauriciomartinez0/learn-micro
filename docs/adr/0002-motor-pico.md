@@ -34,5 +34,5 @@ Usar rp2040js con MicroPython, y dos ajustes propios:
 
 ## Falta
 - Guardar archivos desde el programa: la documentación de rp2040js dice que la memoria flash es de solo lectura. No se probó.
-- DHT11, segundo núcleo y `machine.Timer`: sin probar.
+- El segundo núcleo y `machine.Timer`: sin probar.
 - Comparar con una Pico física.

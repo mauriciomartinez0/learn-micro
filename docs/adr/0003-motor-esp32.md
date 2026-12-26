@@ -54,5 +54,5 @@ El máximo se estima dividiendo la velocidad a fondo por la ocupación. Del arra
 
 ## Falta
 - La curva alta del analógico (de 2,5 a 3,3 V) es aproximada: compararla con una placa.
-- DHT11, la librería ESP32Servo, WiFi y otros navegadores: sin probar.
+- La librería ESP32Servo, WiFi y otros navegadores: sin probar.
 - Medir en un equipo modesto: el bucle sin pausas tiene poco margen.

@@ -116,6 +116,7 @@ export { uno04 } from './uno-04/lesson.ts';
 export { uno05 } from './uno-05/lesson.ts';
 export { uno06 } from './uno-06/lesson.ts';
 export { uno07 } from './uno-07/lesson.ts';
+export { uno08 } from './uno-08/lesson.ts';
 export { esp3202 } from './esp32-02/lesson.ts';
 export { pico02 } from './pico-02/lesson.ts';
 export { floatingHelp } from './parts-help.ts';

@@ -4,7 +4,7 @@ import { isGpio, ledColor, parsePin, terminals, type BoardId, type Part, type Po
 import { Icon } from '../art/icons';
 import { LED_ART } from '../art/led';
 import { HOLES, nearest, pinAt, spot } from '../bench/points';
-import { ItemMenu, menuHalf, type SpaceProps } from '../bench/Canvas';
+import { ItemMenu, menuSpot, type SpaceProps } from '../bench/Canvas';
 import { InfoCard } from '../bench/InfoCard';
 import { isPin, placeAt, placeOf } from '../bench/places';
 import { boardPart, PARTS, partInfo, partName, spotInfo, wireInfo, type Info } from './info';
@@ -121,7 +121,7 @@ export default function Space({ b, lit, lamps, danger, guide, tour, theme, isHig
   useEffect(() => { stage.current?.tint(busy || b.keys ? null : walked?.key ?? tip?.key ?? null); }, [walked?.key, tip?.key, busy, b.keys]);
 
   function high(p: Point) { return isGpio(p) && isHigh(parsePin(p)!.pin); }
-  function about(part: Part) { return partInfo(part, part.kind === 'led' ? lit(part.id) : part.kind === 'servo' ? b.angle(part.id) : b.value(part), b.running); }
+  function about(part: Part) { return partInfo(part, part.kind === 'led' ? lit(part.id) : part.kind === 'servo' ? b.angle(part.id) : b.value(part), b.running, b.humidity(part)); }
   function describe(hit: Hit | null): Tip | null {
     if (!hit || hit.handle) return null;
     if (hit.item) {
@@ -160,8 +160,8 @@ export default function Space({ b, lit, lamps, danger, guide, tour, theme, isHig
     const h = el.clientHeight;
     if (menu.current && sel) {
       const p = s.project(partTop(sel));
-      const half = menuHalf(sel);
-      Object.assign(menu.current.style, { left: `${Math.min(w - half, Math.max(half, p.x))}px`, top: `${Math.min(h - 8, Math.max(56, p.y))}px` });
+      const { left, top } = menuSpot(sel, p.x, p.y, w);
+      Object.assign(menu.current.style, { left: `${left}px`, top: `${Math.min(h - 8, top)}px` });
     }
     if (card.current && b.keys) { const p = s.project(at(spot(b.cursor), topOf(b.cursor))); putCard(p.x, p.y); }
     if (card.current && walked && tour?.place) { const { x, y, w, h, top } = tour.place; const p = s.project(new Vector3(x + w / 2, top, y + h / 2)); putCard(p.x, p.y); }

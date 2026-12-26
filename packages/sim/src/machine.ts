@@ -1,3 +1,6 @@
+import type { Dht } from './dht.ts';
+export type { Dht };
+
 /** `note`: no lo dijo el programa; es una aclaración de la página. */
 export type SerialLine = { ms: number; text: string; note?: boolean };
 /** Un bit por pin. Vale también para pines por encima del 31, donde `&` no llega. */
@@ -32,6 +35,8 @@ export interface Machine {
   pulled(pin: number): boolean;
   /** HC-SR04 en esos pines. `us` es lo que dura el eco. */
   setSonar(sonar: Sonar | null): void;
+  /** DHT11 en ese pin. En reposo mantiene la línea en alto, como si llevara su resistencia. */
+  setDht(dht: Dht | null): void;
   /** Largo en microsegundos del último pulso que salió por ese pin, o nulo si no hay. */
   pulse(pin: number): number | null;
   /** Pines con PWM y qué parte del tiempo están en alto, de 0 a 1, desde la última vez que se preguntó. */

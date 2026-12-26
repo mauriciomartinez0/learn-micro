@@ -119,6 +119,15 @@ export const SonarThumb = () => (
   </>
 );
 
+export const DhtThumb = () => (
+  <>
+    {[20.07, 24.74, 29.4, 34.07].map((x) => <rect key={x} x={x} y="32.67" width="1.87" height="11.2" fill="#aeb8bb"/>)}
+    <rect x="15.87" y="4.67" width="24.27" height="29.87" rx="2.55" fill="#1c6fa3"/>
+    <rect x="15.87" y="2.8" width="24.27" height="29.87" rx="2.55" fill="#3ba0db"/>
+    {[0, 1, 2, 3, 4].map((row) => [19.6, 25.67, 31.73].map((x) => <rect key={`${row}-${x}`} x={x} y={6.53 + row * 4.67} width="4.2" height="2.33" fill="#14557e"/>))}
+  </>
+);
+
 export const ServoThumb = () => (
   <>
     <path d="M6.53 28.93L14 28.93" fill="none" stroke="#7a4a21" strokeWidth="5"/>

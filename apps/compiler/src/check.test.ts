@@ -13,9 +13,9 @@ test('solo se incluyen librerías conocidas', () => {
   assert.equal(checkSource('#inc\\\nlude "/etc/passwd"').length, 1);
 });
 test('cada placa tiene sus librerías', () => {
-  assert.match(checkSource('#include <WiFi.h>', TARGETS.esp32)[0].message, /«WiFi.h». Por ahora/);
+  assert.match(checkSource('#include <WiFi.h>', TARGETS.esp32)[0].message, /«WiFi.h». Por ahora, en el ESP32 puedes usar DHT.h/);
   assert.equal(checkSource('#include <Servo.h>', TARGETS.esp32).length, 1);
-  assert.deepEqual(checkSource('#include <math.h>', TARGETS.esp32), []);
+  for (const t of Object.values(TARGETS)) assert.deepEqual(checkSource('#include <math.h>\n#include <Adafruit_Sensor.h>\n#include <DHT.h>', t), []);
 });
 test('ensamblador no, pero la palabra en un texto sí', () => {
   assert.equal(checkSource('void setup(){ asm("nop"); }').length, 1);

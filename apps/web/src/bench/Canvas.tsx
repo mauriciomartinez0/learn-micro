@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import type { Part, Sonar } from '@learn-micro/core-circuit';
+import { humidityKey, type Dht, type Part, type Sonar } from '@learn-micro/core-circuit';
 import type { BenchWire } from '../lib/progress';
 import type { Theme } from '../panels/Settings';
 import { Flat } from './Flat';
@@ -88,6 +88,20 @@ function Distance({ b, part }: { b: BenchApi; part: Sonar }) {
     </label>
   );
 }
+/** El aire alrededor del DHT11, dentro de lo que puede medir. */
+function Air({ b, part }: { b: BenchApi; part: Dht }) {
+  return (
+    <div className="sliders">
+      {([['Temperatura', part.id, b.value(part), 0, 50, '°C', 'grados'], ['Humedad', humidityKey(part.id), b.humidity(part), 20, 90, '%', 'por ciento']] as const).map(([name, id, value, min, max, unit, spoken]) => (
+        <label key={name}>
+          {name}
+          <input type="range" min={min} max={max} value={value} aria-valuetext={`${value} ${spoken}`} onChange={(e) => b.setControl(id, Number(e.target.value))} />
+          <output>{value} {unit}</output>
+        </label>
+      ))}
+    </div>
+  );
+}
 /** Mientras se mantiene, el botón está pulsado: con el ratón, el dedo o el teclado. */
 function Push({ b, id }: { b: BenchApi; id: string }) {
   const set = (on: boolean) => b.setControl(id, on ? 1 : 0);
@@ -105,7 +119,7 @@ function Push({ b, id }: { b: BenchApi; id: string }) {
 export function ItemMenu({ b, style }: { b: BenchApi; style?: CSSProperties }) {
   const { sel } = b;
   return (
-    <div className="item-menu" style={style}>
+    <div className="item-menu" data-wide={sel?.kind === 'sonar' || sel?.kind === 'dht' || undefined} style={style}>
       {(sel?.kind === 'led' || sel?.kind === 'resistor') && <button onClick={() => b.rotate(sel.id)}>Girar</button>}
       {sel?.kind === 'button' && b.running && <Push b={b} id={sel.id} />}
       {sel?.kind === 'pot' && (
@@ -116,9 +130,21 @@ export function ItemMenu({ b, style }: { b: BenchApi; style?: CSSProperties }) {
         </label>
       )}
       {sel?.kind === 'sonar' && <Distance b={b} part={sel} />}
+      {sel?.kind === 'dht' && <Air b={b} part={sel} />}
       <button onClick={() => b.remove(b.selected!)}>Quitar</button>
     </div>
   );
 }
-/** Medio ancho del menú, para que no se salga de la pantalla. */
-export const menuHalf = (p: Part) => (p.kind === 'sonar' || p.kind === 'pot' ? 172 : 100);
+/** Medio ancho del menú. */
+const menuHalf = (p: Part) => (p.kind === 'dht' ? 188 : p.kind === 'sonar' || p.kind === 'pot' ? 172 : 100);
+/** Lo que ocupa hacia arriba. */
+export const menuRoom = (p: Part) => (p.kind === 'dht' ? 84 : 52);
+/** Con menos ancho, los menús con barras van abajo (ver styles.css). */
+export const NARROW = 600;
+/** Dónde va el menú de una pieza cuya parte de arriba está en `x`, `y`: sin salirse ni tapar el interruptor 2D/3D o el zoom. */
+export function menuSpot(p: Part, x: number, y: number, w: number) {
+  const half = menuHalf(p);
+  const top = Math.max(menuRoom(p) + 4, y);
+  const beside = w >= NARROW && top - menuRoom(p) < 72;
+  return { left: Math.min(w - half - (beside ? 64 : 0), Math.max(half + (beside ? 134 : 0), x)), top };
+}

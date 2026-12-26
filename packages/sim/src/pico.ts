@@ -1,6 +1,7 @@
 import { GPIOPinState, RP2040, USBCDC, type Logger } from 'rp2040js';
+import { DhtLine, dhtReply } from './dht.ts';
 import { readFault } from './faults.ts';
-import { SONAR_US, type Fault, type Machine, type SerialLine, type Sonar } from './machine.ts';
+import { SONAR_US, type Dht, type Fault, type Machine, type SerialLine, type Sonar } from './machine.ts';
 import { Scope } from './scope.ts';
 
 const NS_PER_CYCLE = 1e9 / 125e6;
@@ -55,6 +56,10 @@ export class Pico implements Machine {
   private scope = new Scope();
   private sonar: Sonar | null = null;
   private trigAt = 0;
+  private dht: Dht | null = null;
+  private dhtLine = new DhtLine();
+  /** Cambia al empezar o cortar una respuesta: los niveles de la anterior ya no llegan. */
+  private dhtTurn = 0;
   /** Voltaje de los pines a los que no les llega nada. */
   private loose: (number | null)[] = new Array(PINS).fill(0);
 
@@ -70,6 +75,7 @@ export class Pico implements Machine {
       let was = false;
       chip.gpio[p].addListener((s) => {
         const high = s === GPIOPinState.High;
+        if (p === this.dht?.pin) this.watchDht(this.dht, s === GPIOPinState.Low);
         if (high !== was) this.edge(p, high);
         was = high;
         if (s !== GPIOPinState.High && s !== GPIOPinState.Low) this.float(p);
@@ -103,6 +109,20 @@ export class Pico implements Machine {
   setSonar(sonar: Sonar | null) {
     if (sonar && sonar.echo !== this.sonar?.echo) this.setPin(sonar.echo, 0, false);
     this.sonar = sonar;
+  }
+  setDht(dht: Dht | null) {
+    if (dht?.pin !== this.dht?.pin) { this.dhtTurn++; this.dhtLine = new DhtLine(); if (dht) this.setPin(dht.pin, 3.3, true); }
+    this.dht = dht;
+  }
+  private watchDht(dht: Dht, low: boolean) {
+    if (low) { this.dhtTurn++; this.put(dht.pin, 3.3, true); }
+    if (!this.dhtLine.asked(low, this.clock)) return;
+    const turn = ++this.dhtTurn;
+    let at = 0;
+    for (const [high, us] of dhtReply(dht)) {
+      this.time.createAlarm(() => { if (turn === this.dhtTurn) this.put(dht.pin, high ? 3.3 : 0, high); }).schedule(at * 1000);
+      at += us;
+    }
   }
   pulse(pin: number) { return this.scope.pulse(pin, this.ms); }
   duties() { return this.scope.duties(); }

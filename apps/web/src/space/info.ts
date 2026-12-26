@@ -129,11 +129,11 @@ export function spotInfo(p: Point, high: boolean): Info {
 }
 const where = (p: Point) => (parsePin(p) ? pinInfo(p).title.replace(/^Pin/, 'pin') : spot(p).name.toLowerCase());
 
-export const partName = (p: Part) => ({ led: p.kind === 'led' && p.color ? `LED ${LED_COLORS[p.color]}` : 'LED', resistor: `${p.kind === 'resistor' ? p.ohms : ''} Ω`, button: 'Botón', pot: 'Potenciómetro', sonar: 'HC-SR04', servo: 'Servo SG90' })[p.kind];
+export const partName = (p: Part) => ({ led: p.kind === 'led' && p.color ? `LED ${LED_COLORS[p.color]}` : 'LED', resistor: `${p.kind === 'resistor' ? p.ohms : ''} Ω`, button: 'Botón', pot: 'Potenciómetro', sonar: 'HC-SR04', servo: 'Servo SG90', dht: 'DHT11' })[p.kind];
 const columns = (part: Part) => terminals(part).map((t) => spot(t).name.replace(/^Columna (\d+).*/, '$1'));
 
-/** `value`: brillo, posición de la perilla, centímetros o grados, según la pieza. */
-export function partInfo(part: Part, value: number, running: boolean): Info {
+/** `value`: brillo, posición de la perilla, centímetros o grados, según la pieza. `humidity`: la otra medida del DHT11. */
+export function partInfo(part: Part, value: number, running: boolean, humidity = 0): Info {
   const lit = part.kind === 'led' && value > 0;
   if (part.kind === 'button') {
     const [a, b] = columns(part);
@@ -141,6 +141,7 @@ export function partInfo(part: Part, value: number, running: boolean): Info {
   }
   if (part.kind === 'pot') return { title: `Potenciómetro de ${part.ohms / 1000} kΩ (${Math.round(value * 100)} %)`, body: 'Con corriente en un lado y GND en el otro, la pata de en medio da un voltaje que cambia al girar la perilla.' };
   if (part.kind === 'sonar') return { title: `HC-SR04 (${value} cm)`, body: `Mide distancias con sonido. TRIG recibe la orden y ECHO queda en alto lo que tarda el sonido en ir y volver. Columnas ${columns(part)[0]} a ${columns(part)[3]}: VCC, TRIG, ECHO y GND.` };
+  if (part.kind === 'dht') return { title: `DHT11 (${value} °C, ${humidity} %)`, body: `Mide la temperatura y la humedad del aire, y envía las dos por DATA. Columnas ${columns(part)[0]} a ${columns(part)[3]}: VCC, DATA, una pata que no se usa y GND.` };
   if (part.kind === 'servo') return { title: `Servo SG90 (${value}°)`, body: 'Un motor que gira hasta el ángulo que se le pide, de 0 a 180 grados. Café: GND. Rojo: 5 V. Naranja: la señal.' };
   if (part.kind === 'resistor') return { title: `Resistencia de ${part.ohms} Ω`, body: 'Limita la corriente para que el LED no se queme. Sus franjas son rojo, rojo y marrón.' };
   return {

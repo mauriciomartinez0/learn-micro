@@ -26,14 +26,19 @@ export type Pot = { id: string; kind: 'pot'; at: Point; ohms: number };
 export type Sonar = { id: string; kind: 'sonar'; at: Point };
 /** Servo SG90. Su enchufe (GND, 5 V y señal) va en tres agujeros seguidos; `x` y `y` son el centro del cuerpo en el tapete. */
 export type Servo = { id: string; kind: 'servo'; at: Point; x: number; y: number };
-export type Part = Led | Resistor | Button | Pot | Sonar | Servo;
+/** DHT11: VCC, DATA, una pata que no se usa y GND, en cuatro agujeros seguidos. */
+export type Dht = { id: string; kind: 'dht'; at: Point };
+export type Part = Led | Resistor | Button | Pot | Sonar | Servo | Dht;
 export type Circuit = { parts: Part[]; wires: Wire[] };
 /**
- * Lo que el estudiante mueve con la mano, por pieza: el botón (1 pulsado), la perilla (de 0 a 1) y los centímetros que
- * hay delante del HC-SR04. No es parte del circuito.
+ * Lo que el estudiante mueve con la mano, por pieza: el botón (1 pulsado), la perilla (de 0 a 1), los centímetros que
+ * hay delante del HC-SR04 y los grados alrededor del DHT11. No es parte del circuito.
  */
 export type Controls = Record<string, number>;
-export const FIRST_CONTROL: Partial<Record<Part['kind'], number>> = { button: 0, pot: 0.5, sonar: 20 };
+export const FIRST_CONTROL: Partial<Record<Part['kind'], number>> = { button: 0, pot: 0.5, sonar: 20, dht: 24 };
+/** El DHT11 mide también la humedad, en %: va aparte, con esta clave. */
+export const humidityKey = (id: string) => `${id}/humedad`;
+export const humidityOf = (controls: Controls, id: string) => controls[humidityKey(id)] ?? 60;
 
 /** De un LED: cada lección las explica con sus propios pines y columnas. */
 export type LedIssueCode =
@@ -44,9 +49,9 @@ export type PartIssueCode =
   | 'button-short' | 'pot-short' | 'over-voltage' | 'power-reversed' | 'no-power' | 'no-signal'
   | 'part-wrong-pin' | 'button-no-ground' | 'sonar-swapped';
 export type IssueCode = LedIssueCode | PartIssueCode;
-export type Issue = { code: IssueCode; part?: string; pin?: string; expectedPin?: string; /** De un HC-SR04, qué pata. */ leg?: 'TRIG' | 'ECHO' };
+export type Issue = { code: IssueCode; part?: string; pin?: string; expectedPin?: string; /** De un sensor, qué pata. */ leg?: 'TRIG' | 'ECHO' | 'DATA' };
 /** En qué pin espera el programa a cada pieza. */
-export type Uses = { led?: string; /** Varios LED, cada color en su pin. */ lights?: Partial<Record<LedColor, string>>; button?: string; pot?: string; servo?: string; trig?: string; echo?: string };
+export type Uses = { led?: string; /** Varios LED, cada color en su pin. */ lights?: Partial<Record<LedColor, string>>; button?: string; pot?: string; servo?: string; trig?: string; echo?: string; /** DATA de un DHT11. */ data?: string };
 
 /** Camino que enciende un LED: desde `source` hasta GND. `ohms` es la resistencia que tiene siempre, aunque se gire una perilla. */
 export type LedPath = {
@@ -157,7 +162,7 @@ export function terminals(p: Part): Point[] {
     case 'resistor': return [p.a, p.b];
     case 'button': return ['e', 'f'].flatMap((row) => [beside(p.at, 0, row), beside(p.at, 2, row)]);
     case 'pot': case 'servo': return [0, 1, 2].map((n) => beside(p.at, n));
-    case 'sonar': return [0, 1, 2, 3].map((n) => beside(p.at, n));
+    case 'sonar': case 'dht': return [0, 1, 2, 3].map((n) => beside(p.at, n));
   }
 }
 
@@ -166,7 +171,7 @@ type Link = { part: Part; a: Point; b: Point; half?: 0 | 1 };
 function links(part: Part): Link[] {
   const [a, b, c] = terminals(part);
   if (part.kind === 'pot') return [{ part, a, b, half: 0 }, { part, a: b, b: c, half: 1 }];
-  return part.kind === 'sonar' || part.kind === 'servo' ? [] : [{ part, a, b }];
+  return isModule(part) ? [] : [{ part, a, b }];
 }
 type Step = { link: Link; forward: boolean };
 
@@ -251,14 +256,26 @@ function fixedVolts(nets: Nets, board: BoardId, p: Point): number | null {
   if (nets.same(p, `${board}.GND`)) return 0;
   return Object.entries(BOARDS[board].supplies).find(([pin]) => nets.same(p, `${board}.${pin}`))?.[1] ?? null;
 }
-const supplyOf = (p: Sonar | Servo) => { const t = terminals(p); return p.kind === 'sonar' ? { plus: t[0], minus: t[3], signals: [t[1], t[2]] } : { plus: t[1], minus: t[0], signals: [t[2]] }; };
-/** ¿Tiene 5 V y GND? */
-export function isPowered(c: Circuit, p: Sonar | Servo, board: BoardId, nets = new Nets(c)) {
-  const { plus, minus } = supplyOf(p);
-  return fixedVolts(nets, board, plus) === 5 && fixedVolts(nets, board, minus) === 0;
+/** Lleva su propia electrónica: necesita corriente y GND para funcionar. */
+export type Module = Sonar | Servo | Dht;
+export const isModule = (p: Part): p is Module => p.kind === 'sonar' || p.kind === 'servo' || p.kind === 'dht';
+/** `least`: con cuántos voltios funciona. */
+function supplyOf(p: Module) {
+  const t = terminals(p);
+  switch (p.kind) {
+    case 'sonar': return { plus: t[0], minus: t[3], signals: [t[1], t[2]], least: 5 };
+    case 'servo': return { plus: t[1], minus: t[0], signals: [t[2]], least: 5 };
+    case 'dht': return { plus: t[0], minus: t[3], signals: [t[1]], least: 3 };
+  }
 }
-/** Voltaje con el que el HC-SR04 responde por ECHO. */
+/** ¿Tiene GND y el voltaje que necesita? */
+export function isPowered(c: Circuit, p: Module, board: BoardId, nets = new Nets(c)) {
+  const { plus, minus, least } = supplyOf(p);
+  return (fixedVolts(nets, board, plus) ?? 0) >= least && fixedVolts(nets, board, minus) === 0;
+}
+/** Con qué responde un sensor alimentado a 5 V: el HC-SR04 por ECHO y el DHT11 por DATA. */
 export const ECHO: Pick<Drive, 'volts' | 'ohms'> = { volts: 5, ohms: 50 };
+const ANSWERS: Partial<Record<Part['kind'], number>> = { sonar: 2, dht: 1 };
 
 /** Lo que está mal en botones, perillas, sensores y servos. */
 function partIssues(c: Circuit, board: BoardId, nets: Nets, closed: Nets): Issue[] {
@@ -275,7 +292,7 @@ function partIssues(c: Circuit, board: BoardId, nets: Nets, closed: Nets): Issue
     if (p.kind === 'pot') {
       const [a, w, b] = terminals(p).map((t) => fixedVolts(closed, board, t));
       if (w !== null && [a, b].some((end) => end !== null && end !== w)) issues.push({ code: 'pot-short', part: p.id });
-    } else if (p.kind === 'sonar' || p.kind === 'servo') {
+    } else if (isModule(p)) {
       const { plus, minus } = supplyOf(p);
       if (fixedVolts(nets, board, plus) === 0 && (fixedVolts(nets, board, minus) ?? 0) > 0) issues.push({ code: 'power-reversed', part: p.id });
     }
@@ -283,14 +300,16 @@ function partIssues(c: Circuit, board: BoardId, nets: Nets, closed: Nets): Issue
   // A un pin de 3,3 V no le pueden llegar 5 V: se prueba lo peor, con los botones pulsados y las perillas en cada extremo.
   if (volts < 5) {
     const grid = new Grid(c, board, { leds: false });
-    const echoes = c.parts.filter((p): p is Sonar => p.kind === 'sonar' && fixedVolts(nets, board, supplyOf(p).plus) === 5);
     const worst = (drives: Drive[]) => [0, 1].map((turn) => grid.solve(Object.fromEntries(c.parts.map((p) => [p.id, p.kind === 'button' ? 1 : turn])), drives));
     const over = (at: (p: Point) => number | null, p: Point) => (at(p) ?? 0) > volts + 0.3;
     const alone = worst([]);
-    const heard = worst(echoes.map((p) => ({ at: terminals(p)[2], ...ECHO })));
+    const heard = c.parts.flatMap((p) => { const leg = ANSWERS[p.kind]; return leg !== undefined && fixedVolts(nets, board, terminals(p)[0]) === 5 ? [{ id: p.id, at: worst([{ at: terminals(p)[leg], ...ECHO }]) }] : []; });
     for (const pin of gpios.filter((p) => fixedVolts(nets, board, p) === null)) {
       if (alone.some((v) => over(v, pin))) issues.push({ code: 'over-voltage', pin: pinName(pin), part: c.parts.find((p) => p.kind === 'pot' || p.kind === 'button')?.id });
-      else if (heard.some((v) => over(v, pin))) issues.push({ code: 'over-voltage', pin: pinName(pin), part: echoes[0].id });
+      else {
+        const loud = heard.find((s) => s.at.some((v) => over(v, pin)));
+        if (loud) issues.push({ code: 'over-voltage', pin: pinName(pin), part: loud.id });
+      }
     }
   }
   // Lo que falta por conectar. De una pieza sin ningún cable no se dice nada: aún no se está usando.
@@ -346,6 +365,7 @@ function placement(c: Circuit, uses: Uses, board: BoardId, nets: Nets, paths: Le
       const heard = routes(nets.of(t[2]), nets.of(`${board}.${uses.echo}`), c.parts, nets).length > 0;
       return [...wrong(p.id, t[1], uses.trig, 'TRIG'), ...(heard ? [] : wrong(p.id, t[2], uses.echo, 'ECHO'))];
     }
+    if (p.kind === 'dht' && uses.data) return isPowered(c, p, board, nets) && wired(t[1]) ? wrong(p.id, t[1], uses.data, 'DATA') : null;
     if (p.kind === 'servo' && uses.servo) return isPowered(c, p, board, nets) && wired(t[2]) ? wrong(p.id, t[2], uses.servo) : null;
     return null;
   };
@@ -359,12 +379,12 @@ function placement(c: Circuit, uses: Uses, board: BoardId, nets: Nets, paths: Le
     if (good) lights[color] = good.id;
     else for (const l of mine) if (l.from.length) issues.push({ code: 'wrong-pin', part: l.id, pin: pinName(l.from[0]), expectedPin });
   }
-  for (const kind of ['button', 'pot', 'sonar', 'servo'] as const) {
+  for (const kind of ['button', 'pot', 'sonar', 'servo', 'dht'] as const) {
     const all = c.parts.filter((p) => p.kind === kind).map((p) => ({ id: p.id, wrong: problems(p) }));
     const good = all.find((p) => p.wrong?.length === 0);
     if (good) used[kind] = good.id; else issues.push(...all.flatMap((p) => p.wrong ?? []));
   }
-  const complete = (['led', 'button', 'pot', 'servo'] as const).every((k) => !uses[k] || used[k]) && (!uses.trig || !!used.sonar) && wanted.every(([color]) => lights[color]);
+  const complete = (['led', 'button', 'pot', 'servo'] as const).every((k) => !uses[k] || used[k]) && (!uses.trig || !!used.sonar) && (!uses.data || !!used.dht) && wanted.every(([color]) => lights[color]);
   return { issues, used, lights, complete };
 }
 

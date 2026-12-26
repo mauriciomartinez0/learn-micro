@@ -8,7 +8,7 @@ RUN set -e; cd /tmp; B=https://github.com/arduino/arduino-cli/releases/download/
     tar -xzf $F -C /usr/local/bin arduino-cli; rm -f $F
 RUN useradd -m builder
 USER builder
-RUN arduino-cli core update-index && arduino-cli core install arduino:avr@1.8.8 && arduino-cli lib install Servo@1.3.0 && rm -rf ~/.arduino15/staging
+RUN arduino-cli core update-index && arduino-cli core install arduino:avr@1.8.8 && arduino-cli lib install --no-deps Servo@1.3.0 'DHT sensor library@1.4.7' 'Adafruit Unified Sensor@1.2.0' && rm -rf ~/.arduino15/staging
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY src/*.ts /app/
 WORKDIR /app

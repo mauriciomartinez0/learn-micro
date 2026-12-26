@@ -1,4 +1,4 @@
-import { BOARDS, ECHO, FIRST_CONTROL, gpioNumber, Grid, isGpio, isPowered, Nets, parsePin, terminals, type BoardId, type Circuit, type Controls, type Drive, type Point, type Servo, type Sonar } from '@learn-micro/core-circuit';
+import { BOARDS, ECHO, FIRST_CONTROL, gpioNumber, Grid, humidityOf, isGpio, isModule, isPowered, Nets, parsePin, terminals, type BoardId, type Circuit, type Controls, type Dht, type Drive, type Point, type Servo, type Sonar } from '@learn-micro/core-circuit';
 import type { Machine } from './machine.ts';
 
 /** Resistencia de un pin de salida. */
@@ -25,6 +25,7 @@ export class Harness {
   private grid: Grid;
   private pins: Pin[] = [];
   private sonar: { id: string; trig: number; echo: number } | null = null;
+  private dht: { id: string; pin: number } | null = null;
   private servos: { id: string; pin: number | null; angle: number }[] = [];
   private reads = new Map<number, boolean>();
   private pressed = new Map<string, number>();
@@ -51,7 +52,7 @@ export class Harness {
     const found = new Map(ends.filter(isGpio).map((at) => [gpioNumber(parsePin(at)!.pin)!, at]));
     for (const { n } of this.pins) if (!found.has(n)) { machine.release(n, 0); this.reads.delete(n); }
     const nets = new Nets(circuit);
-    const modules = circuit.parts.filter((p) => p.kind === 'sonar' || p.kind === 'servo').flatMap(terminals);
+    const modules = circuit.parts.filter(isModule).flatMap(terminals);
     this.pins = [...found].map(([n, at]) => ({ n, at, quiet: modules.some((t) => nets.same(t, at)), loose: up(at) === null && down(at) !== null }));
 
     const sonar = circuit.parts.find((p): p is Sonar => p.kind === 'sonar' && isPowered(circuit, p, board));
@@ -60,6 +61,9 @@ export class Harness {
     // A ECHO lo escucha el pin que nota la diferencia entre sus dos voltajes, aunque haya resistencias en medio.
     const echoPin = sonar && this.pins.find((p) => p.n !== trigPin && this.follows({ at: echo, ...ECHO }, p.at))?.n;
     this.sonar = sonar && trigPin !== undefined && echoPin !== undefined ? { id: sonar.id, trig: trigPin, echo: echoPin } : null;
+    const dht = circuit.parts.find((p): p is Dht => p.kind === 'dht' && isPowered(circuit, p, board));
+    const dataPin = dht && this.pinDriving(terminals(dht)[1]);
+    this.dht = dht && dataPin !== undefined ? { id: dht.id, pin: dataPin } : null;
     this.aim();
 
     const old = this.servos;
@@ -75,7 +79,7 @@ export class Harness {
       else if (this.pressed.has(id)) { this.controls = { ...this.controls, [id]: this.controls[id] ? -1 : 0 }; return; }
     }
     this.controls = { ...this.controls, [id]: value };
-    if (part?.kind === 'sonar') this.aim();
+    if (part?.kind !== 'button' && part?.kind !== 'pot') this.aim();
   }
 
   private follows(drive: Drive, to: Point) {
@@ -84,10 +88,15 @@ export class Harness {
     return (at(drive.volts) ?? 0) >= v * HIGH && (at(0) ?? v) <= v * LOW;
   }
   private pinDriving(to: Point) { return this.pins.find((p) => this.follows({ at: p.at, volts: BOARDS[this.board].volts, ohms: OUT_OHMS }, to))?.n; }
+  /** Lo que miden los sensores ahora. */
   private aim() {
-    const { sonar } = this;
-    this.machine.setSonar(sonar && { trig: sonar.trig, echo: sonar.echo, us: Math.round((this.controls[sonar.id] ?? FIRST_CONTROL.sonar!) * US_PER_CM) });
+    const { sonar, dht, controls } = this;
+    this.machine.setSonar(sonar && { trig: sonar.trig, echo: sonar.echo, us: Math.round((controls[sonar.id] ?? FIRST_CONTROL.sonar!) * US_PER_CM) });
+    this.machine.setDht(dht && { pin: dht.pin, celsius: controls[dht.id] ?? FIRST_CONTROL.dht!, humidity: humidityOf(controls, dht.id) });
   }
+
+  /** El sensor manda en ese pin: no se le pone encima lo que diga el circuito. */
+  private busy(n: number) { return n === this.sonar?.echo || n === this.dht?.pin; }
 
   /** Antes de cada tramo: lo que cambió en el circuito llega a los pines. */
   before() {
@@ -104,7 +113,7 @@ export class Harness {
     const volts = BOARDS[board].volts;
     const at = same ? null : this.grid.solve(this.controls, this.pins.flatMap((p, i) => (outs[i] === null ? [] : [{ at: p.at, volts: outs[i] ? volts : 0, ohms: OUT_OHMS }])));
     this.pins.forEach(({ n, at: point, quiet }, i) => {
-      if (n === this.sonar?.echo || outs[i] !== null) return;
+      if (this.busy(n) || outs[i] !== null) return;
       const v = at ? at(point) : undefined;
       if (v === undefined ? !this.reads.has(n) : v === null) { this.reads.delete(n); machine.release(n, quiet ? 0 : this.noise() * volts); return; }
       if (v === undefined || v === null) return;
@@ -130,7 +139,7 @@ export class Harness {
   /** Pines que quedan al aire con el botón suelto, y el programa no les puso resistencia interna. */
   floating(): string[] {
     if (this.machine.ms < SETTLE_MS) return [];
-    return this.pins.filter((p) => p.loose && p.n !== this.sonar?.echo && this.machine.output(p.n) === null && !this.machine.pulled(p.n)).map((p) => parsePin(p.at)!.pin);
+    return this.pins.filter((p) => p.loose && !this.busy(p.n) && this.machine.output(p.n) === null && !this.machine.pulled(p.n)).map((p) => parsePin(p.at)!.pin);
   }
   private noise() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
 }

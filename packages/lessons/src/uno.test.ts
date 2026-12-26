@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { analyze, gpioNumber, isDangerous, parsePin, type Circuit, type Controls, type LedColor, type Part, type Wire } from '@learn-micro/core-circuit';
+import { analyze, gpioNumber, humidityKey, isDangerous, parsePin, type Circuit, type Controls, type LedColor, type Part, type Wire } from '@learn-micro/core-circuit';
 import { Harness } from '../../sim/src/harness.ts';
 import { Uno } from '../../sim/src/uno.ts';
-import { doneSteps, helpFor, isWired, itemsOf, missing, observe, reached, uno01, uno02, uno03, uno04, uno05, uno06, uno07, UNSEEN, watch, type Lesson } from './index.ts';
+import { doneSteps, helpFor, isWired, itemsOf, missing, observe, reached, uno01, uno02, uno03, uno04, uno05, uno06, uno07, uno08, UNSEEN, watch, type Lesson } from './index.ts';
 
-const LESSONS = [uno02, uno03, uno04, uno05, uno06, uno07];
+const LESSONS = [uno02, uno03, uno04, uno05, uno06, uno07, uno08];
 const ticks = (l: Lesson, c: Circuit) => doneSteps(l, c).map(Number).join('');
 const wire = (l: Lesson, id: string) => l.solution.wires.find((w) => w.id === id)!;
 /** La solución con algunos cables cambiados. */
@@ -27,7 +27,7 @@ function play(l: Lesson, circuit = l.solution) {
   const run = (ms: number) => {
     for (const end = uno.clock + ms; uno.clock < end - 0.01;) {
       h.before(); uno.runTo(Math.min(end, uno.clock + 16)); h.after();
-      seen = watch(l.goal, seen, observe(a, { controls, angles: Object.fromEntries(h.angles()), line: lines.at(-1), lamp: !!uno.output(13), power }));
+      seen = watch(l.goal, seen, observe(a, { controls, angles: Object.fromEntries(h.angles()), lines, lamp: !!uno.output(13), power }));
     }
     return reached(l.goal, seen);
   };
@@ -75,7 +75,7 @@ test('03: rojo, verde y amarillo, uno a la vez', () => {
   assert.deepEqual(p.lines, ['Rojo', 'Verde', 'Amarillo']);
   assert.deepEqual([13, 12, 11].map((n) => p.uno.output(n)), [false, true, false]);
   // El orden importa, y dos luces a la vez no cuentan.
-  const see = (...turns: string[]) => turns.reduce((s, t) => watch('lights', s, { lamp: false, led: 0, pressed: false, cm: 0, read: null, angle: 0, lights: t.split('+').filter(Boolean) as LedColor[] }), UNSEEN);
+  const see = (...turns: string[]) => turns.reduce((s, t) => watch('lights', s, { lamp: false, led: 0, pressed: false, cm: 0, read: null, angle: 0, celsius: 24, humidity: 60, reads: [], lights: t.split('+').filter(Boolean) as LedColor[] }), UNSEEN);
   assert.ok(reached('lights', see('red', '', 'green', 'green', 'yellow')));
   assert.ok(reached('lights', see('yellow', 'red', 'red+yellow', 'green', 'yellow')), 'vale empezar por otra luz');
   assert.ok(!reached('lights', see('red', 'yellow', 'green', 'red', 'yellow', 'green')));
@@ -141,6 +141,29 @@ test('07: el servo va a 180 grados y vuelve', () => {
   assert.deepEqual(p.lines, ['0 grados', '90 grados', '180 grados', '0 grados']);
 });
 
+test('08: el monitor muestra la temperatura y la humedad de verdad', () => {
+  const p = play(uno08);
+  assert.equal(p.run(2500), false, 'sin tocar nada no se da por hecha');
+  assert.equal(p.lines.at(-1), '24.00 °C, 60.00 % de humedad');
+  p.set('sensor', 35);
+  assert.equal(p.run(2500), false, 'falta la humedad');
+  p.set(humidityKey('sensor'), 80);
+  assert.equal(p.run(500), false, 'el programa aún no la ha vuelto a medir');
+  assert.equal(p.run(2000), true);
+  assert.equal(p.lines.at(-1), '35.00 °C, 80.00 % de humedad');
+  // Sin corriente, el programa lo dice.
+  const off = play(uno08, { ...uno08.solution, wires: uno08.solution.wires.slice(1) });
+  assert.equal(off.run(2500), false);
+  assert.deepEqual(off.lines, ['El sensor no responde']);
+  // También vale mostrar cada medida en su línea, o con coma decimal.
+  const now = (celsius: number, humidity: number, ...lines: string[]) => observe({ paths: [], used: { dht: 's' }, lights: {} }, { controls: { s: celsius, [humidityKey('s')]: humidity }, angles: {}, lines, lamp: false, power: () => 0 });
+  const seen = watch('air', UNSEEN, now(24, 60));
+  assert.ok(reached('air', watch('air', seen, now(30, 45, 'Temperatura: 30,0', 'Humedad: 45,0'))));
+  assert.ok(!reached('air', watch('air', seen, now(30, 45, '24.00 60.00'))));
+  assert.ok(!reached('air', watch('air', seen, now(30, 60, '30.00 60.00'))));
+  assert.ok(reached('air', watch('air', watch('air', UNSEEN, now(0, 90)), now(5, 20, '5.00 20.00'))), 'el cero también es una temperatura');
+});
+
 test('cada pieza en otro pin se explica con los dos pines', () => {
   const cases: [Lesson, Record<string, Partial<Wire>>, RegExp, RegExp][] = [
     [uno04, { entrada: { from: 'uno.3' } }, /El botón está en otro pin/, /va al pin 3, pero el programa lee el pin 2/],
@@ -151,6 +174,9 @@ test('cada pieza en otro pin se explica con los dos pines', () => {
     [uno06, { orden: { from: 'uno.7' }, respuesta: { from: 'uno.8' } }, /TRIG y ECHO están al revés/, /orden por el pin 8 y escucha por el 7/],
     [uno06, { respuesta: { from: 'uno.4' } }, /ECHO está en otro pin/, /ECHO del sensor va al pin 4, pero el programa escucha por el pin 7/],
     [uno07, { senal: { from: 'uno.5' } }, /El servo está en otro pin/, /va al pin 5, pero el programa mueve el servo desde el pin 6/],
+    [uno08, { datos: { from: 'uno.4' } }, /DATA está en otro pin/, /DATA del sensor va al pin 4, pero el programa lee el sensor en el pin 2/],
+    [uno08, { datos: { to: 'bb.b10' } }, /Al sensor le falta la señal/, /DATA, la segunda pata/],
+    [uno08, { gnd: { to: 'bb.b10' } }, /Al sensor le falta corriente/, /Necesita 5 V y GND/],
   ];
   for (const [l, change, title, body] of cases) {
     const c = rewire(l, change);
@@ -179,4 +205,7 @@ test('con la corriente cruzada no se ejecuta, y se dice cómo arreglarlo', () =>
   assert.match(says(uno07, servo).title, /El servo está conectado al revés/);
   const sonar = rewire(uno06, { corriente: { from: 'uno.GND2' }, gnd: { from: 'uno.5V' } });
   assert.match(says(uno06, sonar).fix!, /VCC va a 5V/);
+  const dht = rewire(uno08, { corriente: { from: 'uno.GND2' }, gnd: { from: 'uno.5V' } });
+  assert.ok(analyze(dht, uno08.uses).issues.some(isDangerous));
+  assert.match(says(uno08, dht).fix!, /VCC, la primera pata, va a 5V. La última va a GND/);
 });

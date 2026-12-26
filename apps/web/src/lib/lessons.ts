@@ -1,5 +1,5 @@
 import type { BoardId } from '@learn-micro/core-circuit';
-import { esp3202, pico02, uno01, uno02, uno03, uno04, uno05, uno06, uno07, type Lesson } from '@learn-micro/lessons';
+import { esp3202, pico02, uno01, uno02, uno03, uno04, uno05, uno06, uno07, uno08, type Lesson } from '@learn-micro/lessons';
 import type { Program } from '@learn-micro/sim';
 import holaCode from '@learn-micro/lessons/uno-01/hola.ino?raw';
 import unoCode from '@learn-micro/lessons/uno-02/parpadeo.ino?raw';
@@ -8,6 +8,7 @@ import botonCode from '@learn-micro/lessons/uno-04/boton.ino?raw';
 import brilloCode from '@learn-micro/lessons/uno-05/brillo.ino?raw';
 import distanciaCode from '@learn-micro/lessons/uno-06/distancia.ino?raw';
 import servoCode from '@learn-micro/lessons/uno-07/servo.ino?raw';
+import climaCode from '@learn-micro/lessons/uno-08/clima.ino?raw';
 import holaHex from '@learn-micro/lessons/uno-01/hola.hex?url';
 import parpadeoHex from '@learn-micro/lessons/uno-02/parpadeo.hex?url';
 import semaforoHex from '@learn-micro/lessons/uno-03/semaforo.hex?url';
@@ -15,6 +16,7 @@ import botonHex from '@learn-micro/lessons/uno-04/boton.hex?url';
 import brilloHex from '@learn-micro/lessons/uno-05/brillo.hex?url';
 import distanciaHex from '@learn-micro/lessons/uno-06/distancia.hex?url';
 import servoHex from '@learn-micro/lessons/uno-07/servo.hex?url';
+import climaHex from '@learn-micro/lessons/uno-08/clima.hex?url';
 import espCode from '@learn-micro/lessons/esp32-02/parpadeo_esp32.ino?raw';
 import espBin from '@learn-micro/lessons/esp32-02/parpadeo_esp32.bin?url';
 import picoCode from '@learn-micro/lessons/pico-02/main.py?raw';
@@ -36,6 +38,7 @@ export const LESSONS: Record<string, Entry> = {
   'uno-05': { lesson: uno05, original: brilloCode, ready: text(brilloHex) },
   'uno-06': { lesson: uno06, original: distanciaCode, ready: text(distanciaHex) },
   'uno-07': { lesson: uno07, original: servoCode, ready: text(servoHex) },
+  'uno-08': { lesson: uno08, original: climaCode, ready: text(climaHex) },
   'esp32-02': { lesson: esp3202, original: espCode, ready: once(espBin) },
   'pico-02': { lesson: pico02, original: picoCode },
 };

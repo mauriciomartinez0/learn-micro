@@ -81,6 +81,7 @@ button:disabled { cursor: not-allowed; }
 .dialog .actions { display: flex; justify-content: flex-end; gap: 12px; }
 .menu-row { display: flex; justify-content: space-between; align-items: center; }
 .link { font-weight: 600; color: var(--primario); min-height: 44px; min-width: 44px; padding: 0 4px; border-radius: 6px; }
+.menu > .link { min-height: 0; justify-self: start; padding: 4px; margin: -4px 0 -6px; }
 .link:hover { text-decoration: underline; }
 .confirm { display: grid; gap: 8px; }
 
@@ -184,7 +185,7 @@ button:disabled { cursor: not-allowed; }
 .names span::after { content: ''; position: absolute; left: var(--ancla); top: 100%; width: 2px; height: var(--hilo); margin-left: -1px; background: var(--superficie); }
 .toast { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); padding: 8px 14px; border-radius: 6px; font-size: 14px; font-weight: 500; text-align: center; background: var(--superficie); pointer-events: none; }
 .toast[data-empty] { visibility: hidden; }
-.item-menu { position: absolute; transform: translate(-50%, calc(-100% - 8px)); display: flex; gap: 2px; padding: 3px; border-radius: 8px; background: var(--superficie); box-shadow: 0 2px 10px #10201c55; }
+.item-menu { position: absolute; transform: translate(-50%, calc(-100% - 8px)); display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 8px; background: var(--superficie); box-shadow: 0 2px 10px #10201c55; }
 .item-menu.for-wire { top: 12px; left: 50%; transform: translateX(-50%); }
 .item-menu button { height: 38px; padding: 0 14px; border-radius: 6px; font-weight: 600; }
 .item-menu button:hover { background: var(--superficie-2); }
@@ -194,6 +195,16 @@ button:disabled { cursor: not-allowed; }
 .part-chip rect { fill: #10201c; stroke: #fff; stroke-width: 1.2; }
 .part-chip text { font-size: 12px; fill: #fff; }
 .sonar-label text { font-size: 8px; fill: #fff; }
+.dht-label text { font-size: 8px; font-weight: 700; fill: #0b2a40; }
+.item-menu .sliders { display: grid; }
+.item-menu .sliders label { height: 34px; display: grid; grid-template-columns: 84px 1fr auto; }
+/* En una pantalla estrecha, los menús con barras van abajo: arriba taparían el interruptor 2D/3D y el zoom. */
+@media (max-width: 600px) {
+  .menu-anchor:has([data-wide]) { position: static; }
+  .item-menu[data-wide] { left: 8px !important; right: 8px; top: auto !important; bottom: 8px; width: auto; transform: none; z-index: 3; }
+  .item-menu[data-wide] > :is(label, .sliders) { flex: 1; }
+  .item-menu[data-wide] input { flex: 1; width: 100%; min-width: 0; }
+}
 .servo-name { font-size: 11px; fill: #fff; opacity: .85; }
 .servo-arc { fill: none; stroke: var(--sobre-tapete-2); stroke-width: 1.5; stroke-dasharray: 3 5; }
 [data-running] [data-kind='button'] { cursor: pointer; }
@@ -361,6 +372,7 @@ a.route-card:hover, a.lesson-card:hover { box-shadow: inset 0 0 0 1.5px var(--bo
   .zoom button { width: 44px; height: 40px; }
   .floating, .floating.always { position: absolute; display: grid; left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; max-width: 420px; margin: 0; padding: 14px; box-shadow: 0 4px 16px #10201c66; }
   .floating.always { background: var(--error-suave); }
+  .canvas:has(.floating) .toast { visibility: hidden; }
   .floating.always > .icon { display: block; }
   .mobile-run { grid-area: run; display: grid; grid-template-columns: 1fr 52px; gap: 8px; padding: 8px 16px; background: var(--superficie); border-top: 1px solid var(--borde); }
   .mobile-run .btn { width: 100%; height: 44px; }
@@ -369,3 +381,10 @@ a.route-card:hover, a.lesson-card:hover { box-shadow: inset 0 0 0 1.5px var(--bo
   .mobile-nav [aria-current] { background: var(--primario); color: var(--sobre-primario); }
 }
 @media (prefers-reduced-motion: reduce) { .guide .ring { animation: none; } }
+/* Con el menú de barras abajo, del aviso queda el título, encima. */
+@media (max-width: 600px) {
+  .canvas:has(.item-menu[data-wide]) .toast { visibility: hidden; }
+  .canvas:has(.item-menu[data-wide]) .floating:not(.always) { bottom: 60px; padding: 8px 14px; }
+  .canvas:has(.item-menu .sliders) .floating:not(.always) { bottom: 90px; }
+  .canvas:has(.item-menu[data-wide]) .floating:not(.always) div > :not(h3) { display: none; }
+}

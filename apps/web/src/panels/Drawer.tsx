@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { LED_COLORS, type LedColor } from '@learn-micro/core-circuit';
-import { ButtonThumb, LedThumb, PotThumb, ResistorThumb, ServoThumb, SonarThumb } from '../art/art';
+import { ButtonThumb, DhtThumb, LedThumb, PotThumb, ResistorThumb, ServoThumb, SonarThumb } from '../art/art';
 import { Icon } from '../art/icons';
 import { LED_ART } from '../art/led';
 import { toolKind, type Tool } from '../bench/points';
@@ -12,6 +12,7 @@ const PARTS: { name: string; what: string; tool: Tool; Art: () => React.JSX.Elem
   { name: 'Potenciómetro', what: 'Potenciómetro de 10 kΩ', tool: 'pot', Art: PotThumb },
   { name: 'HC-SR04', what: 'Sensor de distancia por ultrasonido', tool: 'sonar', Art: SonarThumb },
   { name: 'Servo SG90', what: 'Motor que gira de 0 a 180 grados', tool: 'servo', Art: ServoThumb },
+  { name: 'DHT11', what: 'Sensor de temperatura y humedad', tool: 'dht', Art: DhtThumb },
 ];
 const LEDS = (Object.keys(LED_COLORS) as LedColor[]).map((c): (typeof PARTS)[number] => ({ name: `LED ${LED_COLORS[c]}`, what: `LED ${LED_COLORS[c]}`, tool: `led-${c}`, Art: () => <LedThumb fill={LED_ART[c].thumb} /> }));
 

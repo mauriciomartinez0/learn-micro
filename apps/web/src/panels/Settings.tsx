@@ -44,6 +44,7 @@ export function Settings({ progress, theme, setTheme, onErase, onImport, wide }:
             <>
               <div className="pair"><button className="btn outline" onClick={() => exportProgress(progress)}>Exportar</button><button className="btn outline" onClick={pick}>Importar</button></div>
               <button className="btn outline" onClick={() => setSure(true)}>Borrar progreso</button>
+              <a className="link" href="/licencias.txt">Licencias</a>
             </>
           )}
         </div>

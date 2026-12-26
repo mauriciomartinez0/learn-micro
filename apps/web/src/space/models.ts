@@ -3,7 +3,7 @@ import {
   ExtrudeGeometry, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, Path, PlaneGeometry, Quaternion, RepeatWrapping,
   RingGeometry, Shape, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry, TubeGeometry, Vector3, type Material, type Texture,
 } from 'three';
-import { ledColor, parsePin, terminals, type BoardId, type Button, type Part, type Point, type Pot, type Servo, type Sonar } from '@learn-micro/core-circuit';
+import { ledColor, parsePin, terminals, type BoardId, type Button, type Dht, type Part, type Point, type Pot, type Servo, type Sonar } from '@learn-micro/core-circuit';
 import { LED_ART } from '../art/led';
 import type { BenchWire } from '../lib/progress';
 import { ESP32, HOLES, PICO, PINS, PITCH, POT, SIDE, SWEEP, knobAt, pinLabel, spot } from '../bench/points';
@@ -448,6 +448,18 @@ function buildSonar(part: Sonar) {
     box(x - SONAR.w / 2, z - 7, SONAR.w, 5, base, SONAR.h, lambert('#1f5fa8')), box(x - 9, z - 2, 18, 8, base + 60, 10, lambert(METAL)), ...eye(-40.6), ...eye(40.6));
   return g;
 }
+/** De pie sobre sus patas, con la rejilla hacia quien está sentado frente al tapete. */
+const DHT = { w: 72.8, h: 86, d: 32, lift: 18 };
+function buildDht(part: Dht) {
+  const g = new Group();
+  const l = terminals(part).map(spot);
+  const x = (l[0].x + l[3].x) / 2 - DHT.w / 2;
+  const z = l[0].y - DHT.d / 2;
+  const base = Y.proto + DHT.lift;
+  const slots = [0, 1, 2, 3, 4].flatMap((row) => [0, 1, 2].map((col) => box(x + 11.2 + col * 18.2, z + DHT.d - 0.4, 12.6, 0.9, base + DHT.h - 17 - row * 14, 7.5, lambert('#14557e'), 0)));
+  g.add(...terminals(part).map((t) => pin(t, base + 4)), box(x, z, DHT.w, DHT.d, base, DHT.h, lambert('#3ba0db')), ...slots);
+  return g;
+}
 const STRANDS = ['#7a4a21', '#e5352b', '#ff9f45'];
 const SERVO = { w: 90.7, d: 46, h: 82 };
 function buildServo(part: Servo) {
@@ -483,13 +495,15 @@ export function buildPart(p: Part, level = 0): Group {
     case 'pot': return buildPot(p);
     case 'sonar': return buildSonar(p);
     case 'servo': return buildServo(p);
+    case 'dht': return buildDht(p);
   }
 }
 /** Esquinas de lo que sobresale del protoboard, para que la cámara no lo deje fuera. */
 export function partCorners(p: Part): Vector3[] {
-  if (p.kind !== 'sonar' && p.kind !== 'servo') return [];
+  if (p.kind !== 'sonar' && p.kind !== 'servo' && p.kind !== 'dht') return [];
   const [a] = terminals(p).map(spot);
-  const [x, z, w, d, top] = p.kind === 'servo' ? [p.x, p.y, 62, SERVO.d / 2, SERVO.h + 34] : [a.x + 1.5 * PITCH, a.y, SONAR.w / 2, 8, Y.proto + SONAR.lift + SONAR.h];
+  const [x, z, w, d, top] = p.kind === 'servo' ? [p.x, p.y, 62, SERVO.d / 2, SERVO.h + 34]
+    : p.kind === 'dht' ? [a.x + 1.5 * PITCH, a.y, DHT.w / 2, DHT.d / 2, Y.proto + DHT.lift + DHT.h] : [a.x + 1.5 * PITCH, a.y, SONAR.w / 2, 8, Y.proto + SONAR.lift + SONAR.h];
   return [-w, w].flatMap((dx) => [-d, d].flatMap((dz) => [0, top].map((y) => new Vector3(x + dx, y, z + dz))));
 }
 /** Punto alto de la pieza, para colgarle el menú y el nombre. */
@@ -504,6 +518,7 @@ export function partTop(p: Part) {
     case 'pot': { const c = knobAt(p); return new Vector3(c.x, Y.proto + 48, c.y); }
     case 'sonar': return mid(Y.proto + SONAR.lift + SONAR.h + 4);
     case 'servo': return new Vector3(p.x, SERVO.h + 36, p.y);
+    case 'dht': return mid(Y.proto + DHT.lift + DHT.h + 4);
   }
 }
 

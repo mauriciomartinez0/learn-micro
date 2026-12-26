@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { isGround, ledColor, Nets, parsePin, supplyVolts, terminals, type BoardId, type Button, type Part, type Point, type Pot, type Servo, type Sonar } from '@learn-micro/core-circuit';
+import { isGround, ledColor, Nets, parsePin, supplyVolts, terminals, type BoardId, type Button, type Dht, type Part, type Point, type Pot, type Servo, type Sonar } from '@learn-micro/core-circuit';
 import { ButtonArt, Esp32BoardArt, PicoArt, ProtoArt, UnoArt } from '../art/art';
 import { LED_ART } from '../art/led';
 import type { Bench, BenchWire, XY } from '../lib/progress';
@@ -169,6 +169,24 @@ function SonarView({ part, cm }: { part: Sonar; cm?: number }) {
     </g>
   );
 }
+/** El DHT11, de frente, con las medidas del diseño. */
+const DHT = { w: 72.8, h: 89.6, gap: 20 };
+function DhtView({ part, now }: { part: Dht; now: Now }) {
+  const l = legs(part);
+  const x = (l[0].x + l[3].x) / 2;
+  const left = x - DHT.w / 2;
+  const top = l[0].y - DHT.gap - DHT.h;
+  return (
+    <g>
+      {l.map((s) => <rect key={s.id} x={s.x - 2.8} y={s.y - DHT.gap - 2} width={5.6} height={DHT.gap + 3} fill="#aeb8bb" />)}
+      <rect x={left} y={top + 5.6} width={DHT.w} height={DHT.h} rx={7.6} fill="#1c6fa3" />
+      <rect x={left} y={top} width={DHT.w} height={DHT.h} rx={7.6} fill="#3ba0db" />
+      {[0, 1, 2, 3, 4].map((row) => [0, 1, 2].map((col) => <rect key={`${row}-${col}`} x={left + 11.2 + col * 18.2} y={top + 9 + row * 12} width={12.6} height={6.6} fill="#14557e" />))}
+      <g className="dht-label">{['VCC', 'DATA', '', 'GND'].map((n, i) => <text key={i} transform={`translate(${l[i].x + 2.8} ${top + DHT.h - 3}) rotate(-90)`}>{n}</text>)}</g>
+      {now.humidity !== undefined && <><Chip x={x} y={top + 20} text={`${now.value} °C`} /><Chip x={x} y={top + 45} text={`${now.humidity} %`} /></>}
+    </g>
+  );
+}
 const STRANDS = ['#7a4a21', '#e5352b', '#ff9f45'];
 /** El eje del servo, desde el centro del cuerpo. */
 const HUB = { x: 0, y: -47 };
@@ -207,8 +225,8 @@ function ServoView({ part, angle, busy }: { part: Servo; angle: number; busy: bo
   );
 }
 
-/** Cómo está una pieza ahora: brillo del LED, botón pulsado, perilla, distancia o ángulo. */
-export type Now = { value: number; running: boolean };
+/** Cómo está una pieza ahora: brillo del LED, botón pulsado, perilla, distancia, temperatura o ángulo. */
+export type Now = { value: number; running: boolean; /** De un DHT11. */ humidity?: number };
 const STILL: Now = { value: 0, running: false };
 export function PartView({ part, now = STILL }: { part: Part; now?: Now }) {
   switch (part.kind) {
@@ -218,6 +236,7 @@ export function PartView({ part, now = STILL }: { part: Part; now?: Now }) {
     case 'pot': return <Potentiometer part={part} turn={now === STILL ? 0.5 : now.value} />;
     case 'sonar': return <SonarView part={part} cm={now === STILL ? undefined : now.value} />;
     case 'servo': return <ServoView part={part} angle={now.value} busy={now.running} />;
+    case 'dht': return <DhtView part={part} now={now} />;
   }
 }
 
@@ -227,6 +246,7 @@ export function partBox(part: Part) {
   if (part.kind === 'button') { const c = pushed(part); return { x: c.x - 21, y: c.y - 26, w: 42, h: 52 }; }
   if (part.kind === 'pot') { const c = knobAt(part); return { x: c.x - 27, y: c.y - 27, w: 54, h: a.y - c.y + 33 }; }
   if (part.kind === 'sonar') return { x: a.x + 1.5 * PITCH - SONAR.w / 2, y: a.y - SONAR.gap - SONAR.h, w: SONAR.w, h: SONAR.gap + SONAR.h + 5 };
+  if (part.kind === 'dht') return { x: a.x + 1.5 * PITCH - DHT.w / 2, y: a.y - DHT.gap - DHT.h, w: DHT.w, h: DHT.gap + DHT.h + 5 };
   if (part.kind === 'servo') return { x: part.x - 62, y: part.y - 101, w: 124, h: 159 };
   const x = Math.min(a.x, b.x);
   const y = Math.min(a.y, b.y);

@@ -24,11 +24,15 @@ const compile = async (source, to) => { const r = await post(JSON.stringify({ so
 const wrap = (loop, top = '') => `${top}\nvoid setup() { Serial.begin(9600); }\nvoid loop() { ${loop} }\n`;
 
 describe('compilador', { concurrency: 2 }, () => {
-  it('compila el programa de la lección igual que el precompilado', async () => {
-    const dir = new URL('../../packages/lessons/src/uno-02/', import.meta.url);
-    const r = await compile(readFileSync(new URL('parpadeo.ino', dir), 'utf8'));
+  for (const [lesson, name] of [['uno-02', 'parpadeo'], ['uno-08', 'clima']]) it(`compila el programa de ${lesson} igual que el precompilado`, async () => {
+    const dir = new URL(`../../packages/lessons/src/${lesson}/`, import.meta.url);
+    const r = await compile(readFileSync(new URL(`${name}.ino`, dir), 'utf8'));
     assert.equal(r.ok, true);
-    assert.equal(r.program.trim(), readFileSync(new URL('parpadeo.hex', dir), 'utf8').trim());
+    assert.equal(r.program.trim(), readFileSync(new URL(`${name}.hex`, dir), 'utf8').trim());
+  });
+  it('trae las librerías de las lecciones', async () => {
+    const r = await compile('#include <Servo.h>\n#include <Adafruit_Sensor.h>\n#include <DHT.h>\nServo s;\nDHT d(7, DHT22);\nvoid setup() { s.attach(9); d.begin(); }\nvoid loop() { s.write(d.readHumidity()); }\n');
+    assert.equal(r.ok, true, JSON.stringify(r.errors));
   });
   it('un programa cambiado corre en el simulador', async () => {
     const r = await compile(wrap('Serial.println("hola ñandú"); delay(100);'));
@@ -110,8 +114,12 @@ describe('compilador del ESP32', { concurrency: 2 }, () => {
     assert.deepEqual(semi.errors.map((e) => [e.line, e.message.slice(0, 22)]), [[4, 'Falta un punto y coma '], [9, '«digitalwrite» no exis']]);
     assert.match(noLoop.errors[0].message, /loop\(\)/);
     assert.deepEqual([missing.errors[0].line, missing.errors[0].message.slice(0, 24)], [1, 'Usas la función «sonido»']);
-    assert.match(wifi.errors[0].message, /sin librerías/);
+    assert.match(wifi.errors[0].message, /puedes usar DHT\.h/);
     assert.match(big.errors[0].message, /no cabe en la memoria del ESP32/);
+  });
+  it('trae la librería del DHT11', async () => {
+    const r = await esp(readFileSync(new URL('../../packages/sim/fixtures/dht_esp32/dht_esp32.ino', import.meta.url), 'utf8'));
+    assert.equal(r.ok, true, JSON.stringify(r.errors));
   });
   it('no tiene red ni deja leer archivos', async () => {
     assert.equal(execFileSync('docker', ['exec', 'learn-micro-compiler-esp32', 'ls', '/sys/class/net'], { encoding: 'utf8' }).trim(), 'lo');

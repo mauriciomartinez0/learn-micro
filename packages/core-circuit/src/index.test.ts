@@ -57,6 +57,7 @@ const button: Part = { id: 'b', kind: 'button', at: 'bb.e3' };
 const pot: Part = { id: 'p', kind: 'pot', at: 'bb.g3', ohms: 10_000 };
 const sonar: Part = { id: 's', kind: 'sonar', at: 'bb.c8' };
 const servo: Part = { id: 'm', kind: 'servo', at: 'bb.a13', x: 0, y: 0 };
+const dht: Part = { id: 'd', kind: 'dht', at: 'bb.a8' };
 const on = (c: Circuit, board: 'uno' | 'esp32' | 'pico' = 'uno') => analyze(c, {}, board).issues.map((i) => i.code);
 
 test('botón: une sus dos lados solo al pulsarlo, y cada lado cruza el canal', () => {
@@ -141,6 +142,24 @@ test('servo: necesita 5 V, GND y una señal', () => {
   assert.deepEqual(on({ parts: [servo], wires: wires.slice(1) }), ['no-power']);
   assert.deepEqual(on({ parts: [servo], wires: wires.slice(0, 2) }), ['no-signal']);
   assert.deepEqual(on({ parts: [servo], wires: [w('pico.GND3', 'bb.b13'), w('pico.3V3', 'bb.b14'), w('pico.GP15', 'bb.b15')] }, 'pico'), ['no-power']);
+});
+test('DHT11: corriente, señal, polaridad y la pata que no se usa', () => {
+  const wires = [w('uno.5V', 'bb.b8'), w('uno.2', 'bb.b9'), w('uno.GND1', 'bb.b11')];
+  const uses = { data: '2' };
+  assert.deepEqual(analyze({ parts: [dht], wires }, uses).used, { dht: 'd' });
+  assert.ok(analyze({ parts: [dht], wires }, uses).complete);
+  assert.deepEqual(on({ parts: [dht], wires }), []);
+  assert.deepEqual(on({ parts: [dht], wires: [w('uno.3V3', 'bb.b8'), ...wires.slice(1)] }), [], 'también funciona a 3,3 V');
+  assert.deepEqual(on({ parts: [dht], wires: wires.slice(1) }), ['no-power']);
+  assert.deepEqual(on({ parts: [dht], wires: [wires[0], wires[1], w('uno.GND1', 'bb.b10')] }), ['no-power'], 'GND en la tercera pata no sirve');
+  assert.deepEqual(on({ parts: [dht], wires: [wires[0], w('uno.2', 'bb.b10'), wires[2]] }), ['no-signal']);
+  assert.deepEqual(on({ parts: [dht], wires: [w('uno.GND1', 'bb.b8'), w('uno.5V', 'bb.b11')] }), ['power-reversed']);
+  assert.deepEqual(analyze({ parts: [dht], wires: [wires[0], w('uno.7', 'bb.b9'), wires[2]] }, uses).issues, [{ code: 'part-wrong-pin', part: 'd', pin: '7', expectedPin: '2', leg: 'DATA' }]);
+});
+test('DHT11 en una placa de 3,3 V: con 5 V, DATA la dañaría', () => {
+  const c = (supply: string) => ({ parts: [sonar, { ...dht, at: 'bb.a13' }] as Part[], wires: [w(supply, 'bb.b13'), w('pico.GP15', 'bb.b14'), w('pico.GND38', 'bb.b16')] });
+  assert.deepEqual(on(c('pico.3V3'), 'pico'), []);
+  assert.deepEqual(analyze(c('pico.VBUS'), {}, 'pico').issues, [{ code: 'over-voltage', pin: 'GP15', part: 'd' }], 'y se culpa al sensor que es');
 });
 test('una pieza a medio conectar no tapa los avisos del LED', () => {
   assert.deepEqual(on({ parts: [led, servo], wires: [w('uno.13', 'bb.a10'), w('uno.6', 'bb.b15')] }), ['led-no-ground', 'no-power']);

@@ -1,7 +1,7 @@
-import { FIRST_CONTROL, glow, type Analysis, type LedColor, type Controls, type Point } from '@learn-micro/core-circuit';
+import { FIRST_CONTROL, glow, humidityOf, type Analysis, type LedColor, type Controls, type Point } from '@learn-micro/core-circuit';
 
 /** Qué tiene que verse en el circuito, con el programa corriendo, para dar la lección por terminada. */
-export type Goal = 'lamp' | 'blink' | 'lights' | 'button' | 'knob' | 'distance' | 'servo';
+export type Goal = 'lamp' | 'blink' | 'lights' | 'button' | 'knob' | 'distance' | 'servo' | 'air';
 export type GoalText = {
   /** El circuito está listo y falta ejecutar. */
   ready: string;
@@ -18,28 +18,33 @@ export const GOALS: Record<Goal, GoalText> = {
   knob: { ready: 'Ahora toca Ejecutar y gira la perilla.', title: 'Gira la perilla', body: 'Llévala de un tope al otro: el LED pasa de apagado a todo su brillo.', hands: true },
   distance: { ready: 'Ahora toca Ejecutar y cambia la distancia del objeto.', title: 'Mueve el objeto', body: 'Toca el sensor y mueve la barra. El monitor serial debe mostrar la misma distancia.', hands: true },
   servo: { ready: 'Ahora toca Ejecutar y mira cómo gira el servo.', title: 'Mira el servo un momento', body: 'Espera a que llegue a 180 grados y vuelva a 0, y comprueba otra vez.', hands: false },
+  air: { ready: 'Ahora toca Ejecutar y cambia la temperatura y la humedad.', title: 'Cambia el aire', body: 'Toca el sensor y mueve las dos barras. A los dos segundos, el monitor serial debe mostrar los mismos valores.', hands: true },
 };
 
 /** Lo que se ve en este momento. */
-export type Now = { /** El LED que trae la placa. */ lamp: boolean; led: number; /** Colores encendidos, cuando cada uno tiene su pin. */ lights: LedColor[]; pressed: boolean; cm: number; read: number | null; angle: number };
-type Live = { controls: Controls; angles: Record<string, number>; /** Última línea del monitor serial. */ line?: string; /** ¿Está encendido el LED de la placa? */ lamp: boolean; /** Qué parte del tiempo está en alto un pin. */ power: (source: Point) => number };
-export function observe({ paths, used, lights }: Pick<Analysis, 'paths' | 'used' | 'lights'>, { controls, angles, line, lamp, power }: Live): Now {
-  const number = line?.match(/\d+(?:[.,]\d+)?/g)?.at(-1);
+export type Now = { /** El LED que trae la placa. */ lamp: boolean; led: number; /** Colores encendidos, cuando cada uno tiene su pin. */ lights: LedColor[]; pressed: boolean; cm: number; read: number | null; angle: number; /** Lo que hay alrededor del DHT11. */ celsius: number; humidity: number; /** Todos los números de las últimas líneas del monitor. */ reads: number[] };
+type Live = { controls: Controls; angles: Record<string, number>; /** Últimas líneas del monitor serial. */ lines: string[]; /** ¿Está encendido el LED de la placa? */ lamp: boolean; /** Qué parte del tiempo está en alto un pin. */ power: (source: Point) => number };
+export function observe({ paths, used, lights }: Pick<Analysis, 'paths' | 'used' | 'lights'>, { controls, angles, lines, lamp, power }: Live): Now {
+  const numbers = (line = '') => (line.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => Number(n.replace(',', '.')));
   return {
     lamp,
     led: used.led ? glow(paths, used.led, controls, power) : 0,
     lights: (Object.keys(lights) as LedColor[]).filter((c) => glow(paths, lights[c]!, controls, power) > 0.1),
     pressed: !!used.button && !!controls[used.button],
     cm: (used.sonar && controls[used.sonar]) || FIRST_CONTROL.sonar!,
-    read: number === undefined ? null : Number(number.replace(',', '.')),
+    read: numbers(lines.at(-1)).at(-1) ?? null,
     angle: used.servo ? angles[used.servo] ?? 0 : 0,
+    celsius: (used.dht === undefined ? undefined : controls[used.dht]) ?? FIRST_CONTROL.dht!,
+    humidity: humidityOf(controls, used.dht ?? ''),
+    // Las dos medidas pueden ir en la misma línea o en dos.
+    reads: lines.slice(-2).flatMap(numbers),
   };
 }
 
-/** Cuánto se ha visto ya del objetivo. `mark` recuerda el primer extremo, o la distancia que había al empezar. */
-export type Seen = { stage: number; mark?: number };
+/** Cuánto se ha visto ya del objetivo. `mark` recuerda el primer extremo, o la distancia o la temperatura que había al empezar; `mark2`, la humedad. */
+export type Seen = { stage: number; mark?: number; mark2?: number };
 export const UNSEEN: Seen = { stage: 0 };
-const LAST: Record<Goal, number> = { lamp: 2, blink: 2, lights: 3, button: 3, knob: 2, distance: 2, servo: 2 };
+const LAST: Record<Goal, number> = { lamp: 2, blink: 2, lights: 3, button: 3, knob: 2, distance: 2, servo: 2, air: 2 };
 /** Un semáforo pasa del rojo al verde, y avisa con el amarillo antes de volver al rojo. */
 const TURNS: LedColor[] = ['red', 'green', 'yellow'];
 export const reached = (goal: Goal, seen: Seen) => seen.stage >= LAST[goal];
@@ -65,6 +70,11 @@ export function watch(goal: Goal, seen: Seen, now: Now): Seen {
       return next(end !== null && end !== mark, end ?? undefined);
     }
     case 'distance': return next(mark === undefined || (now.read !== null && Math.abs(now.read - now.cm) <= 1 + now.cm * 0.02 && Math.abs(now.cm - mark) >= 5), now.cm);
+    case 'air': {
+      if (!stage) return { stage: 1, mark: now.celsius, mark2: now.humidity };
+      const shown = (value: number) => now.reads.some((r) => Math.abs(r - value) <= 0.5);
+      return next(shown(now.celsius) && shown(now.humidity) && Math.abs(now.celsius - mark!) >= 3 && Math.abs(now.humidity - seen.mark2!) >= 3);
+    }
     case 'servo': return next(stage ? now.angle <= 10 : now.angle >= 170);
   }
 }
