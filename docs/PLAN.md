@@ -22,7 +22,7 @@ Las cantidades de lecciones del diseño (8/6/6/5) son propuesta; se ajustan al p
 |---|---|---|
 | `wokwi/avr8js` | MIT, activo. Ejecuta código máquina AVR ya compilado; no compila | Motor del Uno |
 | `wokwi/rp2040js` | MIT, activo. Corre MicroPython (documentado en Node). Sistema de archivos de solo lectura | Motor de la Pico, sujeto a S2 |
-| `mikroverk/esp32sim` | MIT, Rust → WASM. ESP32 clásico "early" según su documentación | Motor ESP32 propuesto (ADR 0003) |
+| `mikroverk/esp32sim` | MIT, Rust → WASM. ESP32 clásico "early" según su documentación | Motor ESP32 (ADR 0003) |
 | `davidmonterocrespo24/velxio` | AGPLv3 según su artículo. ESP32 corre en el servidor con QEMU | No usar su código |
 | `sfranzyshen/ASTI` | Licencia de código disponible o AGPLv3 | No usar |
 | `vittascience/local-arduino-compilator` | avr-gcc en v86; sin licencia visible, inmaduro | No usar |

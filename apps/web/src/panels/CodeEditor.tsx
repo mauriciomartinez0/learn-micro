@@ -29,7 +29,7 @@ const highlight = (names: RegExp) => {
     update(u: ViewUpdate) { this.decorations = matcher.updateDeco(u, this.decorations); }
   }, { decorations: (p) => p.decorations });
 };
-const arduino = () => [cpp(), highlight(/\b(?:HIGH|LOW|OUTPUT|INPUT|INPUT_PULLUP|LED_BUILTIN)\b/g), indentUnit.of('  '), EditorState.tabSize.of(2)];
+const arduino = () => [cpp(), highlight(/\b(?:HIGH|LOW|OUTPUT|INPUT|INPUT_PULLUP|INPUT_PULLDOWN|LED_BUILTIN)\b/g), indentUnit.of('  '), EditorState.tabSize.of(2)];
 const micropython = () => [python(), highlight(/\b(?:OUT|IN|PULL_UP|PULL_DOWN)\b/g), indentUnit.of('    '), EditorState.tabSize.of(4)];
 
 export type EditorProps = {

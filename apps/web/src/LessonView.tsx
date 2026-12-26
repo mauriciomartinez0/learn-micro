@@ -25,7 +25,7 @@ const PANES: { id: string; name: string; icon: IconName }[] = [
 type Props = Pick<SettingsProps, 'progress' | 'theme' | 'setTheme'> & { entry: Entry; setProgress: Dispatch<SetStateAction<Progress>> };
 
 /** Una lección: pasos, tapete, código y consola. Se monta de nuevo al cambiar de lección. */
-export function LessonView({ entry: { lesson, original, hex }, progress, setProgress, theme, setTheme }: Props) {
+export function LessonView({ entry: { lesson, original, ready }, progress, setProgress, theme, setTheme }: Props) {
   const ui = BOARD_UI[lesson.board];
   const RUN_STEP = lesson.steps.length - 1;
   const route = ROUTES.find((r) => lesson.id.startsWith(`${r.id}-`))!;
@@ -77,6 +77,8 @@ export function LessonView({ entry: { lesson, original, hex }, progress, setProg
     setCodeErrors([{ ...sim.fault, column: 1 }]);
     setPane('codigo');
   }, [sim.fault]);
+  // Se pide al abrir la lección, para que la primera ejecución no espere.
+  useEffect(() => { ready?.().catch(() => {}); }, []);
   // La guía desaparece cuando su paso queda hecho.
   useEffect(() => { if (guide !== null && steps[guide]) setGuide(null); }, [guide, steps]);
 
@@ -108,14 +110,16 @@ export function LessonView({ entry: { lesson, original, hex }, progress, setProg
     setCodeErrors(NO_ERRORS); setCodeFail(null);
     const mine = ++attempt.current;
     const code = latest.current;
-    // La Pico ejecuta el código tal cual, y el programa de la lección del Uno viene compilado: ninguno necesita servidor.
-    const program = lesson.board === 'pico' ? code : code === original ? hex : undefined;
-    if (program !== undefined) { setCompiling(false); setRan(code); start(program); return; }
+    // La Pico ejecuta el código tal cual: no se compila.
+    if (lesson.board === 'pico') { setRan(code); start(code); return; }
     clear(); setCompiling(true);
-    const r = await compile(code);
+    // El programa de la lección ya viene compilado: funciona aunque no haya compilador.
+    const r = code === original
+      ? await ready!().then((program) => ({ program }), () => ({ fail: 'No se pudo descargar el programa. Revisa tu conexión y vuelve a ejecutar.' }))
+      : await compile(code, lesson.board);
     if (mine !== attempt.current) return;
     setCompiling(false);
-    if ('hex' in r) { setRan(code); start(r.hex); return; }
+    if ('program' in r) { setRan(code); start(r.program); return; }
     if ('errors' in r) setCodeErrors(r.errors); else setCodeFail(r.fail);
     setPane('codigo');
   };

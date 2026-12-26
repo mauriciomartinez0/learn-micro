@@ -1,8 +1,14 @@
+import { Agent } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type ProxyOptions } from 'vite';
 import react from '@vitejs/plugin-react';
 
 // El compilador va detrás de la misma dirección que la página: sin CORS. Ver tools/compiler.sh.
-const socketPath = fileURLToPath(new URL('../../.run/compilador.sock', import.meta.url));
-const proxy: Record<string, ProxyOptions> = { '/api': { target: process.env.COMPILER ?? { host: '127.0.0.1', port: 8787, socketPath }, xfwd: true } };
+const compiler = (name: string) => ({ host: '127.0.0.1', port: 8787, socketPath: fileURLToPath(new URL(`../../.run/${name}.sock`, import.meta.url)) });
+// Con conexiones de un solo uso, un programa ya compilado se contesta y se cierra tan rápido que el proxy lo toma por un fallo (EPIPE).
+const agent = new Agent({ keepAlive: true });
+const proxy: Record<string, ProxyOptions> = {
+  '/api/esp32': { target: process.env.COMPILER_ESP32 ?? compiler('compilador-esp32'), agent, xfwd: true, rewrite: (path) => path.replace('/esp32', '') },
+  '/api': { target: process.env.COMPILER ?? compiler('compilador'), agent, xfwd: true },
+};
 export default defineConfig({ plugins: [react()], worker: { format: 'es' }, server: { proxy }, preview: { proxy } });

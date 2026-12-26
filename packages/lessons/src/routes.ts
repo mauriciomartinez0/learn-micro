@@ -26,7 +26,10 @@ export const ROUTES: Route[] = [
       { title: 'Temperatura y humedad', detail: 'DHT11' },
     ],
   },
-  { id: 'esp32', channel: 'CH2', name: 'ESP32', tagline: '', total: 6, lessons: [] },
+  {
+    id: 'esp32', channel: 'CH2', name: 'ESP32', tagline: 'Una placa de 3,3 V, más rápida y con WiFi', board: 'esp32', total: 6,
+    lessons: [{ title: 'Conoce tu placa', detail: 'Pines, 3,3 V y USB' }, { title: 'LED en el GPIO 23', detail: 'LED · resistencia 220 Ω' }],
+  },
   {
     id: 'pico', channel: 'CH3', name: 'Raspberry Pi Pico', tagline: 'Programa la placa con Python', board: 'pico', total: 6,
     lessons: [{ title: 'Conoce tu placa', detail: 'Pines, 3,3 V y USB' }, { title: 'LED en GP15 con MicroPython', detail: 'LED · resistencia 220 Ω' }],

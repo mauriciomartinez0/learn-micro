@@ -1,7 +1,8 @@
 import { chmodSync, rmSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { gzipSync } from 'node:zlib';
 import { MAX_SOURCE } from './check.ts';
-import { Busy, compile } from './compile.ts';
+import { Busy, compile, warmUp } from './compile.ts';
 
 /** Con SOCKET no hace falta red: solo el proxy de al lado puede hablar con el compilador. */
 const SOCKET = process.env.SOCKET;
@@ -21,8 +22,11 @@ const client = (req: IncomingMessage) =>
   SOCKET ? String(req.headers['x-forwarded-for'] ?? '').split(',').at(-1)!.trim() : req.socket.remoteAddress ?? '';
 
 const reply = (res: ServerResponse, status: number, body: unknown) => {
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
-  res.end(JSON.stringify(body));
+  let data: string | Buffer = JSON.stringify(body);
+  res.setHeader('content-type', 'application/json; charset=utf-8').setHeader('cache-control', 'no-store').setHeader('x-content-type-options', 'nosniff');
+  // Un programa del ESP32 ocupa 390 kB así, y 220 comprimido.
+  if (data.length > 5000 && /\bgzip\b/.test(String(res.req.headers['accept-encoding']))) { data = gzipSync(data); res.setHeader('content-encoding', 'gzip'); }
+  res.writeHead(status).end(data);
 };
 async function read(req: IncomingMessage) {
   const chunks: Buffer[] = [];
@@ -61,7 +65,5 @@ if (SOCKET) {
   server.listen(SOCKET, () => { chmodSync(SOCKET, 0o666); console.log(`compilador en ${SOCKET}`); });
 } else server.listen(PORT, () => console.log(`compilador en :${PORT}`));
 
-// Compila el núcleo de Arduino al arrancar, para que el primer estudiante no espere.
-compile('#include <Servo.h>\nServo s;\nvoid setup() { s.attach(9); Serial.begin(9600); }\nvoid loop() {}\n')
-  .then((r) => { ready = r.ok; console.log(r.ok ? 'listo' : r); }, (e) => { console.error(e); process.exit(1); });
+warmUp().then(() => { ready = true; console.log('listo'); }, (e) => { console.error(e); process.exit(1); });
 for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => process.exit(0));

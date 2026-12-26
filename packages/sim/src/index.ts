@@ -1,10 +1,12 @@
 import type { BoardId } from '@learn-micro/core-circuit';
 import type { Fault, SerialLine } from './machine.ts';
+export { bitOf } from './machine.ts';
 export type { Fault, SerialLine };
+/** El HEX compilado en el Uno, el binario en el ESP32, o el código de MicroPython en la Pico. */
+export type Program = string | Uint8Array;
 
 export type Command =
-  /** `program`: el HEX compilado en el Uno, o el código de MicroPython en la Pico. */
-  | { type: 'start'; id: number; program: string }
+  | { type: 'start'; id: number; program: Program }
   | { type: 'stop' }
   | { type: 'send'; text: string };
 export type SimEvent =
@@ -17,6 +19,7 @@ export type SimEvent =
 // Vite necesita ver cada dirección escrita entera para empaquetar solo lo que usa esa placa.
 const WORKERS: Record<BoardId, () => Worker> = {
   uno: () => new Worker(new URL('./uno-worker.ts', import.meta.url), { type: 'module' }),
+  esp32: () => new Worker(new URL('./esp32-worker.ts', import.meta.url), { type: 'module' }),
   pico: () => new Worker(new URL('./pico-worker.ts', import.meta.url), { type: 'module' }),
 };
 
@@ -31,7 +34,7 @@ export class Simulator {
     this.worker.onerror = (e) => this.onEvent({ type: 'error', id: this.id, message: e.message || 'No se pudo cargar el simulador' });
   }
   private tell(c: Command) { this.worker.postMessage(c); }
-  start(program: string) { this.tell({ type: 'start', id: ++this.id, program }); }
+  start(program: Program) { this.tell({ type: 'start', id: ++this.id, program }); }
   stop() { this.id++; this.tell({ type: 'stop' }); }
   send(text: string) { this.tell({ type: 'send', text }); }
   dispose() { this.id++; this.worker.terminate(); }

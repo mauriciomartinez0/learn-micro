@@ -1,8 +1,8 @@
 import { memo } from 'react';
 import { isGround, parsePin, supplyVolts, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
-import { PicoArt, ProtoArt, UnoArt } from '../art/art';
+import { Esp32BoardArt, PicoArt, ProtoArt, UnoArt } from '../art/art';
 import type { BenchWire, XY } from '../lib/progress';
-import { HEADER_BOTTOM, HEADER_TOP, HOLES, PICO, PINS, isFlipped, pinLabel, spot, type Spot } from './points';
+import { ESP32, HEADER_BOTTOM, HEADER_TOP, HOLES, PICO, PINS, SIDE, isFlipped, pinLabel, sideOf, spot, type Spot } from './points';
 
 export const Protoboard = memo(() => (
   <g>
@@ -34,22 +34,35 @@ const Uno = memo(({ on, tx }: BoardProps) => (
 ));
 
 /** Los nombres van a los lados de la placa: a la izquierda terminan junto a ella y a la derecha empiezan. */
-const beside = (s: Spot) => (s.x === PICO.left ? { x: PICO.x - 6, end: true } : { x: PICO.x + PICO.w + 6, end: false });
+const beside = (s: Spot) => { const b = sideOf(s.id)!; return s.x === b.left ? { x: b.x - 6, end: true } : { x: b.x + b.w + 6, end: false }; };
+const SideLabels = ({ board }: { board: keyof typeof SIDE }) => (
+  <g className="pin-label side">
+    {PINS[board].map((p) => { const { x, end } = beside(p); return <text key={p.id} x={x} y={p.y + 3.8} textAnchor={end ? 'end' : undefined}>{pinLabel(p.id)}</text>; })}
+  </g>
+);
 const Pico = memo(({ on }: BoardProps) => (
   <g>
     <PicoArt />
     <rect x={576.5} y={87.4} width={7.7} height={5.6} fill={on ? '#c8ff7a' : '#5d8a43'} />
     {on && <circle cx={580.4} cy={90.2} r={10} fill="#c8ff7a" opacity={0.35} />}
-    <g className="pin-label side">
-      {PINS.pico.map((p) => { const { x, end } = beside(p); return <text key={p.id} x={x} y={p.y + 3.8} textAnchor={end ? 'end' : undefined}>{pinLabel(p.id)}</text>; })}
-    </g>
+    <SideLabels board="pico" />
   </g>
 ));
-export const BoardView: Record<BoardId, React.ComponentType<BoardProps>> = { uno: Uno, pico: Pico };
+/** El LED rojo indica que hay corriente; el azul está unido a D2. */
+const Esp32 = memo(({ on }: BoardProps) => (
+  <g>
+    <Esp32BoardArt />
+    <rect x={-31.6} y={190} width={9.8} height={7} fill="#ff6b5e" />
+    <rect x={38.4} y={190} width={9.8} height={7} fill={on ? '#8fd0ff' : '#2d5f86'} />
+    {on && <circle cx={43.3} cy={193.5} r={12} fill="#4fb3ff" opacity={0.4} />}
+    <SideLabels board="esp32" />
+  </g>
+));
+export const BoardView: Record<BoardId, React.ComponentType<BoardProps>> = { uno: Uno, esp32: Esp32, pico: Pico };
 
-/** En la Pico los cables pasan sobre los nombres: el del pin conectado se repite encima, con fondo. */
+/** Con la placa al lado, los cables pasan sobre los nombres: el del pin conectado se repite encima, con fondo. */
 export function PinTags({ wires }: { wires: BenchWire[] }) {
-  const pins = [...new Set(wires.flatMap((w) => [w.from, w.to]))].filter((p) => parsePin(p)?.board === 'pico');
+  const pins = [...new Set(wires.flatMap((w) => [w.from, w.to]))].filter(sideOf);
   return (
     <g className="pin-label side" pointerEvents="none">
       {pins.map((id) => {
@@ -115,23 +128,29 @@ export const wireRole = (w: { from: Point; to: Point }) => {
 };
 const LANES = [317, 309, 325, 293, 333];
 
+/** Por dónde pasan los cables de cada placa: entre ella y el protoboard, por fuera, por debajo de la placa y del protoboard. */
+const PATHS = {
+  esp32: { near: ESP32.right, gap: [180, 187, 194, 201, 173, 166], beyond: -108, out: -8, below: 330, under: 304, above: 12 },
+  pico: { near: PICO.left, gap: [484, 491, 498, 505, 512, 519], beyond: 722, out: 8, below: PICO.y + PICO.h + 19, under: 282, above: 60 },
+};
 /** Con la placa al lado: un cable sale del agujero hacia arriba o abajo y entra al pin de costado, sin cruzar la placa. */
 function sideBends(a: Spot, b: Spot, n: number): XY[] {
-  const gap = 484 + n * 7;
-  const beyond = 722 + n * 8;
-  const below = PICO.y + PICO.h + 19 + n * 7;
-  const isPin = (s: Spot) => s.x > 520;
-  const lane = (pin: Spot) => (pin.x === PICO.left ? gap : beyond);
+  const isPin = (s: Spot) => !!parsePin(s.id);
+  const path = PATHS[parsePin((isPin(a) ? a : b).id)!.board as keyof typeof PATHS];
+  const below = path.below + n * 7;
+  const lane = (pin: Spot) => (pin.x === path.near ? path.gap[n] : path.beyond + n * path.out);
   if (isPin(a) && isPin(b)) {
     return a.x === b.x ? [{ x: lane(a), y: a.y }, { x: lane(a), y: b.y }]
       : [{ x: lane(a), y: a.y }, { x: lane(a), y: below }, { x: lane(b), y: below }, { x: lane(b), y: b.y }];
   }
   const [hole, pin] = isPin(a) ? [b, a] : [a, b];
   const up = hole.y < 160;
-  const left = pin.x === PICO.left;
-  const y = up ? 60 - n * 7 : left ? 282 + n * 7 : below;
-  const path = left && !up && pin.y > 282 ? [{ x: hole.x, y: pin.y }] : [{ x: hole.x, y }, { x: lane(pin), y }, { x: lane(pin), y: pin.y }];
-  return hole === a ? path : path.reverse();
+  const near = pin.x === path.near;
+  const y = up ? (near ? 60 : path.above) - n * 7 : near ? path.under + n * 7 : below;
+  // Si el pin queda por encima o por debajo del protoboard, basta con un doblez.
+  const direct = near && (up || hole.y < 200 ? pin.y < 72 : pin.y > 282);
+  const bends = direct ? [{ x: hole.x, y: pin.y }] : [{ x: hole.x, y }, { x: lane(pin), y }, { x: lane(pin), y: pin.y }];
+  return hole === a ? bends : bends.reverse();
 }
 /** Recorrido automático: baja, cruza por su carril y vuelve a bajar. */
 function autoBends(a: XY, b: XY, lane: number): XY[] {
@@ -153,7 +172,7 @@ export function roundPath(points: XY[]) {
 }
 /** El cable que se está llevando, desde un punto fijo hasta el puntero. */
 export const pendingPath = (board: BoardId, from: Spot, to: XY) => {
-  if (board === 'pico') return roundPath([from, parsePin(from.id) ? { x: to.x, y: from.y } : { x: from.x, y: to.y }, to]);
+  if (board !== 'uno') return roundPath([from, parsePin(from.id) ? { x: to.x, y: from.y } : { x: from.x, y: to.y }, to]);
   return roundPath([from, ...autoBends(from, to, 309), to]);
 };
 
@@ -162,7 +181,7 @@ export function wirePoints(w: BenchWire): XY[] {
   const a = spot(w.from);
   const b = spot(w.to);
   const role = wireRole(w);
-  const auto = () => ([a, b].some((s) => parsePin(s.id)?.board === 'pico')
+  const auto = () => ([a, b].some((s) => sideOf(s.id))
     ? sideBends(a, b, role === 'gnd' ? 0 : role === 'vcc' ? 1 : 2 + (w.tone % 4))
     : autoBends(a, b, role === 'gnd' ? 301 : LANES[w.tone % LANES.length]));
   return [a, ...(w.bends ?? auto()), b].map(({ x, y }) => ({ x, y }));
@@ -214,7 +233,7 @@ export function WireView({ wire, tagged, selected }: { wire: BenchWire; tagged: 
   // Si el cable está doblado, la etiqueta va junto a su punto más saliente.
   const far = points.reduce((m, p) => ((role === 'gnd' ? p.x < m.x : p.x > m.x) ? p : m));
   // Con la placa al lado, va junto al tramo horizontal más largo: GND encima y las señales debajo.
-  const run = pin && parsePin(pin.id)!.board === 'pico' ? longestRun(points) : null;
+  const run = pin && sideOf(pin.id) ? longestRun(points) : null;
   const tagY = run ? run.y + (role === 'gnd' ? -33 : 11) : wire.bends?.length ? far.y - 11 : 292;
   const tagX = !pin ? 0 : run ? run.x - w / 2 : wire.bends?.length ? far.x + (role === 'gnd' ? -11 - w : 11) : role === 'gnd' ? Math.min(hole.x, pin.x) - 21 - w : Math.max(hole.x + 11, pin.x + 22);
   return (

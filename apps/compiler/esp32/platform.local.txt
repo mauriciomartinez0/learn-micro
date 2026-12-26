@@ -1,0 +1,16 @@
+# Pasos del núcleo de Espressif que aquí sobran: el arranque y las particiones no cambian, y no se graba ninguna placa.
+recipe.objcopy.bin.pattern=/opt/esptool/bin/esptool {recipe.objcopy.bin.pattern_args}
+recipe.objcopy.partitions.bin.pattern=
+recipe.hooks.prebuild.4.pattern=
+recipe.hooks.objcopy.postobjcopy.1.pattern=
+recipe.hooks.objcopy.postobjcopy.2.pattern=
+recipe.hooks.objcopy.postobjcopy.3.pattern=
+recipe.hooks.objcopy.postobjcopy.4.pattern=
+recipe.hooks.objcopy.postobjcopy.5.pattern=
+recipe.hooks.savehex.postsavehex.0.pattern=
+recipe.hooks.savehex.postsavehex.1.pattern=
+recipe.hooks.savehex.postsavehex.2.pattern=
+recipe.hooks.savehex.postsavehex.3.pattern=
+recipe.hooks.savehex.postsavehex.4.pattern=
+recipe.hooks.savehex.postsavehex.5.pattern=
+recipe.hooks.savehex.postsavehex.6.pattern=

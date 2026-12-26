@@ -69,5 +69,6 @@ export const helpFor = (lesson: Lesson, i: Issue): Help => {
   return { ...h, title: fill(h.title), body: fill(h.body), fix: h.fix && fill(h.fix) };
 };
 export { uno02 } from './uno-02/lesson.ts';
+export { esp3202 } from './esp32-02/lesson.ts';
 export { pico02 } from './pico-02/lesson.ts';
 export { ROUTES, type Route } from './routes.ts';

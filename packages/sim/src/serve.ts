@@ -1,4 +1,4 @@
-import type { Command, SimEvent } from './index.ts';
+import type { Command, Program, SimEvent } from './index.ts';
 import type { Machine, SerialLine } from './machine.ts';
 
 const SLICE_MS = 8;
@@ -8,8 +8,15 @@ const MAX_LINES = 100;
 /** Una carga más corta que esto no se anuncia: solo sería un parpadeo. */
 const PATIENCE_MS = 150;
 
+/** Descarga un archivo de la placa. Si falla, el mensaje ya sirve para el estudiante. */
+export async function download(url: URL, what: string) {
+  const r = await fetch(url).catch(() => null);
+  if (!r?.ok) throw new Error(`no se pudo descargar ${what}. Revisa tu conexión y vuelve a ejecutar.`);
+  return new Uint8Array(await r.arrayBuffer());
+}
+
 /** Atiende a la página desde el Worker: arranca la placa, la lleva a la par del reloj real y cuenta lo que pasa. */
-export function serve(make: (program: string) => Machine | Promise<Machine>) {
+export function serve<P extends Program = string>(make: (program: P) => Machine | Promise<Machine>) {
   let machine: Machine | null = null;
   let run = 0;
   let id = 0;
@@ -47,7 +54,7 @@ export function serve(make: (program: string) => Machine | Promise<Machine>) {
     step();
   }
 
-  async function start(program: string) {
+  async function start(program: P) {
     stop();
     const mine = run;
     const wait = setTimeout(() => { if (mine === run) post({ type: 'loading', id }); }, PATIENCE_MS);
@@ -69,6 +76,6 @@ export function serve(make: (program: string) => Machine | Promise<Machine>) {
     if (data.type === 'stop') { stop(); return; }
     if (data.type === 'send') { if (machine) machine.send(data.text); else early += data.text; return; }
     id = data.id; lines = []; dropped = 0; early = '';
-    void start(data.program);
+    void start(data.program as P);
   };
 }

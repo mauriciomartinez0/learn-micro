@@ -1,7 +1,8 @@
+import { TARGETS, type Target } from './boards.ts';
+
 /** Lo que se comprueba y se traduce sin ejecutar el compilador. */
 export type CodeError = { line: number; column: number; message: string };
 export const MAX_SOURCE = 20_000;
-const LIBRARIES = new Set(['Arduino.h', 'Servo.h', 'math.h', 'string.h', 'stdint.h', 'stdlib.h', 'avr/pgmspace.h']);
 
 /** Quita comentarios y cadenas, pero conserva los saltos de línea para no perder la cuenta. */
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, (m) =>
@@ -11,7 +12,7 @@ const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:[^"\\\n]
  * Primer filtro, para dar un mensaje claro. No es la barrera de seguridad: esa es el contenedor,
  * que no tiene secretos, ni permisos, ni disco donde escribir.
  */
-export function checkSource(source: string): CodeError[] {
+export function checkSource(source: string, { libraries, hint }: Pick<Target, 'libraries' | 'hint'> = TARGETS.uno): CodeError[] {
   const errors: CodeError[] = [];
   if (/\\\r?\n/.test(source)) {
     const line = source.slice(0, source.search(/\\\r?\n/)).split('\n').length;
@@ -21,8 +22,8 @@ export function checkSource(source: string): CodeError[] {
     const directive = /^\s*(?:#|%:|\?\?=)\s*(\w*)\s*(.*)$/.exec(text);
     if (directive && /^(include|include_next|import|embed)$/.test(directive[1])) {
       const name = /^[<"]([^>"]+)[>"]\s*$/.exec(directive[2])?.[1];
-      if (!name || !LIBRARIES.has(name)) {
-        errors.push({ line: i + 1, column: 1, message: `Aquí no está la librería «${name ?? directive[2].trim()}». Puedes usar Servo.h.` });
+      if (!name || !libraries.has(name)) {
+        errors.push({ line: i + 1, column: 1, message: `Aquí no está la librería «${name ?? directive[2].trim()}». ${hint}` });
       }
     }
     const asm = /\b(?:asm|__asm|__asm__|_Pragma)\b/.exec(text.replace(/"(?:[^"\\]|\\.)*"/g, ''));
@@ -44,7 +45,6 @@ const RULES: [RegExp, (m: RegExpExecArray) => string][] = [
   [/^redefinition of '(.+)'/, (m) => `«${m[1]}» ya está definido más arriba.`],
   [/^too (few|many) arguments to function '(.+)'/, (m) => `${m[1] === 'few' ? 'Faltan' : 'Sobran'} valores entre los paréntesis de «${m[2].replace(/^.*?(\w+)\(.*$/, '$1')}».`],
   [/^assignment of read-only variable '(.+)'/, (m) => `«${m[1]}» es const: su valor no se puede cambiar.`],
-  [/^undefined reference to [`'](setup|loop)'/, (m) => `Falta la función ${m[1]}(). Todo programa necesita setup y loop.`],
 ];
 export const translate = (message: string) => {
   const plain = message.replace(/[‘’]/g, "'").trim();
@@ -52,7 +52,14 @@ export const translate = (message: string) => {
   return `El compilador dice: ${plain.slice(0, 200)}`;
 };
 
-/** Lee la salida de avr-gcc. Solo se devuelve lo que se refiere al programa del estudiante. */
+/** Nombre de la función que nadie escribió. El enlazador del Uno dice `loop'; el del ESP32, `_Z4loopv'. */
+function missingFunction(line: string) {
+  const name = /undefined reference to [`']([^']+)'/.exec(line)?.[1];
+  const coded = /^_Z(\d+)(\w+)$/.exec(name ?? '');
+  return coded ? coded[2].slice(0, Number(coded[1])) : /^\w+/.exec(name ?? '')?.[0];
+}
+
+/** Lee la salida de gcc. Solo se devuelve lo que se refiere al programa del estudiante. */
 export function parseErrors(output: string, source: string): CodeError[] {
   const lines = source.split('\n');
   const errors: CodeError[] = [];
@@ -60,8 +67,13 @@ export function parseErrors(output: string, source: string): CodeError[] {
   for (const raw of output.split('\n')) {
     const m = /programa\.ino:(\d+):(\d+): (?:fatal )?error: (.+)$/.exec(raw.trim());
     if (!m) {
-      const missing = /undefined reference to [`'](?:setup|loop)'/.exec(raw);
-      if (missing && !errors.some((e) => e.message === translate(missing[0]))) errors.push({ line: 1, column: 1, message: translate(missing[0]) });
+      const name = missingFunction(raw);
+      const needed = name === 'setup' || name === 'loop';
+      const at = needed ? 0 : lines.findIndex((l) => new RegExp(`\\b${name}\\b`).test(l));
+      // Si el nombre no está en el programa, el fallo no es del estudiante.
+      if (!name || at < 0) continue;
+      const message = needed ? `Falta la función ${name}(). Todo programa necesita setup y loop.` : `Usas la función «${name}», pero no está escrita en el programa.`;
+      if (!errors.some((e) => e.message === message)) errors.push({ line: at + 1, column: 1, message });
       continue;
     }
     let line = Math.min(Number(m[1]), lines.length);

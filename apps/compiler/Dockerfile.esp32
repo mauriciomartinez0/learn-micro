@@ -1,0 +1,35 @@
+# El mismo servicio, para el ESP32 clásico (DevKit V1). Va aparte del Uno porque pesa y tarda más.
+FROM node:26-bookworm-slim AS node
+
+FROM debian:12-slim AS core
+ARG CLI=1.6.0 CORE=4.0.0
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
+RUN set -e; cd /tmp; B=https://github.com/arduino/arduino-cli/releases/download/v$CLI; F=arduino-cli_${CLI}_Linux_64bit.tar.gz; \
+    curl -fsSLO $B/$F; curl -fsSLO $B/${CLI}-checksums.txt; grep " $F\$" ${CLI}-checksums.txt | sha256sum -c -; \
+    tar -xzf $F -C /usr/local/bin arduino-cli; rm -f $F
+RUN useradd -m builder
+USER builder
+ENV ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS=https://espressif.github.io/arduino-esp32/package_esp32_index.json ARDUINO_NETWORK_CONNECTION_TIMEOUT=900s
+RUN arduino-cli core update-index && arduino-cli core install esp32:esp32@$CORE && rm -rf ~/.arduino15/staging
+COPY esp32/ /tmp/
+RUN bash /tmp/trim.sh $CORE
+
+# El `esptool` que trae el núcleo se desempaqueta en /tmp cada vez: más lento, y necesitaría ejecutar desde ahí.
+FROM debian:12-slim AS esptool
+RUN apt-get update && apt-get install -y --no-install-recommends python3-venv && rm -rf /var/lib/apt/lists/*
+RUN python3 -m venv /opt/esptool && /opt/esptool/bin/pip install --no-cache-dir esptool==5.3.1 && /opt/esptool/bin/esptool version
+
+FROM debian:12-slim
+RUN apt-get update && apt-get install -y --no-install-recommends curl python3 libstdc++6 libatomic1 && rm -rf /var/lib/apt/lists/*
+RUN useradd -m builder
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=core /usr/local/bin/arduino-cli /usr/local/bin/arduino-cli
+COPY --from=esptool /opt/esptool /opt/esptool
+COPY --from=core --chown=builder /home/builder/.arduino15 /home/builder/.arduino15
+USER builder
+ENV BOARD=esp32
+COPY src/*.ts /app/
+WORKDIR /app
+EXPOSE 8787
+HEALTHCHECK --interval=30s --start-period=120s CMD curl -fs ${SOCKET:+--unix-socket $SOCKET} http://127.0.0.1:8787/api/salud || exit 1
+CMD ["node", "server.ts"]

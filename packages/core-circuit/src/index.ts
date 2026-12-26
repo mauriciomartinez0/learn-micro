@@ -4,6 +4,7 @@
  *
  * Puntos ("terminales"):
  *   uno.13, uno.5V, uno.3V3, uno.GND1..3   pines del Arduino Uno
+ *   esp32.D23, esp32.VIN, esp32.GND1..2     pines del ESP32 DevKit V1; GND1 está a la izquierda
  *   pico.GP15, pico.3V3, pico.GND18        pines de la Pico; los GND llevan su número físico
  *   bb.a12                                 agujero de la protoboard (fila a-j, columna)
  *   bb.t+3, bb.t-3, bb.b+3, bb.b-3         rieles superior e inferior
@@ -28,7 +29,7 @@ export const LED_FORWARD_V = 2;
 /** Con menos de esto, a 5 V pasan más de los 20 mA habituales de un LED. A 3,3 V sobra margen. */
 export const MIN_SAFE_OHMS = 150;
 
-export type BoardId = 'uno' | 'pico';
+export type BoardId = 'uno' | 'esp32' | 'pico';
 type Spec = {
   /** Voltaje de un pin digital en alto. */
   volts: number;
@@ -40,6 +41,8 @@ type Spec = {
 };
 export const BOARDS: Record<BoardId, Spec> = {
   uno: { volts: 5, gpio: /^(\d+|A\d|SDA|SCL)$/, supplies: { '5V': 5, IOREF: 5, '3V3': 3.3 }, aliases: { IOREF: '5V', SDA: 'A4', SCL: 'A5' } },
+  // VIN recibe los 5 V del USB a través de un diodo, igual que VSYS en la Pico.
+  esp32: { volts: 3.3, gpio: /^(D\d+|[TR]X[02]|V[PN])$/, supplies: { VIN: 5, '3V3': 3.3 }, aliases: {} },
   // VSYS recibe los 5 V del USB a través de un diodo: en la placa mide unas décimas menos.
   pico: { volts: 3.3, gpio: /^GP\d+$/, supplies: { VBUS: 5, VSYS: 5, '3V3': 3.3 }, aliases: {} },
 };

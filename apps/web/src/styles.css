@@ -203,7 +203,7 @@ button:disabled { cursor: not-allowed; }
 .part:disabled { cursor: not-allowed; color: var(--tinta-3); }
 .part:disabled svg { opacity: .35; filter: grayscale(1); }
 
-.right { grid-area: right; display: grid; grid-template-rows: minmax(0, 1fr) 284px; min-height: 0; background: var(--codigo-fondo); color: var(--codigo-texto); }
+.right { grid-area: right; display: grid; grid-template: minmax(0, 1fr) 284px / minmax(0, 1fr); min-width: 0; min-height: 0; background: var(--codigo-fondo); color: var(--codigo-texto); }
 .right :focus-visible { outline-color: var(--codigo-clave); outline-offset: -3px; }
 .editor, .serial { display: flex; flex-direction: column; min-height: 0; }
 .bar { flex: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; background: var(--codigo-superficie); }

@@ -1,6 +1,6 @@
 import { parsePin, pinName, terminals, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
 
-/** Posición de cada agujero y pin en el tapete. El protoboard no se mueve; la placa va debajo (Uno) o al lado (Pico). */
+/** Posición de cada agujero y pin en el tapete. El protoboard no se mueve; la placa va debajo (Uno) o al lado (ESP32 y Pico). */
 export type Spot = { id: Point; x: number; y: number; name: string };
 export const PITCH = 14;
 export const COLS = 17;
@@ -27,10 +27,26 @@ const PICO_RIGHT = ['VBUS', 'VSYS', 'GND', '3V3_EN', '3V3', 'VREF', 'GP28', 'AGN
 const side = (x: number, pins: string[], number: (row: number) => number): Spot[] => pins.map((p, i) => ({
   id: `pico.${p === 'GND' ? `GND${number(i)}` : p}`, x, y: 79.7 + i * PITCH, name: `${p} (pin ${number(i)})`,
 }));
-export const PINS: Record<BoardId, Spot[]> = { uno: UNO, pico: [...side(PICO.left, PICO_LEFT, (i) => i + 1), ...side(PICO.right, PICO_RIGHT, (i) => 40 - i)] };
+
+/** El ESP32 DevKit V1 de 30 pines, a la izquierda del protoboard. */
+export const ESP32 = { x: -68, y: 22, w: 154, h: 285.6, left: -61, right: 79 };
+const ESP32_LEFT = ['EN', 'VP', 'VN', 'D34', 'D35', 'D32', 'D33', 'D25', 'D26', 'D27', 'D14', 'D12', 'D13', 'GND1', 'VIN'];
+const ESP32_RIGHT = ['D23', 'D22', 'TX0', 'RX0', 'D21', 'D19', 'D18', 'D5', 'TX2', 'RX2', 'D4', 'D2', 'D15', 'GND2', '3V3'];
+const devkit = (x: number, pins: string[]): Spot[] => pins.map((p, i) => ({
+  id: `esp32.${p}`, x, y: 69.6 + i * PITCH, name: p === 'GND1' ? 'GND de la izquierda' : p === 'GND2' ? 'GND de la derecha' : `Pin ${p}`,
+}));
+/** Placas que van al lado del protoboard: sus dos columnas de pines y sus bordes. */
+export const SIDE = { esp32: ESP32, pico: PICO };
+export const sideOf = (p: Point) => { const b = parsePin(p)?.board; return b && b !== 'uno' ? SIDE[b] : null; };
+
+export const PINS: Record<BoardId, Spot[]> = {
+  uno: UNO,
+  esp32: [...devkit(ESP32.left, ESP32_LEFT), ...devkit(ESP32.right, ESP32_RIGHT)],
+  pico: [...side(PICO.left, PICO_LEFT, (i) => i + 1), ...side(PICO.right, PICO_RIGHT, (i) => 40 - i)],
+};
 /** Todo lo que se puede conectar en un tapete con esa placa. */
-export const SPOTS: Record<BoardId, Spot[]> = { uno: [...HOLES, ...PINS.uno], pico: [...HOLES, ...PINS.pico] };
-const byId = new Map([...HOLES, ...PINS.uno, ...PINS.pico].map((s) => [s.id, s]));
+export const SPOTS: Record<BoardId, Spot[]> = { uno: [...HOLES, ...PINS.uno], esp32: [...HOLES, ...PINS.esp32], pico: [...HOLES, ...PINS.pico] };
+const byId = new Map([...HOLES, ...Object.values(PINS).flat()].map((s) => [s.id, s]));
 export const spot = (p: Point) => byId.get(p)!;
 export const isPoint = (p: unknown): p is Point => typeof p === 'string' && byId.has(p);
 
@@ -38,9 +54,11 @@ const LABEL: Record<string, string> = { 1: 'TX 1', 0: 'RX 0', 11: '~11', 10: '~1
 /** El nombre impreso junto al pin. */
 export const pinLabel = (p: Point) => { const n = pinName(p); return parsePin(p)?.board === 'uno' ? LABEL[n] ?? n : n; };
 /** El pin de una regleta que queda junto a un punto. */
-export const pinAt = (board: BoardId, x: number, y: number) => (board === 'uno'
-  ? nearest(x, y < 480 ? HEADER_TOP : HEADER_BOTTOM, 7.5, PINS.uno)
-  : nearest(x < PICO.x + PICO.w / 2 ? PICO.left : PICO.right, y, 7.5, PINS.pico));
+export function pinAt(board: BoardId, x: number, y: number) {
+  if (board === 'uno') return nearest(x, y < 480 ? HEADER_TOP : HEADER_BOTTOM, 7.5, PINS.uno);
+  const { left, right } = SIDE[board];
+  return nearest(x < (left + right) / 2 ? left : right, y, 7.5, PINS[board]);
+}
 
 export function nearest(x: number, y: number, within: number, among: Spot[]): Spot | null {
   let best: Spot | null = null;

@@ -11,6 +11,7 @@ type View = { k: number; x: number; y: number };
 /** Lo que debe caber en pantalla: el protoboard y la placa. */
 const FRAMES: Record<BoardId, { x: number; y: number; w: number; h: number }> = {
   uno: { x: 352, y: 340, w: 444, h: 620 },
+  esp32: { x: 176, y: 172, w: 616, h: 350 },
   pico: { x: 462, y: 215, w: 520, h: 350 },
 };
 

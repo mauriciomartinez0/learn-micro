@@ -14,6 +14,10 @@ const NAMES: Record<BoardId, [string, number, number, number][]> = {
     ['USB', 190, 84, 426], ['Corriente', 215, 78, 596], ['Cerebro (ATmega328P)', 440, 54, 540], ['RESET', 213, 48, 366],
     ['Pines digitales', 470, Y.header, 358], ['Energía', 384, Y.header, 624], ['Pines analógicos', 496, Y.header, 624], ['Protoboard', 440, Y.proto, 100],
   ],
+  esp32: [
+    ['Antena WiFi', 9, 14, 40], ['Cerebro (ESP32)', 9, 27, 110], ['Chip USB', 9, 17, 196], ['EN (reinicia)', -27, 24, 273], ['BOOT', 45, 24, 273], ['USB', 9, 25, 300],
+    ['Energía', 79, Y.socket, 262], ['Pines', 79, Y.socket, 100], ['Protoboard', 440, Y.proto, 100],
+  ],
   pico: [
     ['USB', 610, 24, 80], ['BOOTSEL', 606, 22, 138], ['Cerebro (RP2040)', 610, 16, 204], ['Memoria', 609, 17, 255],
     ['Pines GP0 a GP15', 561, Y.socket, 300], ['Energía', 659, Y.socket, 108], ['Protoboard', 440, Y.proto, 100],

@@ -1,4 +1,7 @@
-export type SerialLine = { ms: number; text: string };
+/** `note`: no lo dijo el programa; es una aclaración de la página. */
+export type SerialLine = { ms: number; text: string; note?: boolean };
+/** Un bit por pin. Vale también para pines por encima del 31, donde `&` no llega. */
+export const bitOf = (levels: number, pin: number) => Math.floor(levels / 2 ** pin) % 2 === 1;
 /** Error del programa del estudiante, ya explicado en español. */
 export type Fault = { line: number; message: string };
 

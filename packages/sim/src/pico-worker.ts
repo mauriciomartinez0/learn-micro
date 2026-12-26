@@ -1,11 +1,7 @@
 import { Pico } from './pico.ts';
-import { serve } from './serve.ts';
+import { download, serve } from './serve.ts';
 
-const load = async (url: URL) => {
-  const r = await fetch(url).catch(() => null);
-  if (!r?.ok) throw new Error('no se pudo descargar MicroPython. Revisa tu conexión y vuelve a ejecutar.');
-  return new Uint8Array(await r.arrayBuffer());
-};
+const load = (url: URL) => download(url, 'MicroPython');
 let files: Promise<Uint8Array[]> | null = null;
 async function boot() {
   files ??= Promise.all([load(new URL('../firmware/bootrom.bin', import.meta.url)), load(new URL('../firmware/micropython.bin', import.meta.url))]);

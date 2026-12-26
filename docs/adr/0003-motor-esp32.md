@@ -1,6 +1,6 @@
 # ADR 0003: motor del ESP32 (spike S3)
 
-Fecha: 2026-12-26. Estado: **propuesto**. Código: `spikes/s3-esp32`.
+Fecha: 2026-12-26. Estado: **aceptado**; ya está en la app (`packages/sim/src/esp32.ts`). Código de la prueba: `spikes/s3-esp32`.
 
 ## Resultado
 **El ESP32 puede entrar en la v1.** Programas de Arduino sin modificar, compilados con el núcleo oficial de Espressif (4.0.0),
@@ -11,7 +11,7 @@ botón con pull-up interno, analógico, `analogWrite`, HC-SR04 con `pulseIn`, Se
 servo por LEDC y `delayMicroseconds`.
 
 ## Lo que añadimos al motor
-Va en `engine/add/`; la construcción falla si deja de encajar.
+Va en `tools/esp32-engine/add/`; la construcción falla si deja de encajar.
 - `learn.patch` (21 líneas): engancha la placa `learn` y corrige los pull internos de los pines RTC (0, 2, 4, 12 a 15, 25 a 27, 32 y 33),
   que esp32sim no modela. Sin eso, un botón suelto en GPIO4 leía 0, como si estuviera pulsado. Se puede proponer al proyecto original.
 - `learn_board.rs`: HC-SR04 con tiempos exactos.
@@ -34,16 +34,22 @@ Va en `engine/add/`; la construcción falla si deja de encajar.
 
 El máximo se estima dividiendo la velocidad a fondo por la ocupación. Del arranque al primer texto del programa: 0,7 a 1,1 s.
 
-## Decisión propuesta
+## Decisión
 1. **esp32sim con la CPU a 1/12 y el reloj en hora**, el mismo arreglo que en la Pico (ADR 0002). Aquí es una opción del propio motor
    (`set_approximate_jit_timing`). Un programa que cuente las vueltas de un bucle verá un ESP32 más lento que el real.
 2. Descargar el motor solo al abrir una lección de ESP32: con la ROM son 2,1 MB en gzip, unas siete veces la Pico.
 3. Compilar en el servicio que ya existe, con otra imagen.
 
+## En la app (2026-12-26)
+- El reloj de la página empieza con el programa: el arranque del chip (0,6 s) corre lo más rápido posible y su texto no se muestra.
+- **Imagen del compilador recortada de 7,2 a 1,5 GB** (`apps/compiler/esp32/trim.sh`). Construirla descarga unos 2 GB.
+- **Compilar tarda unos 5 s**; el núcleo ya compilado se reutiliza porque cada puesto de trabajo usa siempre la misma carpeta. Arrancar el servicio tarda unos 25 s.
+- El programa de cada lección va ya compilado: funciona sin servidor.
+- División entre cero, memoria ajena y reinicios se explican en español en el monitor serial, y la placa vuelve a empezar, como la real.
+
 ## Costes
-- **Compilar tarda más:** 14 a 20 s la primera vez y 6,4 s con el núcleo ya guardado, con 3 procesadores. El Uno tarda 1 a 2 s.
-- **La imagen ocupa 7,2 GB** porque trae las herramientas de toda la familia. Para el ESP32 clásico hacen falta el compilador (1,1 GB),
-  sus librerías (0,2 GB) y el núcleo (0,1 GB): recortarla está pendiente.
+- **Compilar tarda más:** unos 5 s con 3 procesadores, frente a 1 o 2 s del Uno.
+- **Una recursión sin fin no avisa.** En la placa salta una protección de memoria que el motor no modela: aquí el programa se queda quieto. La página sigue bien.
 - El proyecto declara el ESP32 clásico como «early», y su documentación no siempre coincide con el código. Se queda fijado por commit.
 
 ## Falta

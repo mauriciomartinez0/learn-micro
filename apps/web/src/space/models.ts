@@ -5,7 +5,7 @@ import {
 } from 'three';
 import { parsePin, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
 import type { BenchWire } from '../lib/progress';
-import { HOLES, PICO, PINS, pinLabel, spot } from '../bench/points';
+import { ESP32, HOLES, PICO, PINS, SIDE, pinLabel, spot } from '../bench/points';
 import { wireRole } from '../bench/pieces';
 
 /**
@@ -13,12 +13,12 @@ import { wireRole } from '../bench/pieces';
  * Un paso (14) son 2,54 mm, así que todo está a escala.
  */
 export const Y = { pcb: 23, header: 70, proto: 47, socket: 24, wire: 118 };
-/** Altura de los pines de cada placa. Las regletas de la Pico son bajas para no tapar lo que hay entre ellas. */
-export const PIN_Y: Record<BoardId, number> = { uno: Y.header, pico: Y.socket };
+/** Altura de los pines de cada placa. Las regletas del ESP32 y de la Pico son bajas para no tapar lo que hay entre ellas. */
+export const PIN_Y: Record<BoardId, number> = { uno: Y.header, esp32: Y.socket, pico: Y.socket };
 /** Altura de un agujero o un pin. */
 export const topOf = (p: Point) => { const pin = parsePin(p); return pin ? PIN_Y[pin.board] : Y.proto; };
 /** Altura a la que se conecta en esa parte del tapete. */
-export const surfaceY = (board: BoardId, p: { x: number; y: number }) => ((board === 'uno' ? p.y > 340 : p.x > 520) ? PIN_Y[board] : Y.proto);
+export const surfaceY = (board: BoardId, p: { x: number; y: number }) => ((board === 'uno' ? p.y > 340 : board === 'esp32' ? p.x < 150 : p.x > 520) ? PIN_Y[board] : Y.proto);
 export const at = (p: { x: number; y: number }, y: number) => new Vector3(p.x, y, p.y);
 
 const TEXT = '"Atkinson Hyperlegible Mono Variable", ui-monospace, monospace';
@@ -197,6 +197,31 @@ function buildUno(prints: Prints): Board {
   return { group, lamps, frame: { x: [146, 559], z: [72, 638], top: 125 } };
 }
 
+/** Dos regletas de pines, una a cada lado de la placa. Los nombres van en el tapete, como en 2D: en la placa no caben. */
+function sideHeaders(board: keyof typeof SIDE, prints: Prints, top: number): Object3D[] {
+  const b = SIDE[board];
+  const parts: Object3D[] = [];
+  for (const col of [b.left, b.right]) {
+    const pins = PINS[board].filter((p) => p.x === col);
+    const long = pins.length * 14;
+    const holes = prints.make(14, long, 5, (c) => {
+      c.fillStyle = '#1a1f22'; c.fillRect(0, 0, 14, long);
+      pins.forEach((_, i) => { c.fillStyle = '#050707'; c.fillRect(3, i * 14 + 3, 8, 8); c.fillStyle = '#8a7430'; c.fillRect(5, i * 14 + 5, 4, 4); });
+    });
+    const dark = lambert('#15191b');
+    parts.push(named('header', box(col - 7, pins[0].y - 7, 14, long, top, Y.socket - top, [dark, dark, lambert('#fff', { map: holes }), dark, dark, dark])));
+    const left = col === b.left;
+    const names = prints.make(44, long, 5, (c) => {
+      c.fillStyle = '#fff'; c.font = `600 11px ${TEXT}`; c.textAlign = left ? 'right' : 'left';
+      pins.forEach((p, i) => c.fillText(pinLabel(p.id), left ? 43 : 1, i * 14 + 10.8));
+    });
+    const floor = noRay(new Mesh(new PlaneGeometry(44, long), new MeshBasicMaterial({ map: names, transparent: true, depthWrite: false })));
+    floor.rotation.x = -Math.PI / 2;
+    parts.push(place(floor, left ? b.x - 5 - 22 : b.x + b.w + 5 + 22, 0.8, pins[0].y - 7 + long / 2));
+  }
+  return parts;
+}
+
 function buildPico(prints: Prints): Board {
   const { x, y: z, w, h } = PICO;
   const group = new Group();
@@ -214,25 +239,7 @@ function buildPico(prints: Prints): Board {
   });
   group.add(named('pcb', slab(roundRect(x, z, w, h, [4, 4, 4, 4]), base, top - base, lambert('#fff', { map: cover(face, x, z, w, h) }), lambert('#0b3a1d'))));
 
-  // Dos regletas de 20 pines. Los nombres van en el tapete, como en 2D: en la placa no caben.
-  for (const col of [PICO.left, PICO.right]) {
-    const pins = PINS.pico.filter((p) => p.x === col);
-    const long = pins.length * 14;
-    const holes = prints.make(14, long, 5, (c) => {
-      c.fillStyle = '#1a1f22'; c.fillRect(0, 0, 14, long);
-      pins.forEach((_, i) => { c.fillStyle = '#050707'; c.fillRect(3, i * 14 + 3, 8, 8); c.fillStyle = '#8a7430'; c.fillRect(5, i * 14 + 5, 4, 4); });
-    });
-    const dark = lambert('#15191b');
-    group.add(named('header', box(col - 7, pins[0].y - 7, 14, long, top, Y.socket - top, [dark, dark, lambert('#fff', { map: holes }), dark, dark, dark])));
-    const left = col === PICO.left;
-    const names = prints.make(44, long, 5, (c) => {
-      c.fillStyle = '#fff'; c.font = `600 11px ${TEXT}`; c.textAlign = left ? 'right' : 'left';
-      pins.forEach((p, i) => c.fillText(pinLabel(p.id), left ? 43 : 1, i * 14 + 10.8));
-    });
-    const floor = noRay(new Mesh(new PlaneGeometry(44, long), new MeshBasicMaterial({ map: names, transparent: true, depthWrite: false })));
-    floor.rotation.x = -Math.PI / 2;
-    group.add(place(floor, left ? x - 5 - 22 : x + w + 5 + 22, 0.8, pins[0].y - 7 + long / 2));
-  }
+  group.add(...sideHeaders('pico', prints, top));
 
   const plate = (px: number, pz: number, pw: number, pd: number, tall: number, color: string, edges?: number) => box(x + px, z + pz, pw, pd, top, tall, lambert(color), edges);
   group.add(named('usb', plate(36.4, -7, 43.4, 32, 14, METAL), box(x + 41, z - 7.6, 34, 2, top + 3, 8, lambert('#1c2225'))));
@@ -251,7 +258,50 @@ function buildPico(prints: Prints): Board {
   group.add(named('led-gp25', plate(24.5, 15.4, 7.7, 5.6, 4, '#d5e6c8', 0), box(x + 25.4, z + 16, 5.9, 4.4, top + 4, 0.8, l, 0)));
   return { group, lamps: { l }, frame: { x: [212, 712], z: [66, 356], top: 125 } };
 }
-export const BUILD: Record<BoardId, (prints: Prints) => Board> = { uno: buildUno, pico: buildPico };
+function buildEsp32(prints: Prints): Board {
+  const { x, y: z, w, h } = ESP32;
+  const group = new Group();
+  const base = 4;
+  const top = base + 6;
+  const face = prints.make(w, h, 5, (c) => {
+    c.fillStyle = '#20272b'; c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#39444a'; c.lineWidth = 1.4;
+    c.stroke(new Path2D('M46 150L46 158L20 184L20 226M108 150L108 160L132 184L132 230M60 194L60 214L50 232M94 194L94 214L104 232M77 194L77 246'));
+    c.fillStyle = '#dde3e5'; c.font = `600 8px ${TEXT}`; c.textAlign = 'center';
+    c.fillText('EN', 41.3, 236); c.fillText('BOOT', 112.7, 236);
+    c.fillStyle = '#0c1012';
+    for (const [cx, cy] of [[9, 24], [145, 24], [9, 274], [145, 274]]) { c.beginPath(); c.arc(cx, cy, 5.5, 0, 7); c.fill(); }
+  });
+  group.add(named('pcb', slab(roundRect(x, z, w, h, [7, 7, 7, 7]), base, top - base, lambert('#fff', { map: cover(face, x, z, w, h) }), lambert('#0c1113'))));
+  group.add(...sideHeaders('esp32', prints, top));
+
+  const plate = (px: number, pz: number, pw: number, pd: number, tall: number, color: string, edges?: number) => box(x + px, z + pz, pw, pd, top, tall, lambert(color), edges);
+  // El módulo: una placa negra con la antena a la vista y el chip bajo una tapa de metal.
+  const black = lambert('#111618');
+  const antenna = prints.make(98, 142.8, 5, (c) => {
+    c.fillStyle = '#111618'; c.fillRect(0, 0, 98, 143);
+    c.strokeStyle = GOLD; c.lineWidth = 4.2; c.stroke(new Path2D('M9.8 32.2V8.4h12.6v18.2h12.6V8.4h12.6v18.2h12.6V8.4h12.6v18.2h14V8.4'));
+  });
+  group.add(named('antenna', box(x + 28, z + 2.8, 98, 142.8, top, 3, [black, black, lambert('#fff', { map: antenna }), black, black, black])));
+  const lid = prints.make(89.6, 99.4, 5, (c) => {
+    c.fillStyle = METAL; c.fillRect(0, 0, 90, 100);
+    c.fillStyle = '#5e6a6f'; c.textAlign = 'center'; c.font = `700 15px ${TITLE}`; c.fillText('ESP32', 44.8, 46);
+    c.font = `600 7.5px ${TEXT}`; c.fillText('WROOM-32', 44.8, 60);
+  });
+  const metal = lambert('#aeb8bb');
+  group.add(named('esp32', box(x + 32.2, z + 42, 89.6, 99.4, top + 3, 13, [metal, metal, lambert('#fff', { map: lid }), metal, metal, metal])));
+  group.add(named('usbserial', plate(60.2, 156.8, 33.6, 33.6, 6, '#0c1012'),
+    ...Array.from({ length: 6 }, (_, i) => [plate(62.6 + i * 5.2, 154.4, 2.4, 38.4, 1.2, METAL, 0), plate(57.8, 159.2 + i * 5.2, 38.4, 2.4, 1.2, METAL, 0)]).flat()));
+  for (const [name, px] of [['reset', 30.8], ['boot', 102.2]] as const)
+    group.add(named(name, plate(px, 240.8, 21, 21, 8, METAL), tube(x + px + 10.5, z + 251.3, 5.6, top + 8, 5, '#20272b', 20)));
+  group.add(named('usb', plate(54.6, 250.6, 44.8, 40.6, 14, METAL), box(x + 59.4, z + 289.8, 35.2, 2, top + 3, 8, lambert('#1c2225'))));
+  const power = lambert('#ff6b5e', { emissive: new Color('#7a1f18') });
+  const l = lambert('#2d5f86', { emissive: new Color('#000') });
+  group.add(named('led-power', plate(35.4, 167, 11.8, 9, 3, '#dfe5e7', 0), box(x + 36.4, z + 168, 9.8, 7, top + 3, 1.2, power, 0)),
+    named('led-d2', plate(105.4, 167, 11.8, 9, 3, '#dfe5e7', 0), box(x + 106.4, z + 168, 9.8, 7, top + 3, 1.2, l, 0)));
+  return { group, lamps: { l }, frame: { x: [-112, 478], z: [22, 314], top: 125 } };
+}
+export const BUILD: Record<BoardId, (prints: Prints) => Board> = { uno: buildUno, esp32: buildEsp32, pico: buildPico };
 const MOUNTS = [[545, 540], [545, 456], [258, 358]] as const;
 
 export function buildProto(prints: Prints) {

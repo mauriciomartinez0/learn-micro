@@ -30,11 +30,22 @@ export const PARTS: Record<string, Info> = {
   canal: { title: 'Canal central', body: 'Separa las dos mitades: la columna de arriba no está unida con la de abajo.' },
 };
 
+const ESP32_PARTS: Record<string, Info> = {
+  esp32: { title: 'ESP32-WROOM-32', body: 'El cerebro de la placa, bajo una tapa de metal. Tiene dos núcleos, WiFi y Bluetooth.' },
+  antenna: { title: 'Antena WiFi y Bluetooth', body: 'Esta línea dorada en zigzag es la antena. Mejor no taparla con metal. En esta lección no se usa.' },
+  usbserial: { title: 'Chip USB', body: 'Traduce entre el USB del computador y el cerebro de la placa.' },
+  reset: { title: 'Botón EN', body: 'Reinicia el programa desde el principio. Haz clic para pulsarlo.' },
+  boot: { title: 'Botón BOOT', body: 'En algunas placas hay que mantenerlo pulsado mientras se sube el código. Aquí no hace falta.' },
+  'led-power': { title: 'LED rojo', body: 'Encendido mientras la placa tiene corriente.' },
+  'led-d2': { title: 'LED azul', body: 'Está unido a D2: se enciende cuando D2 está encendido.' },
+  pcb: { title: 'ESP32 DevKit V1', body: 'Se programa como un Arduino, pero es más rápida, tiene WiFi y trabaja con 3,3 V.' },
+};
 const PICO_PARTS: Record<string, Info> = {
   usb: { title: 'Conector USB', body: 'Une la placa con el computador: le da energía, y por aquí entra tu programa y sale lo que escribe print.' },
   pcb: { title: 'Raspberry Pi Pico', body: 'Una placa pequeña que se programa en Python. Aquí está al lado del protoboard para que se vean todos sus pines; a menudo se clava encima.' },
 };
-export const boardPart = (board: BoardId, id: string): Info | undefined => (board === 'pico' ? PICO_PARTS[id] : undefined) ?? PARTS[id];
+const OWN: Partial<Record<BoardId, Record<string, Info>>> = { esp32: ESP32_PARTS, pico: PICO_PARTS };
+export const boardPart = (board: BoardId, id: string): Info | undefined => OWN[board]?.[id] ?? PARTS[id];
 
 const PIN: Record<string, Info> = {
   '13': { title: 'Pin 13', body: 'Pin digital. También controla el LED «L» de la placa.' },
@@ -62,8 +73,36 @@ const PICO_PIN: Record<string, string> = {
 };
 const PICO_ANALOG = ['GP26', 'GP27', 'GP28'];
 
+const ESP32_PIN: Record<string, string> = {
+  EN: 'Si se une con GND, el programa empieza de nuevo. Igual que el botón EN.',
+  VIN: 'Los 5 V que llegan por el USB. No lo unas a un GPIO: solo soportan 3,3 V.',
+  '3V3': 'Da 3,3 V todo el tiempo, para sensores y otras piezas.',
+  TX0: 'GPIO 1. Por aquí la placa envía datos al computador. Mejor déjalo libre.',
+  RX0: 'GPIO 3. Por aquí la placa recibe datos del computador. Mejor déjalo libre.',
+  TX2: 'GPIO 17. Sirve para enviar datos a otra placa, o como un pin digital más.',
+  RX2: 'GPIO 16. Sirve para recibir datos de otra placa, o como un pin digital más.',
+  VP: 'GPIO 36. Solo entrada: mide voltajes entre 0 y 3,3 V, pero no puede encender nada.',
+  VN: 'GPIO 39. Solo entrada: mide voltajes entre 0 y 3,3 V, pero no puede encender nada.',
+  D2: 'Pin digital. También controla el LED azul de la placa.',
+  D12: 'Pin digital. Si está en alto al encender la placa, no arranca: mejor usa otro.',
+  D21: 'Pin digital. Es el de datos (SDA) para pantallas y sensores I2C.',
+  D22: 'Pin digital. Es el de ritmo (SCL) para pantallas y sensores I2C.',
+};
+/** También miden voltajes. Los del otro convertidor no: dejan de leer con el WiFi encendido. */
+const ESP32_ANALOG = ['D32', 'D33'];
+function esp32Pin(name: string): Info {
+  if (/^GND/.test(name)) return { title: 'GND (tierra)', body: 'Por aquí regresa la corriente. La placa tiene dos GND y son iguales.' };
+  const n = name.slice(1);
+  const title = /^D\d/.test(name) ? `Pin ${name} (GPIO ${n})` : `Pin ${name}`;
+  if (ESP32_PIN[name]) return { title, body: ESP32_PIN[name] };
+  if (Number(n) >= 34) return { title, body: 'Solo entrada: mide voltajes entre 0 y 3,3 V, pero no puede encender nada.' };
+  if (ESP32_ANALOG.includes(name)) return { title, body: 'Pin digital que además mide voltajes entre 0 y 3,3 V, como el de una perilla.' };
+  return { title, body: 'Pin digital: el código lo enciende (3,3 V), lo apaga (0 V) o lo lee. También puede dar potencias intermedias (PWM).' };
+}
+
 function pinInfo(p: Point): Info {
   const { board, pin: name } = parsePin(p)!;
+  if (board === 'esp32') return esp32Pin(name);
   if (board === 'pico') {
     const title = spot(p).name;
     if (/^GND/.test(name)) return { title, body: 'Por aquí regresa la corriente. La placa tiene ocho GND y son iguales.' };

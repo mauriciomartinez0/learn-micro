@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { TARGETS } from './boards.ts';
 import { checkSource, parseErrors } from './check.ts';
 
 const err = (line: number, col: number, m: string) => `/tmp/c-1/programa/programa.ino:${line}:${col}: error: ${m}`;
@@ -10,6 +11,11 @@ test('solo se incluyen librerías conocidas', () => {
     assert.equal(checkSource(`int a;\n${bad}`)[0]?.line, 2, bad);
   }
   assert.equal(checkSource('#inc\\\nlude "/etc/passwd"').length, 1);
+});
+test('cada placa tiene sus librerías', () => {
+  assert.match(checkSource('#include <WiFi.h>', TARGETS.esp32)[0].message, /«WiFi.h». Por ahora/);
+  assert.equal(checkSource('#include <Servo.h>', TARGETS.esp32).length, 1);
+  assert.deepEqual(checkSource('#include <math.h>', TARGETS.esp32), []);
 });
 test('ensamblador no, pero la palabra en un texto sí', () => {
   assert.equal(checkSource('void setup(){ asm("nop"); }').length, 1);
@@ -26,4 +32,8 @@ test('errores traducidos, sin repetir línea y sin rutas del servidor', () => {
   assert.deepEqual(got.map((e) => e.line), [2, 3]);
   assert.match(got[0].message, /«digitalwrite» no existe/);
   assert.ok(!JSON.stringify(got).includes('secreto'));
+  // El enlazador del Uno y el del ESP32 lo escriben distinto.
+  for (const name of ['loop', 'loop()', '_Z4loopv']) assert.match(parseErrors(`main.cpp: undefined reference to \`${name}'`, src)[0].message, /Falta la función loop/);
+  assert.deepEqual(parseErrors("x.o: undefined reference to `_Z6sonidoi'", 'void setup() {}\nvoid sonido(int n);\n'), [{ line: 2, column: 1, message: 'Usas la función «sonido», pero no está escrita en el programa.' }]);
+  assert.deepEqual(parseErrors("x.o: undefined reference to `esp_ajeno'", src), []);
 });

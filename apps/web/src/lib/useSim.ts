@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { parsePin, type BoardId } from '@learn-micro/core-circuit';
-import { Simulator, type Fault, type SerialLine } from '@learn-micro/sim';
+import { bitOf, Simulator, type Fault, type Program, type SerialLine } from '@learn-micro/sim';
 
 const MAX_LINES = 500;
-/** `mine`: lo escribió el estudiante. `note`: lo dice la página, no la placa. */
-export type Line = SerialLine & { key: number; mine?: boolean; note?: boolean };
+/** `mine`: lo escribió el estudiante. */
+export type Line = SerialLine & { key: number; mine?: boolean };
 type State = {
   running: boolean;
   /** La placa todavía se está preparando. */
@@ -15,10 +15,13 @@ type State = {
 };
 const idle: State = { running: false, loading: false, ended: false, tenths: 0, levels: 0, lines: [], tx: false, error: null, fault: null };
 
-/** ¿Está en alto? `pin` es el nombre impreso: «13» y «A0» en el Uno, «GP15» en la Pico. */
+/** Pines del ESP32 cuyo nombre no dice su número. */
+const SERIAL: Record<string, number> = { TX0: 1, RX0: 3, TX2: 17, RX2: 16 };
+/** ¿Está en alto? `pin` es el nombre impreso: «13» y «A0» en el Uno, «D23» en el ESP32, «GP15» en la Pico. */
 export const pinIsHigh = (levels: number, pin: string) => {
-  const m = /^(A|GP)?(\d+)$/.exec(pin);
-  return m !== null && (levels & (1 << (Number(m[2]) + (m[1] === 'A' ? 14 : 0)))) !== 0;
+  const m = /^(A|D|GP)?(\d+)$/.exec(pin);
+  const n = m ? Number(m[2]) + (m[1] === 'A' ? 14 : 0) : SERIAL[pin];
+  return n !== undefined && bitOf(levels, n);
 };
 export const pointIsHigh = (levels: number, point: string) => pinIsHigh(levels, parsePin(point)?.pin ?? '');
 
@@ -50,7 +53,7 @@ export function useSim(board: BoardId) {
     return () => { s.dispose(); sim.current = null; };
   }, [board]);
 
-  const start = useCallback((program: string) => { setState({ ...idle, running: true }); sim.current?.start(program); }, []);
+  const start = useCallback((program: Program) => { setState({ ...idle, running: true }); sim.current?.start(program); }, []);
   const stop = useCallback(() => { sim.current?.stop(); setState((p) => ({ ...p, running: false, loading: false, levels: 0, tx: false })); }, []);
   const clear = useCallback(() => { sim.current?.stop(); setState(idle); }, []);
   const send = useCallback((text: string) => {

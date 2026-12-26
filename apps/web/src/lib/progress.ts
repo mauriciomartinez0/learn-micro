@@ -21,7 +21,7 @@ const isBend = (b: XY) => [b?.x, b?.y].every((n) => typeof n === 'number' && Mat
 const isWire = (w: BenchWire, isPoint: ReturnType<typeof inBench>) => typeof w?.id === 'string' && isPoint(w.from) && isPoint(w.to) && Number.isInteger(w.tone)
   && (w.bends === undefined || (Array.isArray(w.bends) && w.bends.length <= MAX_BENDS && w.bends.every(isBend)));
 
-const LESSON = /^[a-z]+-\d\d$/;
+const LESSON = /^[a-z][a-z\d]*-\d\d$/;
 const entries = (o: unknown) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.entries(o as Record<string, unknown>) : []);
 const unique = (xs: { id: string }[]) => new Set(xs.map((x) => x.id)).size === xs.length;
 

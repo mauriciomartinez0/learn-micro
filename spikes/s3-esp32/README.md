@@ -14,6 +14,6 @@ node measure.mjs                             # en Chrome
 node src/speed.mjs sinpausa                  # velocidad en Node
 ```
 
-- `engine/add`: lo que añadimos a esp32sim.
-- `src/esp32.mjs`: envoltura; es lo que pasaría a `packages/sim`.
+- `../../tools/esp32-engine`: cómo se construye el motor, y en `add/` lo que añadimos a esp32sim.
+- `src/esp32.mjs`: envoltura. La de la app es `packages/sim/src/esp32.ts`.
 - La ROM (`esp32_rev300_rom.elf`, Apache-2.0) la descarga el guion del propio esp32sim.

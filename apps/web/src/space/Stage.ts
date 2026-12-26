@@ -11,6 +11,8 @@ export type Hit = { item: string | null; handle: string | null; info: string | n
 
 const HOME = { az: -0.42, pol: 0.86 };
 /** Altura del punto al que mira la cámara. */
+/** Color del LED de cada placa. */
+const LAMP: Record<BoardId, string> = { uno: '#ffb000', esp32: '#2f9bff', pico: '#a8ff3c' };
 const TARGET_Y = 20;
 const FOV = 26;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -122,7 +124,7 @@ export class Stage {
     this.invalidate();
   }
   lights(on: boolean, tx: boolean, led: Vector3 | null) {
-    this.board.lamps.l.emissive.set(on ? this.kind === 'pico' ? '#a8ff3c' : '#ffb000' : '#000');
+    this.board.lamps.l.emissive.set(on ? LAMP[this.kind] : '#000');
     this.board.lamps.tx?.emissive.set(tx ? '#ffb000' : '#000');
     this.lamp.intensity = led ? 150 : 0;
     if (led) this.lamp.position.copy(led);
