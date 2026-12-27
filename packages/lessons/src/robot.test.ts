@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { analyze, gpioNumber, isDangerous, parsePin, type Circuit, type Controls, type Part, type Wire } from '@learn-micro/core-circuit';
+import { analyze, gpioNumber, isDangerous, isGiven, parsePin, type Circuit, type Controls, type Part, type Wire } from '@learn-micro/core-circuit';
 import { Harness } from '../../sim/src/harness.ts';
 import { Uno } from '../../sim/src/uno.ts';
-import { doneSteps, handsOn, helpFor, isWired, itemsOf, missing, observe, reached, robot01, robot02, ROUTES, UNSEEN, watch, type Lesson } from './index.ts';
+import { doneSteps, handsOn, helpFor, isWired, itemsOf, missing, observe, reached, robot01, robot02, robot03, ROUTES, UNSEEN, watch, withGiven, type Lesson } from './index.ts';
 
-const LESSONS = [robot01, robot02];
+const LESSONS = [robot01, robot02, robot03];
 const ticks = (l: Lesson, c: Circuit) => doneSteps(l, c).map(Number).join('');
 /** La solución con algunos cables cambiados. */
 const rewire = (l: Lesson, change: Record<string, Partial<Wire>>): Circuit => ({ ...l.solution, wires: l.solution.wires.map((w) => ({ ...w, ...change[w.id] })) });
@@ -44,12 +44,12 @@ for (const l of LESSONS) {
     assert.ok(isWired(l, l.solution));
     assert.deepEqual(analyze(l.solution, l.uses).issues, []);
     assert.equal(l.steps.at(-1)!.adds, undefined);
-    assert.deepEqual(l.steps.flatMap(itemsOf).sort(), [...parts, ...wires].map((x) => x.id).sort(), 'cada pieza y cada cable tiene su paso');
+    assert.deepEqual(l.steps.flatMap(itemsOf).sort(), [...parts.filter((p) => !isGiven(p)), ...wires].map((x) => x.id).sort(), 'cada pieza y cada cable tiene su paso');
     const flip = (p: string) => p.replace(/^bb\.(.)/, (_, r: string) => `bb.${'jihgfedcba'['abcdefghij'.indexOf(r)]}`);
     const turned = (p: Part): Part => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, typeof v === 'string' ? flip(v) : v])) as Part;
     const swap: Circuit = { parts: parts.map(turned), wires: wires.map((w) => ({ ...w, from: flip(w.from), to: flip(w.to) })) };
     for (const whole of [l.solution, swap]) {
-      const c: Circuit = { parts: [], wires: [] };
+      const c: Circuit = withGiven(l, { parts: [], wires: [] });
       l.steps.slice(0, -1).forEach((s, i) => {
         const adds = itemsOf(s);
         assert.deepEqual(missing(l, c, i), adds);
@@ -70,7 +70,8 @@ for (const l of LESSONS) {
       const p = l.solution.parts.find((x) => x.id === id);
       for (const c of w ? [col(w.from), col(w.to)] : [col((p as { at: string }).at)]) if (c) assert.match(s.text, new RegExp(`\\b${c}\\b`), `${id}: ${s.text}`);
     }
-    for (const pin of Object.values(l.uses) as string[]) assert.ok(l.pins.some((x) => x.pin.replace('~', '') === pin), `falta explicar el pin ${pin}`);
+    const { motors, ...others } = l.uses;
+    for (const pin of Object.values({ ...others, ...motors }) as string[]) assert.ok(l.pins.some((x) => x.pin.replace('~', '') === pin), `falta explicar el pin ${pin}`);
   });
 }
 
@@ -130,6 +131,11 @@ test('cada fallo se explica y se ofrece el paso que lo arregla', () => {
     [robot01, { orden: { from: 'uno.7' }, respuesta: { from: 'uno.8' } }, /TRIG y ECHO están al revés/, /orden por el pin 8 y escucha por el 7/],
     [robot02, { senal: { from: 'uno.5' } }, /El servo está en otro pin/, /va al pin 5, pero el programa mueve el servo desde el pin 6/],
     [robot02, { puente: { to: 'bb.d16' } }, /Al servo le falta corriente/, /5 V/],
+    [robot03, { in1: { from: 'uno.8' } }, /IN1 está en otro pin/, /Va al pin 8, pero el programa usa el 7/],
+    [robot03, { in3: { from: 'uno.4' }, in4: { from: 'uno.5' } }, /IN3 está en otro pin/, /Va al pin 4, pero el programa usa el 5/],
+    [robot03, { gnd: { from: 'uno.12' } }, /Falta unir los GND/, /0 V/],
+    [robot03, { gnd: { from: 'uno.5V' } }, /Hay corriente en el GND del controlador/, /dañaría la placa/],
+    [robot03, { in2: { to: 'bb.a1' } }, /Faltan cables de los motores/, /IN1 e IN2/],
   ];
   for (const [l, change, title, body] of cases) {
     const c = rewire(l, change);
@@ -140,4 +146,54 @@ test('cada fallo se explica y se ofrece el paso que lo arregla', () => {
   }
   const half: Circuit = { ...robot01.solution, wires: robot01.solution.wires.filter((w) => w.id !== 'pitido') };
   assert.match(says(robot01, half).title, /El zumbador está a medio conectar/);
+});
+
+/** Corre la lección del carro y anota en qué segundo llega a cada marca. */
+function drive(circuit = robot03.solution, ms = 13_000) {
+  const { track } = robot03;
+  const uno = new Uno(readFileSync(new URL('./robot-03/carro.hex', import.meta.url), 'utf8'));
+  const h = new Harness(uno, 'uno', track);
+  h.adopt(circuit, {});
+  const a = analyze(circuit, robot03.uses);
+  let seen = UNSEEN;
+  const stages: number[] = [];
+  while (uno.clock < ms - 0.01) {
+    h.before(); uno.runTo(Math.min(ms, uno.clock + 16)); h.after();
+    const next = watch('route', seen, observe(a, { controls: {}, angles: {}, lines: [], lamp: false, power: () => 0, car: h.car(), track }));
+    if (next !== seen) stages.push(Math.round(uno.clock / 100) / 10);
+    seen = next;
+  }
+  return { car: h.car()!, stages, ok: reached('route', seen) };
+}
+const near = (a: number, b: number, by: number) => assert.ok(Math.abs(a - b) <= by, `${a} no está cerca de ${b}`);
+const reach = (a: number, b: number, by: number) => assert.ok(Math.abs(a - b) <= by, `${a} no está cerca de ${b}`);
+test('03: el carro pasa por las dos marcas y para en la meta', () => {
+  const { car, stages, ok } = drive();
+  assert.ok(ok);
+  reach(car.x, 110, 2); reach(car.y, 70, 2); reach(car.angle, 180, 2);
+  assert.deepEqual(car.speed, [0, 0]);
+  // Llega a cada marca medio cuadro antes de su centro. A la meta, solo cuenta cuando se detiene.
+  [1 + 2.5, 5 + 3.5, 12.5].forEach((s, i) => reach(stages[i], s, 0.3));
+  const { track } = robot03;
+  assert.equal(track!.marks.length, 2, 'el objetivo cuenta dos marcas y la meta');
+});
+test('03: sin los GND unidos el carro no se mueve, y con los cables cruzados va hacia otro lado', () => {
+  const { track } = robot03;
+  const home = [track!.start.x, track!.start.y];
+  const without = (id: string): Circuit => ({ ...robot03.solution, wires: robot03.solution.wires.filter((w) => w.id !== id) });
+  const still = drive(without('gnd'), 4000);
+  assert.deepEqual([still.car.x, still.car.y], home);
+  // Con IN1 e IN2 cambiados, la rueda izquierda va hacia atrás: gira en su sitio.
+  const swapped = drive(rewire(robot03, { in1: { from: 'uno.6' }, in2: { from: 'uno.7' } }), 1900);
+  reach(swapped.car.x, home[0], 1); reach(swapped.car.y, home[1], 1);
+  assert.ok(swapped.car.angle < -100, `gira a la izquierda: ${swapped.car.angle}`);
+  // Sin IN3, la rueda derecha no avanza.
+  assert.ok(drive(without('in3'), 1900).car.angle > 60);
+});
+test('03: la marca 2 no cuenta sin pasar antes por la 1, ni la meta sin detenerse', () => {
+  const see = (...steps: [place: number, still: boolean][]) => steps.reduce((s, [place, still]) => watch('route', s, { place, still } as Parameters<typeof watch>[2]), UNSEEN).stage;
+  assert.equal(see([1, false], [2, true]), 0);
+  assert.equal(see([0, false], [-1, false], [2, true]), 1);
+  assert.equal(see([0, false], [1, false], [2, false]), 2);
+  assert.equal(see([0, false], [1, false], [2, false], [2, true]), 3);
 });

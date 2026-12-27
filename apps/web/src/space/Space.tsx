@@ -45,7 +45,7 @@ export default function Space({ b, lit, lamps, danger, guide, tour, theme, isHig
   useEffect(() => {
     const el = host.current!;
     let s: Stage;
-    try { s = new Stage(el, b.board, !!tour); } catch { onFail(); return; }
+    try { s = new Stage(el, b.board, { alone: !!tour }); } catch { onFail(); return; }
     stage.current = s;
     let entered = false;
     const ro = new ResizeObserver(() => {

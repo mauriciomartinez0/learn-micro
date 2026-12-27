@@ -118,8 +118,8 @@ export async function build(v, lesson) {
   }
 }
 /** `total`: cuántas lecciones tiene la ruta. */
-export async function finish(v, lesson, total = 8) {
-  await v.waitText('¡Circuito correcto!', 9000);
+export async function finish(v, lesson, total = 8, ms = 9000) {
+  await v.waitText('¡Circuito correcto!', ms);
   await v.button('Comprobar');
   await v.waitText(`¡Lección ${lesson.number} completada!`);
   await v.waitText(`1 de ${total} completadas`);

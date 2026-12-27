@@ -1,4 +1,4 @@
-import type { BoardId, Circuit, Controls } from '@learn-micro/core-circuit';
+import type { BoardId, Circuit, Controls, Track } from '@learn-micro/core-circuit';
 import { Harness } from './harness.ts';
 import type { Command, Program, SimEvent } from './index.ts';
 import type { Machine, SerialLine } from './machine.ts';
@@ -37,7 +37,7 @@ export function serve<P extends Program = string>(board: BoardId, make: (program
   const stop = () => { run++; machine = null; harness = null; };
   const report = () => {
     if (!machine || !harness) return;
-    post({ type: 'state', id, ms: machine.ms, levels: machine.levels(), lines, dropped, duties: machine.duties(), angles: harness.angles(), buzzers: harness.buzzers(), beeps: harness.beeps(), floating: harness.floating() });
+    post({ type: 'state', id, ms: machine.ms, levels: machine.levels(), lines, dropped, duties: machine.duties(), angles: harness.angles(), buzzers: harness.buzzers(), beeps: harness.beeps(), car: harness.car(), floating: harness.floating() });
     lines = []; dropped = 0;
   };
 
@@ -63,7 +63,7 @@ export function serve<P extends Program = string>(board: BoardId, make: (program
     step();
   }
 
-  async function start(program: P) {
+  async function start(program: P, track?: Track) {
     stop();
     const mine = run;
     const wait = setTimeout(() => { if (mine === run) post({ type: 'loading', id }); }, PATIENCE_MS);
@@ -73,7 +73,7 @@ export function serve<P extends Program = string>(board: BoardId, make: (program
       m.onSerial = (l) => { if (lines.length < MAX_LINES) lines.push(l); else dropped++; };
       m.onEnd = (fault) => { report(); post({ type: 'end', id, fault }); };
       machine = m;
-      harness = new Harness(m, board);
+      harness = new Harness(m, board, track);
       harness.adopt(circuit, controls);
       if (early) m.send(early);
       pace(m, harness, mine);
@@ -89,6 +89,6 @@ export function serve<P extends Program = string>(board: BoardId, make: (program
     if (data.type === 'wire') { ({ circuit, controls } = data); harness?.adopt(circuit, controls); return; }
     if (data.type === 'control') { controls = { ...controls, [data.part]: data.value }; harness?.control(data.part, data.value); return; }
     id = data.id; lines = []; dropped = 0; early = '';
-    void start(data.program as P);
+    void start(data.program as P, data.track);
   };
 }

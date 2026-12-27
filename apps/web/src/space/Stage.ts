@@ -2,7 +2,7 @@ import {
   Box3, CanvasTexture, CircleGeometry, Color, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry,
   PointLight, Raycaster, RepeatWrapping, Scene, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
 } from 'three';
-import type { BoardId } from '@learn-micro/core-circuit';
+import type { BoardId, CarPose } from '@learn-micro/core-circuit';
 import type { Zone } from '../bench/useBench';
 import { BUILD, buildProto, dispose, PIN_Y, Prints, surfaceY, Y, type Board } from './models';
 
@@ -44,14 +44,16 @@ export class Stage {
   private size = { w: 1, h: 1 };
   private pose: Pose = { ...HOME, dist: 1500, x: 352, z: 352 };
   private auto = true;
+  private front: typeof HOME;
   private frame = 0;
   private tween: { from: Pose; to: Pose; start: number; ms: number } | null = null;
   private hot: string | null = null;
   private calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  /** `alone`: solo la placa, sin el protoboard. */
-  constructor(host: HTMLElement, private kind: BoardId, alone = false) {
-    this.board = BUILD[kind](this.prints);
+  /** `alone`: solo la placa, sin el protoboard. `build`: otra escena en vez de la placa, como la pista. `home`: desde dónde se mira. */
+  constructor(host: HTMLElement, private kind: BoardId, { alone = false, build, home = HOME }: { alone?: boolean; build?: (prints: Prints) => Board; home?: typeof HOME } = {}) {
+    this.front = home;
+    this.board = (build ?? BUILD[kind])(this.prints);
     const { x, z, top } = (alone && this.board.alone) || this.board.frame;
     this.corners = this.base = x.flatMap((a) => [0, top].flatMap((b) => z.map((c) => new Vector3(a, b, c))));
     this.middle = new Vector3((x[0] + x[1]) / 2, TARGET_Y, (z[0] + z[1]) / 2);
@@ -80,7 +82,7 @@ export class Stage {
     this.floor.raycast = () => {};
     this.halo = this.buildHalo();
     this.world.add(this.board.group, this.halo);
-    if (!alone) this.world.add(buildProto(this.prints));
+    if (!alone && !build) this.world.add(buildProto(this.prints));
     this.scene.add(new HemisphereLight('#fff', '#9fb8b0', 1.75), sun, sun.target, this.floor, this.lamp, this.world);
     this.paint();
     void this.prints.fonts().then(() => this.invalidate());
@@ -140,8 +142,8 @@ export class Stage {
     this.corners = [...this.base, ...extra];
     if (this.auto) { const { az, pol } = this.tween?.to ?? this.pose; this.go(this.fitting(az, pol)); }
   }
-  /** Mueve la parte móvil de una pieza: la tapa del botón, la perilla o el brazo del servo. */
-  setPart(key: string, value: number) {
+  /** Mueve la parte móvil de una pieza: la tapa del botón, la perilla, el brazo del servo o el carro entero. */
+  setPart(key: string, value: number | CarPose) {
     const o = this.slots.get(key)?.object;
     if (!o?.userData.pose || o.userData.value === value) return;
     o.userData.pose(value);
@@ -150,8 +152,9 @@ export class Stage {
     this.invalidate();
   }
   lights(on: boolean, tx: boolean, led: Vector3 | null, level = 1, color = '#ff5a4d') {
-    this.shine(this.board.lamps.l, on, LAMP[this.kind]);
-    if (this.board.lamps.tx) this.shine(this.board.lamps.tx, tx, '#ffb000');
+    const { lamps } = this.board;
+    if (lamps) this.shine(lamps.l, on, LAMP[this.kind]);
+    if (lamps?.tx) this.shine(lamps.tx, tx, '#ffb000');
     this.halo.visible = on;
     this.lamp.intensity = led ? 150 * level : 0;
     if (led) { this.lamp.position.copy(led); this.lamp.color.set(color); }
@@ -168,7 +171,7 @@ export class Stage {
   /** Resplandor del LED de la placa: es tan pequeño que solo con el color casi no se ve. */
   private buildHalo() {
     const box = new Box3();
-    this.board.group.traverse((o) => { if ((o as Mesh).material === this.board.lamps.l) box.setFromObject(o); });
+    if (this.board.lamps) this.board.group.traverse((o) => { if ((o as Mesh).material === this.board.lamps?.l) box.setFromObject(o); });
     const size = box.getSize(new Vector3());
     const disc = new Mesh(new CircleGeometry(Math.max(size.x, size.z) * 1.3, 32), new MeshBasicMaterial({ color: LAMP[this.kind], transparent: true, opacity: 0.45, depthWrite: false }));
     disc.rotation.x = -Math.PI / 2;
@@ -282,7 +285,8 @@ export class Stage {
     // La vuelta más corta hasta la posición inicial.
     this.pose.az = Math.atan2(Math.sin(this.pose.az), Math.cos(this.pose.az));
     this.tween = null;
-    this.go({ ...HOME, ...this.fitting(HOME.az, HOME.pol) }, ms);
+    const { az, pol } = this.front;
+    this.go({ az, pol, ...this.fitting(az, pol) }, ms);
   }
   rotate(by: number) {
     const az = (this.tween?.to ?? this.pose).az + by;

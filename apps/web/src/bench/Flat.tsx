@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { parsePin, terminals, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
+import { isGiven, parsePin, terminals, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
 import { Icon } from '../art/icons';
 import type { Bench, BenchWire, XY } from '../lib/progress';
 import { InfoCard } from './InfoCard';
 import { placeAt, placeOf, type Place } from './places';
-import { ESP32, PICO, spot } from './points';
+import { DRIVER, ESP32, PICO, spot } from './points';
 import { BoardView, PartView, PinTags, Protoboard, WireTag, WireView, partBox, tagShifts, pendingPath, plugBox, wirePoints, wireRole, type Now } from './pieces';
 import type { Drag, Zone } from './useBench';
 import { ItemMenu, menuRoom, menuSpot, NARROW, type ViewProps } from './Canvas';
@@ -38,6 +38,7 @@ export function Flat({ b, lit, lamps, danger, guide, tour }: ViewProps) {
   const alone = !!tour;
   const frame = useMemo(() => (alone ? ALONE[b.board] : frameFor(b.board, { parts: bench.parts, wires })), [b.board, bench, wires, alone]);
   const tall = Math.max(0, ...bench.parts.filter((p) => p.kind === 'sonar' || p.kind === 'dht').map((p) => menuRoom(p) + 4));
+  const driver = bench.parts.some(isGiven);
   const peeks = bench.parts.some((p) => p.kind === 'led' && partBox(p).y < 60);
   const Board = BoardView[b.board];
   const box = useRef<HTMLDivElement>(null);
@@ -59,12 +60,15 @@ export function Flat({ b, lit, lamps, danger, guide, tour }: ViewProps) {
     // El sensor llega hasta el borde: se deja una franja arriba para su menú y el interruptor 2D/3D.
     // Un LED alto solo la necesita en el móvil, donde el interruptor queda encima del protoboard.
     const band = w < NARROW ? (tall || peeks ? 68 : 0) : tall;
-    const k = Math.min(1, w / frame.w, (h - band) / frame.h);
+    // El controlador llega hasta la esquina del zoom: se le deja su sitio.
+    const side = driver && w >= NARROW ? 48 : 0;
+    const k = Math.min(1, w / (frame.w + side), (h - band) / frame.h);
     const spare = h - frame.h * k;
-    // En el móvil, el zoom cae sobre los pines de arriba de la Pico: si hay sitio, todo baja un poco.
-    const clear = w < NARROW && b.board === 'pico' ? Math.min(spare, 146 - (PICO.y - frame.y + frame.h / 2) * k) : 0;
-    setView({ k, x: w / 2 - frame.x * k, y: Math.max(band, spare / 2, clear) - (frame.y - frame.h / 2) * k });
-  }, [frame, alone, tall, peeks, b.board]);
+    // En el móvil, el zoom cae sobre los pines de arriba de la Pico, o sobre el controlador: si hay sitio, todo baja un poco.
+    const corner = b.board === 'pico' ? PICO.y : driver ? DRIVER.y : null;
+    const clear = w < NARROW && corner !== null ? Math.min(spare, 146 - (corner - frame.y + frame.h / 2) * k) : 0;
+    setView({ k, x: w / 2 - (frame.x + side / 2) * k, y: Math.max(band, spare / 2, clear) - (frame.y - frame.h / 2) * k });
+  }, [frame, alone, tall, peeks, driver, b.board]);
   useLayoutEffect(() => {
     const el = box.current!;
     const ro = new ResizeObserver(() => {
@@ -156,7 +160,7 @@ export function Flat({ b, lit, lamps, danger, guide, tour }: ViewProps) {
   const dangerPart = bench.parts.find((p) => p.id === danger);
   const anchor = sel && partBox(sel);
   const item = (p: Part) => (
-    <Item key={p.id} part={b.livePart(p)} drag={drag} selected={selected} now={{ value: p.kind === 'led' ? lit(p.id) : p.kind === 'servo' ? b.angle(p.id) : b.value(p), running: b.running, humidity: p.kind === 'dht' ? b.humidity(p) : undefined }} />
+    <Item key={p.id} part={b.livePart(p)} drag={drag} selected={selected} now={{ value: p.kind === 'led' ? lit(p.id) : p.kind === 'servo' ? b.angle(p.id) : b.value(p), running: b.running, humidity: p.kind === 'dht' ? b.humidity(p) : undefined, wheels: p.kind === 'driver' && b.running ? b.wheels : undefined }} />
   );
   const at = spot(b.cursor);
   const away = (w: BenchWire) => (drag?.kind === 'end' && drag.moved && drag.id === w.id ? 0.3 : 1);
@@ -225,7 +229,7 @@ export function Flat({ b, lit, lamps, danger, guide, tour }: ViewProps) {
 const framed = ({ x, y, w, h }: Place) => ({ x: x - 2, y: y - 2, width: w + 4, height: h + 4, rx: 4 });
 
 /** Van pegadas al protoboard: los cables les pasan por encima. */
-const isFlat = (p: Part) => p.kind === 'resistor' || p.kind === 'button';
+const isFlat = (p: Part) => p.kind === 'resistor' || p.kind === 'button' || p.kind === 'driver';
 
 const Ring = ({ at }: { at: Point }) => { const s = spot(at); return <circle className="ring" cx={s.x} cy={s.y} r={7} />; };
 

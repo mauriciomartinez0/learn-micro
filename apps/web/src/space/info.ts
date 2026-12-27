@@ -1,7 +1,7 @@
 import { BOARDS, LED_COLORS, ledColor, ohmsText, parsePin, terminals, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
 import { bands } from '../art/resistor';
 import type { BenchWire } from '../lib/progress';
-import { spot } from '../bench/points';
+import { onDriver, spot } from '../bench/points';
 import { wireRole } from '../bench/pieces';
 
 export type Info = { title: string; body: string };
@@ -119,18 +119,26 @@ function pinInfo(p: Point): Info {
     ? { title: `Pin ~${name}`, body: 'Pin digital. Con el signo ~ también puede dar potencias intermedias (PWM).' }
     : { title: `Pin ${name}`, body: 'Pin digital: el código lo enciende (5 V), lo apaga (0 V) o lo lee.' };
 }
+const DRIVER_PIN: Record<string, Info> = {
+  GND: { title: 'GND del controlador', body: 'Es el 0 V de la batería. Unido al GND de la placa, el controlador entiende sus órdenes.' },
+  IN1: { title: 'IN1, motor izquierdo', body: 'En alto, con IN2 en bajo, la rueda izquierda va hacia adelante.' },
+  IN2: { title: 'IN2, motor izquierdo', body: 'En alto, con IN1 en bajo, la rueda izquierda va hacia atrás.' },
+  IN3: { title: 'IN3, motor derecho', body: 'En alto, con IN4 en bajo, la rueda derecha va hacia adelante.' },
+  IN4: { title: 'IN4, motor derecho', body: 'En alto, con IN3 en bajo, la rueda derecha va hacia atrás.' },
+};
 export function spotInfo(p: Point, high: boolean): Info {
   const pin = parsePin(p);
   if (pin) {
     const i = pinInfo(p);
     return high ? { ...i, body: `${i.body} Ahora está en ${String(BOARDS[pin.board].volts).replace('.', ',')} V.` } : i;
   }
+  if (onDriver(p)) return DRIVER_PIN[p.slice(6)];
   const [, row, col] = /^bb\.([a-j])(\d+)$/.exec(p)!;
   return { title: `Columna ${col}, fila ${row}`, body: `Los agujeros ${row <= 'e' ? 'a-e' : 'f-j'} de la columna ${col} están unidos por dentro.` };
 }
 const where = (p: Point) => (parsePin(p) ? pinInfo(p).title.replace(/^Pin/, 'pin') : spot(p).name.toLowerCase());
 
-export const partName = (p: Part) => ({ led: p.kind === 'led' && p.color ? `LED ${LED_COLORS[p.color]}` : 'LED', resistor: p.kind === 'resistor' ? ohmsText(p.ohms) : '', button: 'Botón', pot: 'Potenciómetro', sonar: 'HC-SR04', servo: 'Servo SG90', dht: 'DHT11', buzzer: 'Zumbador' })[p.kind];
+export const partName = (p: Part) => ({ led: p.kind === 'led' && p.color ? `LED ${LED_COLORS[p.color]}` : 'LED', resistor: p.kind === 'resistor' ? ohmsText(p.ohms) : '', button: 'Botón', pot: 'Potenciómetro', sonar: 'HC-SR04', servo: 'Servo SG90', dht: 'DHT11', buzzer: 'Zumbador', driver: 'L298N' })[p.kind];
 const columns = (part: Part) => terminals(part).map((t) => spot(t).name.replace(/^Columna (\d+).*/, '$1'));
 
 /** `value`: brillo, posición de la perilla, centímetros o grados, según la pieza. `humidity`: la otra medida del DHT11. */
@@ -144,6 +152,7 @@ export function partInfo(part: Part, value: number, running: boolean, humidity =
   if (part.kind === 'sonar') return { title: `HC-SR04 (${value} cm)`, body: `Mide distancias con sonido. TRIG recibe la orden y ECHO queda en alto lo que tarda el sonido en ir y volver. Columnas ${columns(part)[0]} a ${columns(part)[3]}: VCC, TRIG, ECHO y GND.` };
   if (part.kind === 'dht') return { title: `DHT11 (${value} °C, ${humidity} %)`, body: `Mide la temperatura y la humedad del aire, y envía las dos por DATA. Columnas ${columns(part)[0]} a ${columns(part)[3]}: VCC, DATA, una pata que no se usa y GND.` };
   if (part.kind === 'buzzer') return { title: `Zumbador${running && value ? ' (sonando)' : ''}`, body: `Pita mientras recibe corriente. Entra por la pata larga (+), en la columna ${columns(part)[0]}, y sale por la corta, en la ${columns(part)[1]}.` };
+  if (part.kind === 'driver') return { title: 'Controlador L298N', body: 'Toma la corriente de la batería y la lleva a los dos motores, según las órdenes de IN1 a IN4. Los puentes de ENA y ENB los dejan a toda fuerza.' };
   if (part.kind === 'servo') return { title: `Servo SG90 (${value}°)`, body: 'Un motor que gira hasta el ángulo que se le pide, de 0 a 180 grados. Café: GND. Rojo: 5 V. Naranja: la señal.' };
   if (part.kind === 'resistor') return { title: `Resistencia de ${ohmsText(part.ohms)}`, body: `${part.ohms < 1000 ? 'Limita la corriente para que el LED no se queme.' : 'Deja pasar poca corriente. Dos seguidas se reparten el voltaje.'} Sus franjas son ${bands(part.ohms).names}.` };
   return {

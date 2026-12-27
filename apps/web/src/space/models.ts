@@ -7,7 +7,7 @@ import { ledColor, parsePin, terminals, type BoardId, type Button, type Buzzer, 
 import { LED_ART } from '../art/led';
 import type { BenchWire } from '../lib/progress';
 import { bands } from '../art/resistor';
-import { ESP32, HOLES, PICO, PINS, PITCH, POT, SIDE, SWEEP, knobAt, pinLabel, spot } from '../bench/points';
+import { DRIVER, DRIVER_AT, ESP32, HOLES, PICO, PINS, PITCH, POT, SIDE, SWEEP, knobAt, pinLabel, spot } from '../bench/points';
 import { servoSide, wireRole } from '../bench/pieces';
 import type { Place } from '../bench/places';
 
@@ -24,23 +24,23 @@ export const topOf = (p: Point) => { const pin = parsePin(p); return pin ? PIN_Y
 export const surfaceY = (board: BoardId, p: { x: number; y: number }) => ((board === 'uno' ? p.y > 340 : board === 'esp32' ? p.x < 150 : p.x > 520) ? PIN_Y[board] : Y.proto);
 export const at = (p: { x: number; y: number }, y: number) => new Vector3(p.x, y, p.y);
 
-const TEXT = '"Atkinson Hyperlegible Mono Variable", ui-monospace, monospace';
-const TITLE = '"Bricolage Grotesque Variable", system-ui, sans-serif';
+export const TEXT = '"Atkinson Hyperlegible Mono Variable", ui-monospace, monospace';
+export const TITLE = '"Bricolage Grotesque Variable", system-ui, sans-serif';
 export const noRay = <T extends Object3D>(o: T): T => { o.raycast = () => {}; return o; };
-const lambert = (color: string, more = {}) => new MeshLambertMaterial({ color, ...more });
+export const lambert = (color: string, more = {}) => new MeshLambertMaterial({ color, ...more });
 
 /** Sólido con sombra y aristas marcadas. */
-function solid(geometry: BufferGeometry, material: Material | Material[], edges = 0.4): Mesh {
+export function solid(geometry: BufferGeometry, material: Material | Material[], edges = 0.4): Mesh {
   const m = new Mesh(geometry, material);
   m.castShadow = m.receiveShadow = true;
   if (edges) m.add(noRay(new LineSegments(new EdgesGeometry(geometry, 35), new LineBasicMaterial({ color: '#06100e', transparent: true, opacity: edges }))));
   return m;
 }
-const place = <T extends Object3D>(o: T, x: number, y: number, z: number): T => { o.position.set(x, y, z); return o; };
+export const place = <T extends Object3D>(o: T, x: number, y: number, z: number): T => { o.position.set(x, y, z); return o; };
 /** Caja dada por su rectángulo en el tapete, su base y su alto. */
-const box = (x: number, z: number, w: number, d: number, y: number, h: number, m: Material | Material[], edges?: number) =>
+export const box = (x: number, z: number, w: number, d: number, y: number, h: number, m: Material | Material[], edges?: number) =>
   place(solid(new BoxGeometry(w, h, d), m, edges), x + w / 2, y + h / 2, z + d / 2);
-const tube = (x: number, z: number, r: number, y: number, h: number, color: string, sides = 28) =>
+export const tube = (x: number, z: number, r: number, y: number, h: number, color: string, sides = 28) =>
   place(solid(new CylinderGeometry(r, r, h, sides), lambert(color)), x, y + h / 2, z);
 function rod(a: Vector3, b: Vector3, r: number, m: Material) {
   const o = new Mesh(new CylinderGeometry(r, r, a.distanceTo(b), 8), m);
@@ -73,7 +73,7 @@ export class Prints {
   }
 }
 
-const roundRect = (x: number, z: number, w: number, d: number, r: [number, number, number, number]) => {
+export const roundRect = (x: number, z: number, w: number, d: number, r: [number, number, number, number]) => {
   // Las figuras se dibujan con y = -z, porque al acostarlas el eje se invierte.
   const s = new Shape();
   const [nw, ne, se, sw] = r;
@@ -83,13 +83,13 @@ const roundRect = (x: number, z: number, w: number, d: number, r: [number, numbe
   s.lineTo(x, -z - nw); s.quadraticCurveTo(x, -z, x + nw, -z);
   return s;
 };
-function slab(shape: Shape, y: number, h: number, top: Material, side: Material, edges?: number) {
+export function slab(shape: Shape, y: number, h: number, top: Material, side: Material, edges?: number) {
   const g = new ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments: 10 });
   g.rotateX(-Math.PI / 2);
   return place(solid(g, [top, side], edges), 0, y, 0);
 }
 /** Ajusta una textura para que cubra ese rectángulo del tapete en una figura extruida. */
-function cover(t: Texture, x: number, z: number, w: number, d: number) {
+export function cover(t: Texture, x: number, z: number, w: number, d: number) {
   t.wrapS = t.wrapT = RepeatWrapping;
   t.repeat.set(1 / w, 1 / d);
   t.offset.set(-x / w, (z + d) / d);
@@ -108,10 +108,11 @@ const HEADERS: { x: number; z: number; pins: (Point | null)[] }[] = [
   { x: 454, z: 617, pins: ['A0', 'A1', 'A2', 'A3', 'A4', 'A5'] },
 ];
 
-type Frame = { x: [number, number]; z: [number, number]; top: number };
+export type Frame = { x: [number, number]; z: [number, number]; top: number };
 export type Board = {
   group: Group;
-  lamps: { l: MeshLambertMaterial; tx?: MeshLambertMaterial };
+  /** La pista del carro no tiene luces. */
+  lamps?: { l: MeshLambertMaterial; tx?: MeshLambertMaterial };
   /** Lo que siempre debe caber en pantalla, con el protoboard: de dónde a dónde en el tapete, y su altura. */
   frame: Frame;
   /** Lo mismo, sin el protoboard. */
@@ -508,6 +509,48 @@ function buildServo(part: Servo) {
   g.userData.pose = ((v) => { horn.rotation.y = (v * Math.PI) / 180; }) satisfies Pose;
   return g;
 }
+/** Sus pines quedan a la altura del protoboard, así que los cables se conectan igual que en él. */
+function buildDriver() {
+  const { x, y: z, w, h } = DRIVER;
+  const g = new Group();
+  const base = 12;
+  const face = 20;
+  const prints = new Prints();
+  const print = prints.make(w, h, 4, (c) => {
+    c.fillStyle = '#b3261e'; c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#d4483f'; c.lineWidth = 2;
+    c.stroke(new Path2D('M60 114H90V160M177 114H150V160M148 200V168M162 200V176M176 200V176M190 200V168'));
+    c.fillStyle = '#fff'; c.font = `600 10px ${TEXT}`;
+    c.fillText('Motor izq.', 12, 94); c.textAlign = 'right'; c.fillText('Motor der.', w - 12, 94); c.textAlign = 'center';
+    for (const [t, dx] of [['12V', -27.5], ['GND', 0], ['5V', 27.5]] as const) c.fillText(t, DRIVER_AT.gnd + dx, 190);
+    c.fillText('Batería', DRIVER_AT.gnd - 13.7, 176);
+    c.textAlign = 'left';
+    ['ENA', 'IN1', 'IN2', 'IN3', 'IN4', 'ENB'].forEach((t, i) => { c.save(); c.translate(DRIVER_AT.ena + i * PITCH + 3.5, 206); c.rotate(-Math.PI / 2); c.fillText(t, 0, 0); c.restore(); });
+  });
+  void prints.fonts();
+  const screw = (px: number, pz: number, top: number) => tube(x + px, z + pz, 8, top, 1.5, '#d5dbdd', 20);
+  const lead = (color: string, ...points: [number, number, number][]) => {
+    const m = new Mesh(new TubeGeometry(new CatmullRomCurve3(points.map(([px, py, pz]) => new Vector3(x + px, py, z + pz)), false, 'centripetal'), 24, 3, 8), lambert(color));
+    m.castShadow = true;
+    return m;
+  };
+  const block = (px: number, pz: number, pw: number, pd: number) => box(x + px, z + pz, pw, pd, face, 40, lambert('#2f86d6'));
+  g.add(
+    slab(roundRect(x, z, w, h, [5, 5, 5, 5]), base, face - base, lambert('#fff', { map: cover(print, x, z, w, h) }), lambert('#6d1510')),
+    ...[[14, 14], [223, 14], [14, 223], [225, 225]].map(([px, pz]) => tube(x + px, z + pz, 6, 0, face + 3, '#d5dbdd', 16)),
+    ...Array.from({ length: 8 }, (_, i) => box(x + 56 + i * 15.9, z + 6, 7, 62, face, 118, lambert('#22282b'))), box(x + 56, z + 30, 118, 12, face, 118, lambert('#15191b'), 0),
+    box(x + 86, z + 68, 65, 20, face, 80, lambert('#15191b')), box(x + 104, z + 116, 29, 24, face, 14, lambert('#15191b')),
+    ...[78, 159].flatMap((px) => [tube(x + px, z + 132, 16, face, 56, '#2a3033'), tube(x + px, z + 132, 15, face + 56, 1, '#c3cbce')]),
+    block(0, 100, 41, 56), block(196, 100, 41, 56), block(26.5, 197, 83, 40),
+    ...[[22, 114], [22, 142], [215, 114], [215, 142], [40.5, 217], [68, 217], [95.5, 217]].map(([px, pz]) => screw(px, pz, face + 40)),
+    lead('#e5352b', [4, 34, 114], [-14, 30, 114], [-26, 4, 112]), lead('#17191a', [4, 34, 142], [-14, 30, 142], [-26, 4, 144]),
+    lead('#e5352b', [233, 34, 114], [251, 30, 114], [263, 4, 112]), lead('#17191a', [233, 34, 142], [251, 30, 142], [263, 4, 144]),
+    lead('#e5352b', [40.5, 34, 234], [38, 26, 248], [8, 4, 250], [-26, 4, 250]), lead('#17191a', [58, 34, 234], [54, 26, 256], [20, 4, 260], [-26, 4, 260]),
+    box(x + 127, z + 210, 84, 14, face, 14, lambert('#15191b')), ...[148, 162, 176, 190].map((px) => box(x + px - 1.8, z + DRIVER_AT.y - 1.8, 3.6, 3.6, face + 14, 24, lambert(GOLD), 0)),
+    ...[134, 204].map((px) => box(x + px - 6, z + 206, 12, 22, face + 14, 26, lambert('#3a4347'))),
+  );
+  return g;
+}
 /** `level`: brillo del LED, de 0 a 1. */
 export function buildPart(p: Part, level = 0): Group {
   switch (p.kind) {
@@ -519,10 +562,12 @@ export function buildPart(p: Part, level = 0): Group {
     case 'servo': return buildServo(p);
     case 'dht': return buildDht(p);
     case 'buzzer': return buildBuzzer(p);
+    case 'driver': return buildDriver();
   }
 }
 /** Esquinas de lo que sobresale del protoboard, para que la cámara no lo deje fuera. */
 export function partCorners(p: Part): Vector3[] {
+  if (p.kind === 'driver') return [DRIVER.x, DRIVER.x + DRIVER.w].flatMap((x) => [DRIVER.y, DRIVER.y + DRIVER.h].flatMap((z) => [new Vector3(x, 0, z), new Vector3(x, z === DRIVER.y ? 138 : 60, z)]));
   if (p.kind !== 'sonar' && p.kind !== 'servo' && p.kind !== 'dht') return [];
   const [a] = terminals(p).map(spot);
   const [x, z, w, d, top] = p.kind === 'servo' ? [p.x, p.y, 62, SERVO.d / 2, SERVO.h + 34]
@@ -543,6 +588,7 @@ export function partTop(p: Part) {
     case 'servo': return new Vector3(p.x, SERVO.h + 36, p.y);
     case 'dht': return mid(Y.proto + DHT.lift + DHT.h + 4);
     case 'buzzer': return mid(Y.proto + BUZZER.lift + BUZZER.h + 4);
+    case 'driver': return new Vector3(DRIVER.x + DRIVER.w / 2, 140, DRIVER.y + 40);
   }
 }
 

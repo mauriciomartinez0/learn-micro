@@ -1,7 +1,7 @@
-import { FIRST_CONTROL, glow, humidityOf, type Analysis, type BoardId, type LedColor, type Controls, type Point } from '@learn-micro/core-circuit';
+import { FIRST_CONTROL, glow, humidityOf, SQUARE, type Analysis, type BoardId, type CarPose, type LedColor, type Controls, type Point, type Track, type TrackPoint } from '@learn-micro/core-circuit';
 
 /** Qué tiene que verse en el circuito, con el programa corriendo, para dar la lección por terminada. */
-export type Goal = 'lamp' | 'blink' | 'lights' | 'button' | 'toggle' | 'knob' | 'distance' | 'servo' | 'air' | 'alarm' | 'rhythm' | 'gate';
+export type Goal = 'lamp' | 'blink' | 'lights' | 'button' | 'toggle' | 'knob' | 'distance' | 'servo' | 'air' | 'alarm' | 'rhythm' | 'gate' | 'route';
 export type GoalText = {
   /** El circuito está listo y falta ejecutar. */
   ready: string;
@@ -23,6 +23,7 @@ const GOALS: Record<Goal, GoalText> = {
   alarm: { ready: 'Ahora toca Ejecutar y sube la temperatura.', title: 'Prueba la alarma', body: 'Toca el sensor y sube la temperatura hasta que encienda {luz}. Luego bájala para que se apague.', hands: true },
   rhythm: { ready: 'Ahora toca Ejecutar y acerca el objeto.', title: 'Acerca el objeto', body: 'Toca el sensor y prueba dos distancias de menos de 50 cm: cuanto más cerca, más rápido pita.', hands: true },
   gate: { ready: 'Ahora toca Ejecutar y acerca un objeto al sensor.', title: 'Abre y cierra la barrera', body: 'Toca el sensor y acerca el objeto a menos de 20 cm. Luego aléjalo.', hands: true },
+  route: { ready: 'Ahora toca Ejecutar y mira el carro en la pista.', title: 'Sigue el carro en la pista', body: 'Debe pasar por 1 y por 2, y quedarse quieto en la meta. Si no llega, revisa los tiempos.', hands: false },
 };
 /** Cómo se llaman en cada placa su propia luz y el sitio donde sale lo que escribe el programa. */
 const WORDS: Record<BoardId, { luz: string; pantalla: string; Pantalla: string }> = {
@@ -37,9 +38,11 @@ export function goalText(goal: Goal, board: BoardId): GoalText {
 }
 
 /** Lo que se ve en este momento. */
-export type Now = { /** El LED que trae la placa. */ lamp: boolean; led: number; /** Colores encendidos, cuando cada uno tiene su pin. */ lights: LedColor[]; pressed: boolean; /** Posición de la perilla, de 0 a 1. */ turn: number; cm: number; read: number | null; angle: number; /** Milisegundos entre un pitido y el siguiente. Nulo si no pita con ritmo. */ every: number | null; /** Lo que hay alrededor del DHT11. */ celsius: number; humidity: number; /** Todos los números de las últimas líneas del monitor. */ reads: number[] };
-type Live = { controls: Controls; angles: Record<string, number>; /** De cada zumbador, los milisegundos entre pitidos. */ beats?: Record<string, number | null>; /** Últimas líneas del monitor serial. */ lines: string[]; /** ¿Está encendido el LED de la placa? */ lamp: boolean; /** Qué parte del tiempo está en alto un pin. */ power: (source: Point) => number };
-export function observe({ paths, used, lights }: Pick<Analysis, 'paths' | 'used' | 'lights'>, { controls, angles, beats, lines, lamp, power }: Live): Now {
+export type Now = { /** El LED que trae la placa. */ lamp: boolean; led: number; /** Colores encendidos, cuando cada uno tiene su pin. */ lights: LedColor[]; pressed: boolean; /** Posición de la perilla, de 0 a 1. */ turn: number; cm: number; read: number | null; angle: number; /** Milisegundos entre un pitido y el siguiente. Nulo si no pita con ritmo. */ every: number | null; /** Lo que hay alrededor del DHT11. */ celsius: number; humidity: number; /** Todos los números de las últimas líneas del monitor. */ reads: number[]; /** Marca de la pista sobre la que está el carro, contando la meta al final; -1 si no está en ninguna. */ place: number; /** El carro está quieto. */ still: boolean };
+type Live = { controls: Controls; angles: Record<string, number>; /** De cada zumbador, los milisegundos entre pitidos. */ beats?: Record<string, number | null>; /** Últimas líneas del monitor serial. */ lines: string[]; /** ¿Está encendido el LED de la placa? */ lamp: boolean; /** Qué parte del tiempo está en alto un pin. */ power: (source: Point) => number; /** En las lecciones con pista. */ car?: CarPose | null; track?: Track };
+/** ¿Está el carro encima de esa marca? */
+const isOver = (car: TrackPoint, p: TrackPoint) => Math.hypot(car.x - p.x, car.y - p.y) <= SQUARE / 2;
+export function observe({ paths, used, lights }: Pick<Analysis, 'paths' | 'used' | 'lights'>, { controls, angles, beats, lines, lamp, power, car, track }: Live): Now {
   const numbers = (line = '') => (line.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => Number(n.replace(',', '.')));
   return {
     lamp,
@@ -55,13 +58,15 @@ export function observe({ paths, used, lights }: Pick<Analysis, 'paths' | 'used'
     humidity: humidityOf(controls, used.dht ?? ''),
     // Las dos medidas pueden ir en la misma línea o en dos.
     reads: lines.slice(-2).flatMap(numbers),
+    place: car && track ? [...track.marks, track.end].findIndex((p) => isOver(car, p)) : -1,
+    still: !car || car.speed.every((v) => !v),
   };
 }
 
 /** Cuánto se ha visto ya del objetivo. `mark` recuerda el primer extremo, o la distancia o la temperatura que había al empezar (en la alarma, al encender; en la barrera, al abrirse); `mark2`, la humedad, el lado al que estaba la perilla o el ritmo de los pitidos. */
 export type Seen = { stage: number; mark?: number; mark2?: number };
 export const UNSEEN: Seen = { stage: 0 };
-const LAST: Record<Goal, number> = { lamp: 2, blink: 2, lights: 3, button: 3, toggle: 4, knob: 2, distance: 2, servo: 2, air: 2, alarm: 2, rhythm: 2, gate: 2 };
+const LAST: Record<Goal, number> = { lamp: 2, blink: 2, lights: 3, button: 3, toggle: 4, knob: 2, distance: 2, servo: 2, air: 2, alarm: 2, rhythm: 2, gate: 2, route: 3 };
 /** Un semáforo pasa del rojo al verde, y avisa con el amarillo antes de volver al rojo. */
 const TURNS: LedColor[] = ['red', 'green', 'yellow'];
 export const reached = (goal: Goal, seen: Seen) => seen.stage >= LAST[goal];
@@ -110,6 +115,8 @@ export function watch(goal: Goal, seen: Seen, now: Now): Seen {
     }
     // Se abre con algo cerca, y se cierra al alejarlo.
     case 'gate': return next(stage ? now.angle <= 10 && now.cm > mark! : now.angle >= 80, now.cm);
+    // Por las dos marcas, en orden, y quieto en la meta.
+    case 'route': return next(now.place === stage && (stage < 2 || now.still));
     case 'servo': return next(stage ? now.angle <= 10 : now.angle >= 170);
   }
 }

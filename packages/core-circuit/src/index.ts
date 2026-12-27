@@ -8,7 +8,9 @@
  *   pico.GP15, pico.3V3, pico.GND18        pines de la Pico; los GND llevan su número físico
  *   bb.a12                                 agujero de la protoboard (fila a-j, columna)
  *   bb.t+3, bb.t-3, bb.b+3, bb.b-3         rieles superior e inferior
+ *   l298n.GND, l298n.IN1..4                controlador de motores del carro
  */
+export * from './track.ts';
 export type Point = string;
 export type Wire = { id: string; from: Point; to: Point };
 /** Color de un LED, y su nombre. */
@@ -32,7 +34,16 @@ export type Servo = { id: string; kind: 'servo'; at: Point; x: number; y: number
 export type Dht = { id: string; kind: 'dht'; at: Point };
 /** Zumbador activo de 5 V: pita mientras recibe corriente. La pata larga (+) va en `at`, y la corta, tres columnas a la derecha. */
 export type Buzzer = { id: string; kind: 'buzzer'; at: Point };
-export type Part = Led | Resistor | Button | Pot | Sonar | Servo | Dht | Buzzer;
+/**
+ * Controlador de motores L298N, con los dos motores y la batería del carro ya conectados. IN1 e IN2 mueven el motor
+ * izquierdo; IN3 e IN4, el derecho: con uno en alto y el otro en bajo gira, y con los dos iguales para.
+ */
+export type Driver = { id: string; kind: 'driver' };
+export const DRIVER_LEGS = ['GND', 'IN1', 'IN2', 'IN3', 'IN4'] as const;
+export type MotorLeg = Exclude<(typeof DRIVER_LEGS)[number], 'GND'>;
+export type Part = Led | Resistor | Button | Pot | Sonar | Servo | Dht | Buzzer | Driver;
+/** Viene puesta con la lección: no se mueve ni se quita. */
+export const isGiven = (p: Part): p is Driver => p.kind === 'driver';
 export type Circuit = { parts: Part[]; wires: Wire[] };
 /**
  * Lo que el estudiante mueve con la mano, por pieza: el botón (1 pulsado), la perilla (de 0 a 1), los centímetros que
@@ -53,9 +64,9 @@ export type PartIssueCode =
   | 'button-short' | 'pot-short' | 'over-voltage' | 'power-reversed' | 'no-power' | 'no-signal'
   | 'part-wrong-pin' | 'button-no-ground' | 'sonar-swapped' | 'weak-echo' | 'buzzer-reversed';
 export type IssueCode = LedIssueCode | PartIssueCode;
-export type Issue = { code: IssueCode; part?: string; pin?: string; expectedPin?: string; /** De un sensor, qué pata. */ leg?: 'TRIG' | 'ECHO' | 'DATA' };
+export type Issue = { code: IssueCode; part?: string; pin?: string; expectedPin?: string; /** De un sensor o del controlador, qué pata. */ leg?: 'TRIG' | 'ECHO' | 'DATA' | MotorLeg };
 /** En qué pin espera el programa a cada pieza. */
-export type Uses = { led?: string; /** Varios LED, cada color en su pin. */ lights?: Partial<Record<LedColor, string>>; button?: string; pot?: string; servo?: string; buzzer?: string; trig?: string; echo?: string; /** DATA de un DHT11. */ data?: string };
+export type Uses = { led?: string; /** Varios LED, cada color en su pin. */ lights?: Partial<Record<LedColor, string>>; button?: string; pot?: string; servo?: string; buzzer?: string; trig?: string; echo?: string; /** DATA de un DHT11. */ data?: string; motors?: Record<MotorLeg, string> };
 
 /** Camino que enciende un LED: desde `source` hasta GND. `ohms` es la resistencia que tiene siempre, aunque se gire una perilla. */
 export type LedPath = {
@@ -172,6 +183,7 @@ export function terminals(p: Part): Point[] {
     case 'pot': case 'servo': return [0, 1, 2].map((n) => beside(p.at, n));
     case 'sonar': case 'dht': return [0, 1, 2, 3].map((n) => beside(p.at, n));
     case 'buzzer': return [p.at, beside(p.at, 3)];
+    case 'driver': return DRIVER_LEGS.map((leg) => `l298n.${leg}`);
   }
 }
 
@@ -181,7 +193,7 @@ function links(part: Part): Link[] {
   const [a, b, c] = terminals(part);
   if (part.kind === 'pot') return [{ part, a, b, half: 0 }, { part, a: b, b: c, half: 1 }];
   // Por un zumbador pasa corriente, pero no sirve de camino para otra pieza.
-  return isModule(part) || part.kind === 'buzzer' ? [] : [{ part, a, b }];
+  return isModule(part) || part.kind === 'buzzer' || part.kind === 'driver' ? [] : [{ part, a, b }];
 }
 type Step = { link: Link; forward: boolean };
 
@@ -305,7 +317,7 @@ function partIssues(c: Circuit, board: BoardId, nets: Nets, closed: Nets): Issue
     } else if (isModule(p)) {
       const { plus, minus } = supplyOf(p);
       if (fixedVolts(nets, board, plus) === 0 && (fixedVolts(nets, board, minus) ?? 0) > 0) issues.push({ code: 'power-reversed', part: p.id });
-    }
+    } else if (p.kind === 'driver' && fixedVolts(nets, board, terminals(p)[0])) issues.push({ code: 'power-reversed', part: p.id });
   }
   // A un pin de 3,3 V no le pueden llegar 5 V: se prueba lo peor, con los botones pulsados y las perillas en cada extremo.
   if (volts < 5) {
@@ -334,6 +346,12 @@ function partIssues(c: Circuit, board: BoardId, nets: Nets, closed: Nets): Issue
       continue;
     }
     if (issues.some((i) => i.part === p.id)) continue;
+    if (p.kind === 'driver') {
+      const [gnd, ...inputs] = legs;
+      if (!nets.same(gnd, `${board}.GND`)) issues.push({ code: 'no-power', part: p.id });
+      else if (!inputs.every((t) => wired(t, p))) issues.push({ code: 'no-signal', part: p.id });
+      continue;
+    }
     if (!isPowered(c, p, board, nets)) issues.push({ code: 'no-power', part: p.id });
     else if (!supplyOf(p).signals.every((t) => gpios.some((g) => nets.same(g, t) || routes(nets.of(t), nets.of(g), c.parts, nets).length > 0))) issues.push({ code: 'no-signal', part: p.id });
   }
@@ -385,6 +403,12 @@ function placement(c: Circuit, uses: Uses, board: BoardId, nets: Nets, paths: Le
       if (reaches(t[0], gnd) && !reaches(t[1], gnd)) return [{ code: 'buzzer-reversed', part: p.id, expectedPin: uses.buzzer }];
       return !reaches(t[0], pin) ? wrong(p.id, t[0], uses.buzzer) : reaches(t[1], gnd) ? [] : [{ code: 'no-power', part: p.id }];
     }
+    if (p.kind === 'driver' && uses.motors) {
+      const { motors } = uses;
+      const [gnd, ...inputs] = t;
+      if (!nets.same(gnd, `${board}.GND`) || !inputs.every(wired)) return null;
+      return (Object.keys(motors) as MotorLeg[]).flatMap((leg) => wrong(p.id, `l298n.${leg}`, motors[leg], leg));
+    }
     if (p.kind === 'servo' && uses.servo) return isPowered(c, p, board, nets) && wired(t[2]) ? wrong(p.id, t[2], uses.servo) : null;
     return null;
   };
@@ -398,12 +422,12 @@ function placement(c: Circuit, uses: Uses, board: BoardId, nets: Nets, paths: Le
     if (good) lights[color] = good.id;
     else for (const l of mine) if (l.from.length) issues.push({ code: 'wrong-pin', part: l.id, pin: pinName(l.from[0]), expectedPin });
   }
-  for (const kind of ['button', 'pot', 'sonar', 'servo', 'dht', 'buzzer'] as const) {
+  for (const kind of ['button', 'pot', 'sonar', 'servo', 'dht', 'buzzer', 'driver'] as const) {
     const all = c.parts.filter((p) => p.kind === kind).map((p) => ({ id: p.id, wrong: problems(p) }));
     const good = all.find((p) => p.wrong?.length === 0);
     if (good) used[kind] = good.id; else issues.push(...all.flatMap((p) => p.wrong ?? []));
   }
-  const complete = (['led', 'button', 'pot', 'servo', 'buzzer'] as const).every((k) => !uses[k] || used[k]) && (!uses.trig || !!used.sonar) && (!uses.data || !!used.dht) && wanted.every(([color]) => lights[color]);
+  const complete = (['led', 'button', 'pot', 'servo', 'buzzer'] as const).every((k) => !uses[k] || used[k]) && (!uses.trig || !!used.sonar) && (!uses.data || !!used.dht) && (!uses.motors || !!used.driver) && wanted.every(([color]) => lights[color]);
   return { issues, used, lights, complete };
 }
 

@@ -3,6 +3,7 @@ import { humidityKey, type Dht, type Part, type Sonar } from '@learn-micro/core-
 import type { BenchWire } from '../lib/progress';
 import { Icon } from '../art/icons';
 import type { Theme } from '../panels/Settings';
+import { TrackFlat, type TrackProps } from '../track/TrackFlat';
 import { Flat } from './Flat';
 import { useBench, type BenchApi, type BenchProps } from './useBench';
 import { useTour, type Tour, type TourProps } from './useTour';
@@ -26,17 +27,20 @@ export type SpaceProps = ViewProps & {
   onReset: () => void;
   onFail: () => void;
 };
-type Props = BenchProps & Omit<ViewProps, 'b' | 'tour'> & { tour?: TourProps } & Omit<SpaceProps, keyof ViewProps | 'onFail'> & { /** El sonido de los zumbadores. */ sound: { muted: boolean; toggle: () => void }; children?: ReactNode };
+type Props = BenchProps & Omit<ViewProps, 'b' | 'tour'> & { tour?: TourProps } & Omit<SpaceProps, keyof ViewProps | 'onFail'> & { /** El sonido de los zumbadores. */ sound: { muted: boolean; toggle: () => void }; /** En las lecciones con carro. */ track?: TrackProps; scene: Scene; setScene: (s: Scene) => void; children?: ReactNode };
+/** Lo que se mira: el circuito, o la pista por donde va el carro. */
+export type Scene = 'circuito' | 'pista';
 
 // three.js pesa: solo se descarga al pasar a 3D.
 const Space = lazy(() => import('../space/Space').catch(() => ({ default: Unavailable })));
-const Unavailable = ({ onFail }: SpaceProps) => <div className="space-wait"><p>No se pudo cargar la vista 3D.</p><button className="btn outline" onClick={onFail}>Volver a 2D</button></div>;
+const TrackSpace = lazy(() => import('../track/TrackSpace').catch(() => ({ default: Unavailable })));
+const Unavailable = ({ onFail }: { onFail: () => void }) => <div className="space-wait"><p>No se pudo cargar la vista 3D.</p><button className="btn outline" onClick={onFail}>Volver a 2D</button></div>;
 
 const KEY = 'learn-micro:vista';
 type Mode = '2D' | '3D';
 const readMode = (): Mode => { try { return localStorage.getItem(KEY) === '3D' ? '3D' : '2D'; } catch { return '2D'; } };
 
-export function Canvas({ lit, lamps, danger, guide, tour: explore, theme, isHigh, onReset, sound, children, ...bench }: Props) {
+export function Canvas({ lit, lamps, danger, guide, tour: explore, theme, isHigh, onReset, sound, track, scene, setScene, children, ...bench }: Props) {
   const b = useBench(bench);
   const tour = useTour(explore, bench.board, isHigh, onReset, bench.running);
   const [mode, setMode] = useState<Mode>(readMode);
@@ -46,26 +50,35 @@ export function Canvas({ lit, lamps, danger, guide, tour: explore, theme, isHigh
     try { localStorage.setItem(KEY, m); } catch { /* sin almacenamiento */ }
   };
   const view = { b, lit, lamps, danger, guide, tour };
-  const hint = tour ? tour.ask : b.hint;
+  const onTrack = !!track && scene === 'pista';
+  const flat = () => { show('2D'); setFailed(true); };
+  const hint = tour ? tour.ask : onTrack ? TRACK_HINT : b.hint;
   const pointed = tour?.keys && tour.at ? tour.info(tour.at) : undefined;
   return (
     <div className="canvas" data-view={mode} data-board={b.board}>
-      {mode === '2D' ? <Flat {...view} /> : (
+      {mode === '2D' ? (onTrack ? <TrackFlat {...track} /> : <Flat {...view} />) : (
         <Suspense fallback={<div className="space-wait"><p>Preparando la vista 3D…</p></div>}>
-          <Space {...view} theme={theme} isHigh={isHigh} onReset={onReset} onFail={() => { show('2D'); setFailed(true); }} />
+          {onTrack ? <TrackSpace {...track} theme={theme} onFail={flat} /> : <Space {...view} theme={theme} isHigh={isHigh} onReset={onReset} onFail={flat} />}
         </Suspense>
       )}
       <p id="cursor-tapete" className="sr-only" aria-live="polite">{tour ? pointed && `${pointed.title}. ${pointed.body}` : b.cursorText}</p>
-      {b.selWire && !b.drag?.moved && (
+      {b.selWire && !b.drag?.moved && !onTrack && (
         <div className="item-menu for-wire">
           {b.selWire.bends && <button onClick={() => b.straighten(b.selWire!.id)}>Enderezar</button>}
           <button onClick={() => b.remove(b.selWire!.id)}>Quitar</button>
         </div>
       )}
-      <div className="view-switch" role="group" aria-label="Vista del circuito">
-        {(['2D', '3D'] as const).map((m) => <button key={m} aria-pressed={mode === m} onClick={() => show(m)}>{m}</button>)}
+      <div className="switches">
+        {track && (
+          <div className="view-switch" role="group" aria-label="Qué se ve">
+            {(['circuito', 'pista'] as const).map((s) => <button key={s} aria-pressed={scene === s} onClick={() => { b.cancel(); setScene(s); }}>{s === 'pista' ? 'Pista' : 'Circuito'}</button>)}
+          </div>
+        )}
+        <div className="view-switch" role="group" aria-label="Vista en 2D o 3D">
+          {(['2D', '3D'] as const).map((m) => <button key={m} aria-pressed={mode === m} onClick={() => show(m)}>{m}</button>)}
+        </div>
+        {isLoud(b) && <button className="sound" aria-label="Silenciar" title={sound.muted ? 'Activar el sonido' : 'Silenciar'} aria-pressed={sound.muted} onClick={sound.toggle}><Icon name={sound.muted ? 'mute' : 'sound'} /></button>}
       </div>
-      {isLoud(b) && <button className="sound" aria-label="Silenciar" title={sound.muted ? 'Activar el sonido' : 'Silenciar'} aria-pressed={sound.muted} onClick={sound.toggle}><Icon name={sound.muted ? 'mute' : 'sound'} /></button>}
       <p className="toast" role="status" data-empty={!(hint || failed) || undefined}>{failed ? 'Este navegador no puede mostrar la vista 3D' : hint}</p>
       {children}
     </div>
@@ -137,6 +150,7 @@ export function ItemMenu({ b, style }: { b: BenchApi; style?: CSSProperties }) {
     </div>
   );
 }
+const TRACK_HINT = 'Cada cuadro mide 20 cm: un segundo de avance';
 /** ¿Hay algo que suene? Entonces se puede silenciar. */
 const isLoud = (b: BenchApi) => b.bench.parts.some((p) => p.kind === 'buzzer');
 /** Medio ancho del menú. */

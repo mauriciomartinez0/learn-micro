@@ -1,4 +1,4 @@
-import { analyze, isUnfinished, LED_COLORS, ledColor, Nets, terminals, type BoardId, type Circuit, type Controls, type Issue, type LedIssueCode, type Part, type Point, type Uses, type Wire } from '@learn-micro/core-circuit';
+import { analyze, isGiven, isUnfinished, LED_COLORS, ledColor, Nets, terminals, type BoardId, type Circuit, type Controls, type Issue, type LedIssueCode, type Part, type Point, type Track, type Uses, type Wire } from '@learn-micro/core-circuit';
 import type { Goal } from './goal.ts';
 import { LED_HELP } from './led-help.ts';
 import { isPartIssue, partHelp } from './parts-help.ts';
@@ -22,6 +22,8 @@ export type Lesson = {
   goal: Goal;
   /** Con qué empieza una pieza que se mueve con la mano, si no es con lo de siempre: a cuántos centímetros está el objeto. */
   first?: Partial<Record<Part['kind'], number>>;
+  /** Por dónde se mueve el carro, en las lecciones que lo llevan. */
+  track?: Track;
   file: string;
   steps: Step[];
   solution: Circuit;
@@ -38,6 +40,12 @@ export type Lesson = {
 export const handsOn = (lesson: Lesson, c: Circuit, controls: Controls): Controls => ({
   ...Object.fromEntries(c.parts.flatMap((p) => { const v = lesson.first?.[p.kind]; return v === undefined ? [] : [[p.id, v]]; })), ...controls,
 });
+
+/** El circuito con las piezas que ya vienen puestas en la lección. */
+export function withGiven<C extends Circuit>(lesson: Lesson, c: C): C {
+  const given = lesson.solution.parts.filter((g) => isGiven(g) && !c.parts.some((p) => p.kind === g.kind));
+  return given.length ? { ...c, parts: [...given, ...c.parts] } : c;
+}
 
 export const itemsOf = ({ adds }: Step) => (adds === undefined ? [] : [adds].flat());
 
@@ -138,6 +146,7 @@ export { pico05 } from './pico-05/lesson.ts';
 export { pico06 } from './pico-06/lesson.ts';
 export { robot01 } from './robot-01/lesson.ts';
 export { robot02 } from './robot-02/lesson.ts';
+export { robot03 } from './robot-03/lesson.ts';
 export { floatingHelp } from './parts-help.ts';
 export { goalText, observe, reached, UNSEEN, watch, type Goal, type Now, type Seen } from './goal.ts';
 export { ROUTES, type Route } from './routes.ts';

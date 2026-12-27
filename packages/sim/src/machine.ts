@@ -39,6 +39,8 @@ export interface Machine {
   setDht(dht: Dht | null): void;
   /** Largo en microsegundos del último pulso que salió por ese pin, o nulo si no hay. */
   pulse(pin: number): number | null;
+  /** Milisegundos que ese pin ha estado en alto, sumados: de ahí sale la fuerza de un motor, también con PWM. El ESP32 no lo da. */
+  highFor?(pin: number): number;
   /** Pines con PWM y qué parte del tiempo están en alto, de 0 a 1, desde la última vez que se preguntó. */
   duties(): [number, number][];
   send(text: string): void;

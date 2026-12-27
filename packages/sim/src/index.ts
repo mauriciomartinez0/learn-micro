@@ -1,4 +1,4 @@
-import type { BoardId, Circuit, Controls } from '@learn-micro/core-circuit';
+import type { BoardId, CarPose, Circuit, Controls, Track } from '@learn-micro/core-circuit';
 import type { Fault, SerialLine } from './machine.ts';
 export { bitOf } from './machine.ts';
 export type { Fault, SerialLine };
@@ -6,7 +6,7 @@ export type { Fault, SerialLine };
 export type Program = string | Uint8Array;
 
 export type Command =
-  | { type: 'start'; id: number; program: Program }
+  | { type: 'start'; id: number; program: Program; /** En las lecciones con carro, por dónde se mueve. */ track?: Track }
   | { type: 'stop' }
   | { type: 'send'; text: string }
   /** Lo que hay en el protoboard. Se puede cambiar con el programa corriendo. */
@@ -26,6 +26,8 @@ export type SimEvent =
     buzzers: [id: string, on: boolean, every: number | null][];
     /** Cuándo empezó y terminó el sonido, en milisegundos del programa. */
     beeps: [ms: number, on: boolean][];
+    /** Dónde está el carro, si la lección lleva pista. */
+    car: CarPose | null;
     /** Pines de botón a los que nada les dice qué leer. */
     floating: string[];
   }
@@ -50,7 +52,7 @@ export class Simulator {
     this.worker.onerror = (e) => this.onEvent({ type: 'error', id: this.id, message: e.message || 'No se pudo cargar el simulador' });
   }
   private tell(c: Command) { this.worker.postMessage(c); }
-  start(program: Program) { this.tell({ type: 'start', id: ++this.id, program }); }
+  start(program: Program, track?: Track) { this.tell({ type: 'start', id: ++this.id, program, track }); }
   stop() { this.id++; this.tell({ type: 'stop' }); }
   send(text: string) { this.tell({ type: 'send', text }); }
   wire({ parts, wires }: Circuit, controls: Controls) { this.tell({ type: 'wire', circuit: { parts, wires }, controls }); }

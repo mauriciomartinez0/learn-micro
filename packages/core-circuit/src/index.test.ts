@@ -184,3 +184,18 @@ test('zumbador: la pata larga a su pin y la corta a GND', () => {
   const lamp: Part = { id: 'l', kind: 'led', anode: 'bb.f16', cathode: 'bb.f17' };
   assert.ok(analyze({ parts: [buzzer, lamp], wires: [w('uno.9', 'bb.j13'), w('uno.GND2', 'bb.j17')] }).issues.some((i) => i.code === 'led-no-source'));
 });
+
+test('el controlador necesita el GND de la placa y las cuatro órdenes en su pin', () => {
+  const motors = { IN1: '7', IN2: '6', IN3: '5', IN4: '4' };
+  const car = (...links: [string, string][]): Circuit => ({ parts: [{ id: 'carro', kind: 'driver' }], wires: links.map(([from, leg], i) => ({ id: `w${i}`, from: `uno.${from}`, to: `l298n.${leg}` })) });
+  const all: [string, string][] = [['GND1', 'GND'], ['7', 'IN1'], ['6', 'IN2'], ['5', 'IN3'], ['4', 'IN4']];
+  const codes = (c: Circuit) => analyze(c, { motors }).issues.map((i) => `${i.code}${i.leg ? ` ${i.leg}` : ''}`);
+  const good = analyze(car(...all), { motors });
+  assert.deepEqual([good.issues, good.complete, good.used.driver], [[], true, 'carro']);
+  assert.deepEqual(codes(car()), [], 'sin cables no se dice nada');
+  assert.equal(analyze(car(), { motors }).complete, false);
+  assert.deepEqual(codes(car(...all.slice(1))), ['no-power']);
+  assert.deepEqual(codes(car(...all.slice(0, 3))), ['no-signal']);
+  assert.deepEqual(codes(car(all[0], ['6', 'IN1'], ['7', 'IN2'], all[3], all[4])), ['part-wrong-pin IN1', 'part-wrong-pin IN2']);
+  assert.ok(analyze(car(['5V', 'GND']), { motors }).issues.some((i) => i.code === 'power-reversed' && isDangerous(i)));
+});

@@ -1,4 +1,4 @@
-import { parsePin, pinName, terminals, type BoardId, type LedColor, type Part, type Point } from '@learn-micro/core-circuit';
+import { DRIVER_LEGS, isGiven, parsePin, pinName, terminals, type BoardId, type Driver, type LedColor, type Part, type Point } from '@learn-micro/core-circuit';
 import type { XY } from '../lib/progress';
 
 /** Posición de cada agujero y pin en el tapete. El protoboard no se mueve; la placa va debajo (Uno) o al lado (ESP32 y Pico). */
@@ -47,7 +47,17 @@ export const PINS: Record<BoardId, Spot[]> = {
 };
 /** Todo lo que se puede conectar en un tapete con esa placa. */
 export const SPOTS: Record<BoardId, Spot[]> = { uno: [...HOLES, ...PINS.uno], esp32: [...HOLES, ...PINS.esp32], pico: [...HOLES, ...PINS.pico] };
-const byId = new Map([...HOLES, ...Object.values(PINS).flat()].map((s) => [s.id, s]));
+/** El controlador de motores, a la derecha del protoboard. A escala: mide 43 mm por lado. */
+export const DRIVER = { x: 506, y: 30, w: 237, h: 237 };
+/** Sus pines, desde su esquina: GND es un borne de tornillo; las órdenes van en una fila, entre los dos puentes. */
+export const DRIVER_AT = { gnd: 68, ena: 134, in1: 148, enb: 204, y: 217 };
+const DRIVER_PINS: Spot[] = DRIVER_LEGS.map((leg, i) => ({
+  id: `l298n.${leg}`, x: DRIVER.x + (i ? DRIVER_AT.in1 + (i - 1) * PITCH : DRIVER_AT.gnd), y: DRIVER.y + DRIVER_AT.y, name: `${leg} del controlador`,
+}));
+export const onDriver = (p: Point) => p.startsWith('l298n.');
+/** Todo lo que se puede conectar con lo que hay en el tapete. */
+export const spotsOf = (board: BoardId, parts: Part[]) => (parts.some(isGiven) ? [...SPOTS[board], ...DRIVER_PINS] : SPOTS[board]);
+const byId = new Map([...HOLES, ...DRIVER_PINS, ...Object.values(PINS).flat()].map((s) => [s.id, s]));
 export const spot = (p: Point) => byId.get(p)!;
 export const isPoint = (p: unknown): p is Point => typeof p === 'string' && byId.has(p);
 
@@ -88,12 +98,14 @@ export function neighbor(from: Point, dx: number, dy: number, among: Spot[]): Po
 }
 
 const RESISTOR_SPAN = 5;
+/** Lo que el estudiante pone, mueve y quita. */
+export type Loose = Exclude<Part, Driver>;
 /** Lo que se toma del cajón. En las lecciones con varios colores, cada LED es una pieza distinta. */
-export type Tool = Part['kind'] | `led-${LedColor}` | `resistor-${(typeof MORE_OHMS)[number]}`;
+export type Tool = Loose['kind'] | `led-${LedColor}` | `resistor-${(typeof MORE_OHMS)[number]}`;
 /** Resistencias que hay además de la de 220 Ω. */
 export const MORE_OHMS = [1000, 2000] as const;
-export const toolKind = (t: Tool) => t.split('-')[0] as Part['kind'];
-export const toolOf = (p: Part): Tool => {
+export const toolKind = (t: Tool) => t.split('-')[0] as Loose['kind'];
+export const toolOf = (p: Loose): Tool => {
   if (p.kind === 'led' && p.color) return `led-${p.color}`;
   const ohms = p.kind === 'resistor' && MORE_OHMS.find((o) => o === p.ohms);
   return ohms ? `resistor-${ohms}` : p.kind;
@@ -161,6 +173,7 @@ export const isFlipped = (p: Part) => p.kind === 'led' && spot(p.anode).x < spot
 /** Lleva la primera pata a otro agujero sin cambiar la forma de la pieza, y la mantiene dentro del protoboard. */
 export function movePart(part: Part, to: Point): Part {
   const goal = cell(to)!;
+  if (isGiven(part)) return part;
   if (isRigid(part)) return { ...part, at: rigidAt(part.kind, goal.row, goal.col) };
   const [a, b] = terminals(part).map((t) => cell(t)!);
   const dr = b.row - a.row;

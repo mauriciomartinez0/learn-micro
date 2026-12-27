@@ -1,10 +1,10 @@
 import { memo } from 'react';
 import { isGround, ledColor, Nets, parsePin, supplyVolts, terminals, type BoardId, type Button, type Buzzer, type Dht, type Part, type Point, type Pot, type Servo, type Sonar } from '@learn-micro/core-circuit';
-import { ButtonArt, Esp32BoardArt, PicoArt, ProtoArt, UnoArt } from '../art/art';
+import { ButtonArt, DriverArt, Esp32BoardArt, PicoArt, ProtoArt, UnoArt } from '../art/art';
 import { LED_ART } from '../art/led';
 import type { Bench, BenchWire, XY } from '../lib/progress';
 import { bands } from '../art/resistor';
-import { ESP32, HEADER_BOTTOM, HEADER_TOP, HOLES, PICO, PINS, PITCH, POT, SIDE, SWEEP, isFlipped, knobAt, pinLabel, sideOf, spot, type Spot } from './points';
+import { DRIVER, DRIVER_AT, ESP32, HEADER_BOTTOM, HEADER_TOP, HOLES, PICO, PINS, PITCH, POT, SIDE, SWEEP, isFlipped, knobAt, onDriver, pinLabel, sideOf, spot, type Spot } from './points';
 
 export const Protoboard = memo(() => (
   <g>
@@ -243,8 +243,24 @@ function ServoView({ part, angle, busy }: { part: Servo; angle: number; busy: bo
   );
 }
 
-/** Cómo está una pieza ahora: brillo del LED, botón pulsado, perilla, distancia, temperatura, ángulo o zumbador sonando. */
-export type Now = { value: number; running: boolean; /** De un DHT11. */ humidity?: number };
+/** Hacia dónde gira cada motor, junto a sus bornes. */
+const Spin = ({ x, power }: { x: number; power: number }) => (Math.abs(power) < 0.05 ? null : (
+  <g className="spin" transform={`translate(${x} 62) scale(1 ${power > 0 ? 1 : -1})`}><circle r={13} /><path d="M0 -8L7.500 1.500H3V7.500H-3V1.500H-7.500Z" /></g>
+));
+const DriverView = ({ wheels = [0, 0] }: { wheels?: [number, number] }) => (
+  <g transform={`translate(${DRIVER.x} ${DRIVER.y})`} className="driver">
+    <DriverArt />
+    <text x={12} y={90}>Motor izq.</text>
+    <text x={DRIVER.w - 12} y={90} textAnchor="end">Motor der.</text>
+    <text x={DRIVER_AT.gnd - 13.7} y={176} textAnchor="middle">Batería</text>
+    {[['12V', DRIVER_AT.gnd - 27.5], ['GND', DRIVER_AT.gnd], ['5V', DRIVER_AT.gnd + 27.5]].map(([t, x]) => <text key={t} x={x} y={190} textAnchor="middle">{t}</text>)}
+    {['ENA', 'IN1', 'IN2', 'IN3', 'IN4', 'ENB'].map((t, i) => <text key={t} transform={`translate(${DRIVER_AT.ena + i * PITCH + 3.500} 206) rotate(-90)`}>{t}</text>)}
+    <Spin x={29} power={wheels[0]} /><Spin x={DRIVER.w - 29} power={wheels[1]} />
+  </g>
+);
+
+/** Cómo está una pieza ahora: brillo del LED, botón pulsado, perilla, distancia, temperatura, ángulo, zumbador sonando o ruedas girando. */
+export type Now = { value: number; running: boolean; /** De un DHT11. */ humidity?: number; /** Del controlador: fuerza de cada rueda. */ wheels?: [number, number] };
 const STILL: Now = { value: 0, running: false };
 export function PartView({ part, now = STILL }: { part: Part; now?: Now }) {
   switch (part.kind) {
@@ -256,11 +272,13 @@ export function PartView({ part, now = STILL }: { part: Part; now?: Now }) {
     case 'servo': return <ServoView part={part} angle={now.value} busy={now.running} />;
     case 'dht': return <DhtView part={part} now={now} />;
     case 'buzzer': return <BuzzerView part={part} on={now.value > 0} />;
+    case 'driver': return <DriverView wheels={now.wheels} />;
   }
 }
 
 /** Caja de la pieza en el tapete, para seleccionar y colocar avisos. */
 export function partBox(part: Part) {
+  if (part.kind === 'driver') return DRIVER;
   const [a, b] = legs(part);
   if (part.kind === 'button') { const c = pushed(part); return { x: c.x - 21, y: c.y - 26, w: 42, h: 52 }; }
   if (part.kind === 'pot') { const c = knobAt(part); return { x: c.x - 27, y: c.y - 27, w: 54, h: a.y - c.y + 33 }; }
@@ -302,6 +320,8 @@ export function dressed(bench: Bench): Dressed[] {
   });
 }
 const LANES = [317, 309, 325, 293, 333];
+/** Los cables del controlador van cada uno por su carril, sin cruzarse. */
+const DRIVER_LANES: Record<string, number> = { GND: 291, IN1: 299, IN2: 307, IN3: 315, IN4: 323 };
 
 /** Por dónde pasan los cables de cada placa: entre ella y el protoboard, por fuera, por debajo de la placa y del protoboard. */
 const PATHS = {
@@ -357,7 +377,8 @@ export function wirePoints(w: Dressed): XY[] {
   const a = spot(w.from);
   const b = spot(w.to);
   const role = wireRole(w);
-  const auto = () => ([a, b].some((s) => sideOf(s.id))
+  const leg = [w.from, w.to].find(onDriver)?.slice(6);
+  const auto = () => (leg ? autoBends(a, b, DRIVER_LANES[leg]) : [a, b].some((s) => sideOf(s.id))
     ? sideBends(a, b, role === 'gnd' ? 0 : role === 'vcc' ? 1 : 2 + (w.tone % 4), w.low)
     : autoBends(a, b, role === 'gnd' ? 301 : LANES[w.tone % LANES.length]));
   return [a, ...(w.bends ?? auto()), b].map(({ x, y }) => ({ x, y }));
@@ -411,8 +432,10 @@ function tagBox(wire: BenchWire) {
   // Con la placa al lado, va junto al tramo horizontal más largo: GND encima y las señales debajo.
   const run = pin && sideOf(pin.id) ? longestRun(points) : null;
   const tagY = run ? run.y + (role === 'gnd' ? -33 : 11) : wire.bends?.length ? far.y - 11 : 292;
-  const tagX = !pin ? 0 : run ? run.x - w / 2 : wire.bends?.length ? far.x + (role === 'gnd' ? -11 - w : 11) : role === 'gnd' ? Math.min(hole.x, pin.x) - 21 - w : Math.max(hole.x + 11, pin.x + 22);
-  return { x: tagX, y: tagY, w, text, role } as const;
+  // La del controlador, bajo sus cables: a la derecha del Uno hay sitio, también en el móvil.
+  const free = role === 'signal' && [wire.from, wire.to].some(onDriver) && !wire.bends?.length;
+  const tagX = !pin ? 0 : free ? 572 : run ? run.x - w / 2 : wire.bends?.length ? far.x + (role === 'gnd' ? -11 - w : 11) : role === 'gnd' ? Math.min(hole.x, pin.x) - 21 - w : Math.max(hole.x + 11, pin.x + 22);
+  return { x: tagX, y: free ? 333 : tagY, w, text, role } as const;
 }
 /** Cuánto se corre cada nombre a la derecha para no quedar encima de otro. */
 export function tagShifts(wires: BenchWire[]) {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { gpioNumber, parsePin, type BoardId, type Circuit, type Controls } from '@learn-micro/core-circuit';
+import { gpioNumber, parsePin, type BoardId, type CarPose, type Circuit, type Controls, type Track, type TrackPoint } from '@learn-micro/core-circuit';
 import { bitOf, Simulator, type Fault, type Program, type SerialLine } from '@learn-micro/sim';
 import type { Beeper } from './sound';
 
@@ -21,10 +21,16 @@ type State = {
   sounding: string[];
   /** Milisegundos entre un pitido y el siguiente, por zumbador. */
   beats: Record<string, number | null>;
+  /** Dónde está el carro. Nulo antes de ejecutar: está en la salida. Al detener el programa se queda donde iba. */
+  car: CarPose | null;
+  /** Por dónde ha pasado. */
+  trail: TrackPoint[];
   /** Pines de botón a los que nada les dice qué leer. */
   floating: string[];
 };
-const idle: State = { running: false, loading: false, ended: false, tenths: 0, levels: 0, lines: [], tx: false, error: null, fault: null, duties: {}, angles: {}, sounding: [], beats: {}, floating: [] };
+const idle: State = { running: false, loading: false, ended: false, tenths: 0, levels: 0, lines: [], tx: false, error: null, fault: null, duties: {}, angles: {}, sounding: [], beats: {}, car: null, trail: [], floating: [] };
+/** Cada cuántos centímetros se anota por dónde va el carro. */
+const TRAIL_CM = 1;
 /** Con pitidos más seguidos que esto, el dibujo se queda fijo en vez de parpadear. */
 const STEADY_MS = 250;
 
@@ -65,16 +71,19 @@ export function useSim(board: BoardId, beeper: Beeper) {
         const angles = Object.fromEntries(e.angles);
         const beats = Object.fromEntries(e.buzzers.map(([id, , every]) => [id, every === null ? null : Math.round(every)]));
         const sounding = e.buzzers.filter(([, on, every]) => on || (every !== null && every < STEADY_MS)).map(([id]) => id);
-        const same = alike(duties, p.duties) && alike(angles, p.angles) && alike(e.floating, p.floating) && alike(beats, p.beats) && alike(sounding, p.sounding);
+        const car = e.car && p.car && alike(e.car, p.car) ? p.car : e.car;
+        const before = p.trail.at(-1);
+        const trail = car && (!before || Math.hypot(car.x - before.x, car.y - before.y) >= TRAIL_CM) ? [...p.trail, { x: car.x, y: car.y }] : p.trail;
+        const same = car === p.car && alike(duties, p.duties) && alike(angles, p.angles) && alike(e.floating, p.floating) && alike(beats, p.beats) && alike(sounding, p.sounding);
         if (same && !p.loading && tenths === p.tenths && e.levels === p.levels && tx === p.tx && !e.lines.length) return p;
         const lines = e.lines.length ? [...p.lines, ...e.lines.map((l) => ({ ...l, key: key.current++ }))].slice(-MAX_LINES) : p.lines;
-        return { ...p, loading: false, tenths, levels: e.levels, tx, lines, duties, angles, sounding, beats, floating: e.floating };
+        return { ...p, loading: false, tenths, levels: e.levels, tx, lines, duties, angles, sounding, beats, car, trail, floating: e.floating };
       });
     };
     return () => { s.dispose(); sim.current = null; };
   }, [board, beeper]);
 
-  const start = useCallback((program: Program) => { beeper.silence(); setState((p) => ({ ...idle, running: true, angles: p.angles })); sim.current?.start(program); }, [beeper]);
+  const start = useCallback((program: Program, track?: Track) => { beeper.silence(); setState((p) => ({ ...idle, running: true, angles: p.angles })); sim.current?.start(program, track); }, [beeper]);
   const stop = useCallback(() => { sim.current?.stop(); beeper.silence(); setState((p) => ({ ...p, ...OFF, loading: false })); }, [beeper]);
   const clear = useCallback(() => { sim.current?.stop(); beeper.silence(); setState(idle); }, [beeper]);
   const send = useCallback((text: string) => {

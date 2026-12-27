@@ -125,6 +125,7 @@ export class Pico implements Machine {
     }
   }
   pulse(pin: number) { return this.scope.pulse(pin, this.ms); }
+  highFor(pin: number) { return this.scope.highFor(pin, this.ms); }
   duties() { return this.scope.duties(); }
   private edge(pin: number, high: boolean) {
     const { sonar } = this;

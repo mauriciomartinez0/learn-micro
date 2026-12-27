@@ -218,6 +218,55 @@ export const RobotArt = () => (
   </>
 );
 
+/** Controlador de motores L298N, de 237x237. Sus cables van a los motores y a la batería del carro. */
+export const DriverArt = () => (
+  <>
+    {([['M22 114H-16', '#e5352b'], ['M22 142H-16', '#15191b'], ['M215 114H253', '#e5352b'], ['M215 142H253', '#15191b'], ['M40.5 217V244H-16', '#e5352b'], ['M60 217V252H-16', '#15191b']] as const).map(([d, color]) => (
+      <g key={d} fill="none" strokeLinecap="round" strokeLinejoin="round"><path d={d} stroke={color === '#15191b' ? '#fff' : '#10201c'} strokeWidth="6.4"/><path d={d} stroke={color} strokeWidth="4.2"/></g>
+    ))}
+    <rect y="5.6" width="237" height="237" rx="5" fill="#6d1510"/>
+    <rect width="237" height="237" rx="5" fill="#b3261e"/>
+    {[[14, 14], [223, 14], [14, 223], [225, 225]].map(([x, y]) => <circle key={`${x}${y}`} cx={x} cy={y} r="7" fill="#ffd9d5"/>)}
+    {[[14, 14], [223, 14], [14, 223], [225, 225]].map(([x, y]) => <circle key={`${x}${y}`} cx={x} cy={y} r="4.6" fill="#6d1510"/>)}
+    <path d="M60 114H90V160M177 114H150V160M148 200V168M162 200V176M176 200V176M190 200V168" fill="none" stroke="#d4483f" strokeWidth="2"/>
+    <rect x="56" y="12" width="125" height="62" rx="2" fill="#0b0e0f"/>
+    <rect x="56" y="6" width="125" height="62" rx="2" fill="#22282b"/>
+    {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <rect key={i} x={62 + i * 15} y="6" width="8" height="62" fill="#0f1315"/>)}
+    <rect x="86" y="68" width="65" height="22" rx="1.5" fill="#15191b"/>
+    {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <rect key={i} x={89 + i * 8} y="90" width="3" height="8" fill="#c3cbce"/>)}
+    {[78, 159].map((x) => <g key={x}><circle cx={x} cy="132" r="16" fill="#c3cbce"/><path d={`M${x - 15} 126A16 16 0 0 1 ${x + 15} 126Z`} fill="#2a3033"/></g>)}
+    <rect x="104" y="116" width="29" height="24" rx="1.5" fill="#15191b"/>
+    <rect x="104" y="146" width="7" height="5" fill="#ff6b5e"/>
+    {[[0, 100, 41, 56], [196, 100, 41, 56], [26.5, 197, 83, 40]].map(([x, y, w, h]) => <g key={`${x}${y}`}><rect x={x} y={y} width={w} height={h} rx="2" fill="#0d3f7a"/><rect x={x} y={y} width={w} height={h - 4} rx="2" fill="#2f86d6"/></g>)}
+    {[[22, 114], [22, 142], [215, 114], [215, 142], [40.5, 217], [68, 217], [95.5, 217]].map(([x, y]) => <g key={`${x}${y}`}><circle cx={x} cy={y} r="9" fill="#d5dbdd"/><path d={`M${x - 6} ${y}H${x + 6}`} stroke="#59646a" strokeWidth="2.4"/></g>)}
+    <rect x="127" y="210" width="84" height="14" rx="1" fill="#15191b"/>
+    {[148, 162, 176, 190].map((x) => <rect key={x} x={x - 2.5} y="214.500" width="5" height="5" fill="#e0b64a"/>)}
+    {[134, 204].map((x) => <rect key={x} x={x - 6} y="205" width="12" height="24" rx="2" fill="#3a4347" stroke="#8d989c"/>)}
+  </>
+);
+
+/** El carro visto desde arriba, mirando hacia arriba. En centímetros, con el centro entre las ruedas. `roll`: lo que ha rodado cada una. */
+export const CarArt = ({ roll = [0, 0] }: { roll?: [number, number] }) => (
+  <>
+    {([[-1, roll[0]], [1, roll[1]]] as const).map(([side, r]) => (
+      <g key={side}>
+        <rect x={side * 6.3 - 1.3} y="-3.3" width="2.6" height="6.6" rx="1.1" fill="#15191b"/>
+        <path d={`M${side * 6.3} -3V3`} stroke="#59646a" strokeWidth="1.8" strokeDasharray="0.5 1" strokeDashoffset={r}/>
+      </g>
+    ))}
+    <rect x="-4.9" y="-9.6" width="9.8" height="19.9" rx="3.2" fill="#c9a21b"/>
+    <rect x="-4.9" y="-10" width="9.8" height="19.9" rx="3.2" fill="#ffc928" stroke="#10201c" strokeWidth=".35"/>
+    {[-1, 1].map((side) => <rect key={side} x={side * 3 - 0.9} y="-9.9" width="1.8" height="1" rx=".4" fill="#fff" stroke="#10201c" strokeWidth=".25"/>)}
+    <rect x="-2.3" y="-8.2" width="4.6" height="4.3" rx=".3" fill="#b3261e"/>
+    <rect x="-1.3" y="-7.9" width="2.6" height="1.6" fill="#15191b"/>
+    <rect x="-2.8" y="-3" width="5.6" height="6.8" rx=".3" fill="#00727a"/>
+    <rect x="-2.6" y="-2.6" width=".7" height="5.6" fill="#15191b"/><rect x="1.9" y="-2.6" width=".7" height="5.6" fill="#15191b"/>
+    <rect x="-1.9" y="2.6" width="2.1" height="1.9" rx=".2" fill="#c3cbce"/>
+    <rect x="-3.7" y="4.9" width="7.4" height="4.1" rx=".5" fill="#15191b"/>
+    <rect x="-3.2" y="5.3" width="3" height="3.3" rx=".4" fill="#3a4347"/><rect x=".2" y="5.3" width="3" height="3.3" rx=".4" fill="#3a4347"/>
+  </>
+);
+
 /** ESP32 DevKit V1, sin sus dos LED. */
 export const Esp32BoardArt = () => (
   <>

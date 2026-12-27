@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { FIRST_CONTROL, humidityOf, terminals, type BoardId, type Controls, type Part, type Point } from '@learn-micro/core-circuit';
+import { FIRST_CONTROL, humidityOf, isGiven, terminals, type BoardId, type Controls, type Part, type Point } from '@learn-micro/core-circuit';
 import { MAX_BENDS, type Bench, type BenchWire, type XY } from '../lib/progress';
-import { HOLES, SPOTS, firstLeg, fitsResistor, movePart, nearest, neighbor, nudge, onMat, place, SINGLE, spot, toolKind, turnAt, turned, type Pose, type Tool } from './points';
+import { HOLES, firstLeg, fitsResistor, movePart, nearest, neighbor, nudge, onMat, place, SINGLE, spot, spotsOf, toolKind, turnAt, turned, type Loose, type Pose, type Tool } from './points';
 import { dressed, segmentAt, snapBend, tidyBends, wirePoints, wireRole } from './pieces';
 
 export type Drag =
@@ -38,6 +38,8 @@ export type BenchProps = {
   angles: Record<string, number>;
   /** Los zumbadores que están pitando. */
   sounding: string[];
+  /** Fuerza de cada rueda del carro, de -1 a 1. */
+  wheels: [number, number];
 };
 /** Partes de una pieza que hacen algo distinto: la perilla del potenciómetro y el cuerpo del servo. */
 export type Zone = 'perilla' | 'cuerpo' | 'enchufe';
@@ -47,7 +49,7 @@ export type Surface = { world: (e: Mouse) => XY; contains: (e: Mouse) => boolean
 /** Qué se ha tocado. `at` está sobre los agujeros; `grab`, a la altura de la pieza (en 2D son iguales). */
 export type Press = { at: XY; grab: XY; reach: number; item: string | null; handle: string | null; zone: Zone | null; /** Recorrido del cable tocado, si la vista no usa el de 2D. */ path?: XY[] };
 
-const HOLD: Record<Part['kind'], string> = {
+const HOLD: Record<Loose['kind'], string> = {
   led: 'Toca el agujero donde va la pata larga (+)',
   resistor: 'Toca el agujero donde empieza la resistencia',
   button: 'Toca una columna: el botón va montado sobre el canal del centro',
@@ -57,7 +59,7 @@ const HOLD: Record<Part['kind'], string> = {
   dht: 'Toca el agujero donde va VCC, la primera pata',
   buzzer: 'Toca el agujero donde va la pata larga (+)',
 };
-const CHOSEN: Record<Part['kind'], string> = {
+const CHOSEN: Record<Loose['kind'], string> = {
   led: 'Arrastra el LED para moverlo',
   resistor: 'Arrastra la resistencia para moverla, o una pata para girarla',
   button: 'Arrastra el botón para moverlo. Con el programa corriendo, tócalo para pulsarlo',
@@ -68,13 +70,14 @@ const CHOSEN: Record<Part['kind'], string> = {
   buzzer: 'Arrastra el zumbador para moverlo',
 };
 const uid = () => Math.random().toString(36).slice(2, 9);
+/** Los pines de una pieza que viene puesta están libres hasta que les llega un cable. */
 const usedPoints = (b: Bench, except?: string) => new Set([
-  ...b.parts.filter((p) => p.id !== except).flatMap(terminals),
+  ...b.parts.filter((p) => p.id !== except && !isGiven(p)).flatMap(terminals),
   ...b.wires.filter((w) => w.id !== except).flatMap((w) => [w.from, w.to]),
 ]);
 
 /** Armar el circuito: poner, mover, cablear, doblar y quitar. Lo comparten las vistas 2D y 3D. */
-export function useBench({ board, start, pose, bench, onChange, onUndo, tool, setTool, carrying, setCarrying, running, controls, setControl, angles, sounding }: BenchProps) {
+export function useBench({ board, start, pose, bench, onChange, onUndo, tool, setTool, carrying, setCarrying, running, controls, setControl, angles, sounding, wheels }: BenchProps) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const [wireFrom, setWireFrom] = useState<Point | null>(null);
   const [hover, setHover] = useState<XY | null>(null);
@@ -83,7 +86,7 @@ export function useBench({ board, start, pose, bench, onChange, onUndo, tool, se
   const [keys, setKeys] = useState(false);
   const [message, setMessage] = useState('');
   const surface = useRef<Surface | null>(null);
-  const spots = SPOTS[board];
+  const spots = useMemo(() => spotsOf(board, bench.parts), [board, bench.parts]);
   const used = useMemo(() => usedPoints(bench), [bench]);
   /** Los cables, con el color de lo que llevan. */
   const wires = useMemo(() => dressed(bench), [bench]);
@@ -134,7 +137,7 @@ export function useBench({ board, start, pose, bench, onChange, onUndo, tool, se
     while (isSignal && taken.includes(tone)) tone++;
     onChange({ ...bench, wires: [...bench.wires, { id: `cable-${uid()}`, from, to, tone }] });
   };
-  const itemAt = (p: Point) => bench.parts.find((x) => terminals(x).includes(p))?.id ?? bench.wires.find((w) => w.from === p || w.to === p)?.id ?? null;
+  const itemAt = (p: Point) => bench.parts.find((x) => !isGiven(x) && terminals(x).includes(p))?.id ?? bench.wires.find((w) => w.from === p || w.to === p)?.id ?? null;
 
   /** Tocar un punto: lo mismo con ratón, dedo o teclado. */
   const tap = (p: Point) => {
@@ -179,8 +182,10 @@ export function useBench({ board, start, pose, bench, onChange, onUndo, tool, se
   }, [carrying, setCarrying, setTool]);
 
   /** Empieza un gesto. Devuelve falso si se tocó el fondo: entonces la vista se mueve. */
-  const press = ({ at, grab, reach, item: id, handle: name, zone, path }: Press): boolean => {
+  const press = ({ at, grab, reach, item, handle: name, zone, path }: Press): boolean => {
     setKeys(false);
+    // Una pieza que viene puesta no se elige ni se mueve: es como la placa.
+    const id = bench.parts.some((p) => p.id === item && isGiven(p)) ? null : item;
     const near = nearest(at.x, at.y, reach, spots);
     if (tool || wireFrom) {
       if (near) { tap(near.id); setCursor(near.id); } else { setTool(null); setWireFrom(null); }
@@ -329,13 +334,13 @@ export function useBench({ board, start, pose, bench, onChange, onUndo, tool, se
     || (tool ? HOLD[toolKind(tool)]
         : wireFrom ? 'Toca el otro extremo del cable'
           : selWire ? 'Arrastra el cable para doblarlo, o un extremo para cambiarlo de sitio'
-          : sel ? CHOSEN[sel.kind]
-          : !bench.parts.length && !bench.wires.length ? 'Toca una pieza del cajón, o arrástrala hasta aquí'
+          : sel && !isGiven(sel) ? CHOSEN[sel.kind]
+          : bench.parts.every(isGiven) && !bench.wires.length ? (bench.parts.length ? 'Para un cable, arrastra de un pin del Uno a uno del controlador' : 'Toca una pieza del cajón, o arrástrala hasta aquí')
             : bench.parts.length >= 2 && !bench.wires.length ? 'Para un cable, arrastra de un punto a otro' : '');
   const cursorText = keys ? `${spot(cursor).name}, ${used.has(cursor) ? 'ocupado' : 'libre'}` : '';
   return {
     board, bench, wires, tool, carrying, drag, wireFrom, selected, cursor, keys, ghost, pending, moving, sel, selWire, hint, cursorText, surface,
-    running, value, humidity, setControl, angle: (id: string) => angles[id] ?? 0, livePart,
+    running, value, humidity, wheels, setControl, angle: (id: string) => angles[id] ?? 0, livePart,
     setHover, setKeys, cancel, deselect: () => setSelected(null),
     free, press, dragTo, release, key, live, remove, rotate, straighten: (id: string) => setWire(id, { bends: undefined }),
   };

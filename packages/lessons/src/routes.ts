@@ -41,7 +41,7 @@ export const ROUTES: Route[] = [
   {
     id: 'robot', channel: 'CH4', name: 'Robótica', tagline: 'Sensores y motores que trabajan juntos, con el Uno', board: 'uno', total: 5,
     lessons: [{ title: 'Sensor de reversa', detail: 'HC-SR04 · zumbador' }, { title: 'Barrera que se abre sola', detail: 'HC-SR04 · servo SG90' },
-      { title: 'Un carro que avanza y gira', detail: 'Carro de dos ruedas' }, { title: 'Robot que esquiva', detail: 'Carro · HC-SR04' },
+      { title: 'Un carro que avanza y gira', detail: 'Carro · motores · L298N' }, { title: 'Robot que esquiva', detail: 'Carro · HC-SR04' },
       { title: 'Sigue la línea', detail: 'Carro · 2 sensores de línea' }],
   },
 ];

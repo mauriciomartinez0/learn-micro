@@ -1,5 +1,6 @@
-import { BOARDS, BUZZER_MIN_V, ECHO, FIRST_CONTROL, gpioNumber, Grid, humidityOf, isGpio, isModule, isPowered, Nets, parsePin, READS_HIGH, terminals, type BoardId, type Buzzer, type Circuit, type Controls, type Dht, type Drive, type Point, type Servo, type Sonar } from '@learn-micro/core-circuit';
+import { BOARDS, BUZZER_MIN_V, ECHO, FIRST_CONTROL, gpioNumber, Grid, humidityOf, isGpio, isModule, isPowered, Nets, parsePin, READS_HIGH, terminals, type BoardId, type Buzzer, type Circuit, type Controls, type Dht, type Drive, type Point, type Servo, type Sonar, type Track } from '@learn-micro/core-circuit';
 import type { Machine } from './machine.ts';
+import { Rover } from './rover.ts';
 
 /** Resistencia de un pin de salida. */
 const OUT_OHMS = 25;
@@ -17,10 +18,15 @@ const US_PER_CM = 58;
 const BUZZ_US = 5000;
 /** Dos pitidos más separados que esto ya no llevan un ritmo. */
 const RHYTHM_MS = 2000;
+/** Desde aquí, el L298N toma una entrada como alta. */
+const LOGIC_V = 2.3;
 /** El programa aún puede no haber configurado sus pines. */
 const SETTLE_MS = 300;
 
 type Pin = { at: Point; n: number; /** Solo un botón pulsado le dice qué leer. */ loose: boolean; /** Va a un sensor o a un servo: sin corriente, se queda en bajo. */ quiet: boolean };
+
+/** Una entrada del controlador de motores. `fed`: está unida a la corriente, no a un pin. */
+type Input = { pin: number | null; fed: boolean; /** Lo que llevaba en alto su pin la última vez. */ high: number };
 
 type Sounder = { id: string; legs: Point[]; pin: number | null; /** Le llega corriente fija. */ fed: boolean; /** Su pata corta está en GND. */ back: boolean; on: boolean; /** Sonó desde la última vez que se preguntó. */ heard: boolean; start: number; every: number | null };
 
@@ -41,11 +47,16 @@ export class Harness {
   private last = '';
   private clock: number;
   private seed = 1;
+  private rover: Rover | null;
+  /** IN1 a IN4. Vacío si el controlador no comparte GND con la placa: entonces no entiende sus señales. */
+  private inputs: Input[] = [];
   private machine: Machine;
   private board: BoardId;
 
-  constructor(machine: Machine, board: BoardId) {
+  /** `track`: la pista, en las lecciones con carro. Cada ejecución lo pone en la salida. */
+  constructor(machine: Machine, board: BoardId, track?: Track) {
     this.machine = machine; this.board = board; this.clock = machine.clock;
+    this.rover = track ? new Rover(track) : null;
     this.grid = new Grid(this.circuit, board);
   }
 
@@ -61,7 +72,7 @@ export class Harness {
     const found = new Map(ends.filter(isGpio).map((at) => [gpioNumber(parsePin(at)!.pin)!, at]));
     for (const { n } of this.pins) if (!found.has(n)) { machine.release(n, 0); this.reads.delete(n); }
     const nets = new Nets(circuit);
-    const modules = circuit.parts.filter(isModule).flatMap(terminals);
+    const modules = circuit.parts.filter((p) => isModule(p) || p.kind === 'driver').flatMap(terminals);
     this.pins = [...found].map(([n, at]) => ({ n, at, quiet: modules.some((t) => nets.same(t, at)), loose: up(at) === null && down(at) !== null }));
 
     const sonar = circuit.parts.find((p): p is Sonar => p.kind === 'sonar' && isPowered(circuit, p, board));
@@ -83,6 +94,12 @@ export class Harness {
     this.sounders = circuit.parts.filter((p): p is Buzzer => p.kind === 'buzzer').map((p) => {
       const before = this.sounders.find((s) => s.id === p.id) ?? silent;
       return { ...before, id: p.id, legs: terminals(p), pin: this.pinDriving(p.at) ?? null };
+    });
+    const driver = circuit.parts.find((p) => p.kind === 'driver');
+    const [ground, ...legs] = driver ? terminals(driver) : [];
+    this.inputs = !driver || !nets.same(ground, `${board}.GND`) ? [] : legs.map((leg) => {
+      const pin = this.pinDriving(leg) ?? null;
+      return { pin, fed: pin === null && (this.grid.solve(this.controls)(leg) ?? 0) >= LOGIC_V, high: pin === null ? 0 : machine.highFor?.(pin) ?? 0 };
     });
     this.last = '';
   }
@@ -139,10 +156,12 @@ export class Harness {
       machine.setPin(n, Math.min(v, volts), high);
     });
   }
-  /** Después de cada tramo: los servos avanzan hacia donde se les pidió. */
+  /** Después de cada tramo: los servos y el carro avanzan según lo que pidió el programa. */
   after() {
-    const passed = (this.machine.clock - this.clock) * DEGREES_PER_MS;
+    const ms = this.machine.clock - this.clock;
+    const passed = ms * DEGREES_PER_MS;
     this.clock = this.machine.clock;
+    if (this.rover && ms > 0) this.drive(this.rover, ms);
     for (const s of this.servos) {
       const us = s.pin === null ? null : this.machine.pulse(s.pin);
       if (us === null || us < 400 || us > 2600) continue;
@@ -150,6 +169,19 @@ export class Harness {
       s.angle += Math.min(passed, Math.max(-passed, goal - s.angle));
     }
   }
+  /** Cada motor recibe el tiempo que una de sus entradas estuvo en alto, menos el de la otra: si están iguales, para. */
+  private drive(rover: Rover, ms: number) {
+    const [a = 0, b = 0, c = 0, d = 0] = this.inputs.map((i) => {
+      if (i.pin === null) return Number(i.fed);
+      const high = this.machine.highFor?.(i.pin) ?? 0;
+      const share = (high - i.high) / ms;
+      i.high = high;
+      return share;
+    });
+    rover.move(a - b, c - d, ms);
+  }
+  /** Dónde está el carro, o nulo si la lección no lleva pista. */
+  car() { return this.rover?.pose ?? null; }
   /** Anota cuándo empieza y termina cada pitido. */
   private listen() {
     const { ms, clock } = this.machine;

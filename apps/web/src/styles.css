@@ -164,9 +164,10 @@ button:disabled { cursor: not-allowed; }
 .space:active > canvas { cursor: grabbing; }
 .space[data-tool] > canvas { cursor: crosshair; }
 .space-wait { display: grid; place-content: center; justify-items: center; gap: 12px; color: #fff; }
-.view-switch { position: absolute; left: 20px; top: 20px; display: flex; padding: 3px; border-radius: 8px; background: var(--superficie); }
-.view-switch button { min-width: 48px; height: 38px; border-radius: 6px; font-weight: 600; color: var(--tinta-2); }
-.sound { position: absolute; left: 130px; top: 20px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 8px; background: var(--superficie); color: var(--tinta); }
+.switches { position: absolute; left: 20px; top: 20px; display: flex; gap: 8px; }
+.view-switch { display: flex; padding: 3px; border-radius: 8px; background: var(--superficie); }
+.view-switch button { min-width: 48px; padding: 0 12px; height: 38px; border-radius: 6px; font-weight: 600; color: var(--tinta-2); }
+.sound { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 8px; background: var(--superficie); color: var(--tinta); }
 .sound:hover { background: var(--superficie-2); }
 .sound[aria-pressed='true'] { color: var(--tinta-2); }
 .view-switch button:hover { background: var(--superficie-2); }
@@ -210,6 +211,26 @@ button:disabled { cursor: not-allowed; }
   .item-menu[data-wide] > :is(label, .sliders) { flex: 1; }
   .item-menu[data-wide] input { flex: 1; width: 100%; min-width: 0; }
 }
+.track { position: absolute; inset: 72px 16px 52px; }
+.track svg { width: 100%; height: 100%; display: block; }
+.track-wall { fill: #10201c; }
+.track-floor { fill: #f7f5ef; }
+.track-grid { fill: none; stroke: #d3d0c4; stroke-width: .5; }
+.track-scale path { fill: none; stroke: #10201c; stroke-width: .7; }
+.track-scale text { font-size: 4.5px; font-weight: 500; fill: #3c5049; }
+.track-start { fill: none; stroke: #1b554c; stroke-width: .9; stroke-dasharray: 2.4 1.6; }
+.canvas .track-name { font: 700 6px var(--titulo); fill: #10201c; }
+.track-mark circle { fill: #ffc928; stroke: #10201c; stroke-width: .6; }
+.canvas .track-mark text { font: 700 7.5px var(--titulo); fill: #10201c; }
+.track-mark[data-passed] circle { fill: #166534; }
+.canvas .track-mark[data-passed] text { fill: #fff; }
+.track-trail { fill: none; stroke: #2f86d6; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+/* El carro llega 30 veces por segundo: así no avanza a saltos. */
+.track-car[data-running] { transition: transform 40ms linear; }
+.view-switch, .canvas .zoom, .toast { box-shadow: 0 1px 5px #10201c40; }
+.driver text { font-size: 10px; fill: #fff; }
+.spin circle { fill: #10201c; stroke: #fff; stroke-width: 1.5; }
+.spin path { fill: var(--accion); }
 .servo-name { font-size: 11px; fill: #fff; opacity: .85; }
 .servo-arc { fill: none; stroke: var(--sobre-tapete-2); stroke-width: 1.5; stroke-dasharray: 3 5; }
 [data-running] [data-kind='button'] { cursor: pointer; }
