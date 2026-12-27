@@ -56,6 +56,7 @@ export class Esp32 implements Machine {
   private entry = 0;
   private t0 = 0;
   private rx = '';
+  private echo: number | null = null;
   private dht: Dht | null = null;
   private dhtLine = new DhtLine();
   /** Lo que queda de la respuesta del DHT11: en qué momento cambia la línea, y a qué nivel. */
@@ -101,6 +102,9 @@ export class Esp32 implements Machine {
     if (ANALOG.includes(pin)) this.setAnalog(pin, noise);
   }
   setSonar(sonar: Sonar | null) {
+    // ECHO espera en bajo. Sin esto, el pin se lee en alto al arrancar y el programa pierde el primer eco.
+    if (sonar && sonar.echo !== this.echo) this.setPin(sonar.echo, 0, false);
+    this.echo = sonar?.echo ?? null;
     if (sonar) this.wasm.lm_hcsr04(sonar.trig, sonar.echo, sonar.us); else this.wasm.lm_hcsr04(NO_PIN, NO_PIN, 0);
   }
   setDht(dht: Dht | null) {

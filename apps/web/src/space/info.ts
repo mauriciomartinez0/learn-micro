@@ -1,4 +1,5 @@
-import { BOARDS, LED_COLORS, ledColor, parsePin, terminals, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
+import { BOARDS, LED_COLORS, ledColor, ohmsText, parsePin, terminals, type BoardId, type Part, type Point } from '@learn-micro/core-circuit';
+import { bands } from '../art/resistor';
 import type { BenchWire } from '../lib/progress';
 import { spot } from '../bench/points';
 import { wireRole } from '../bench/pieces';
@@ -32,7 +33,7 @@ export const PARTS: Record<string, Info> = {
 
 const ESP32_PARTS: Record<string, Info> = {
   esp32: { title: 'ESP32-WROOM-32', body: 'El cerebro de la placa, bajo una tapa de metal. Tiene dos núcleos, WiFi y Bluetooth.' },
-  antenna: { title: 'Antena WiFi y Bluetooth', body: 'Esta línea dorada en zigzag es la antena. Mejor no taparla con metal. En esta lección no se usa.' },
+  antenna: { title: 'Antena WiFi y Bluetooth', body: 'Esta línea dorada en zigzag es la antena. Mejor no taparla con metal. Este simulador todavía no usa el WiFi.' },
   usbserial: { title: 'Chip USB', body: 'Traduce entre el USB del computador y el cerebro de la placa.' },
   reset: { title: 'Botón EN', body: 'Reinicia el programa desde el principio. Haz clic para pulsarlo.' },
   boot: { title: 'Botón BOOT', body: 'En algunas placas hay que mantenerlo pulsado mientras se sube el código. Aquí no hace falta.' },
@@ -129,7 +130,7 @@ export function spotInfo(p: Point, high: boolean): Info {
 }
 const where = (p: Point) => (parsePin(p) ? pinInfo(p).title.replace(/^Pin/, 'pin') : spot(p).name.toLowerCase());
 
-export const partName = (p: Part) => ({ led: p.kind === 'led' && p.color ? `LED ${LED_COLORS[p.color]}` : 'LED', resistor: `${p.kind === 'resistor' ? p.ohms : ''} Ω`, button: 'Botón', pot: 'Potenciómetro', sonar: 'HC-SR04', servo: 'Servo SG90', dht: 'DHT11' })[p.kind];
+export const partName = (p: Part) => ({ led: p.kind === 'led' && p.color ? `LED ${LED_COLORS[p.color]}` : 'LED', resistor: p.kind === 'resistor' ? ohmsText(p.ohms) : '', button: 'Botón', pot: 'Potenciómetro', sonar: 'HC-SR04', servo: 'Servo SG90', dht: 'DHT11' })[p.kind];
 const columns = (part: Part) => terminals(part).map((t) => spot(t).name.replace(/^Columna (\d+).*/, '$1'));
 
 /** `value`: brillo, posición de la perilla, centímetros o grados, según la pieza. `humidity`: la otra medida del DHT11. */
@@ -143,7 +144,7 @@ export function partInfo(part: Part, value: number, running: boolean, humidity =
   if (part.kind === 'sonar') return { title: `HC-SR04 (${value} cm)`, body: `Mide distancias con sonido. TRIG recibe la orden y ECHO queda en alto lo que tarda el sonido en ir y volver. Columnas ${columns(part)[0]} a ${columns(part)[3]}: VCC, TRIG, ECHO y GND.` };
   if (part.kind === 'dht') return { title: `DHT11 (${value} °C, ${humidity} %)`, body: `Mide la temperatura y la humedad del aire, y envía las dos por DATA. Columnas ${columns(part)[0]} a ${columns(part)[3]}: VCC, DATA, una pata que no se usa y GND.` };
   if (part.kind === 'servo') return { title: `Servo SG90 (${value}°)`, body: 'Un motor que gira hasta el ángulo que se le pide, de 0 a 180 grados. Café: GND. Rojo: 5 V. Naranja: la señal.' };
-  if (part.kind === 'resistor') return { title: `Resistencia de ${part.ohms} Ω`, body: 'Limita la corriente para que el LED no se queme. Sus franjas son rojo, rojo y marrón.' };
+  if (part.kind === 'resistor') return { title: `Resistencia de ${ohmsText(part.ohms)}`, body: `${part.ohms < 1000 ? 'Limita la corriente para que el LED no se queme.' : 'Deja pasar poca corriente. Dos seguidas se reparten el voltaje.'} Sus franjas son ${bands(part.ohms).names}.` };
   return {
     title: `LED ${LED_COLORS[ledColor(part)]}${lit ? ' (encendido)' : ''}`,
     body: lit ? 'Le llega corriente por la pata larga (+) y sale por la corta.' : 'Se enciende si la corriente entra por la pata larga (+) y sale por la corta.',

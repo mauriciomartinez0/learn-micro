@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { LED_COLORS, type LedColor } from '@learn-micro/core-circuit';
+import { BOARDS, LED_COLORS, ohmsText, type BoardId, type LedColor } from '@learn-micro/core-circuit';
 import { ButtonThumb, DhtThumb, LedThumb, PotThumb, ResistorThumb, ServoThumb, SonarThumb } from '../art/art';
 import { Icon } from '../art/icons';
 import { LED_ART } from '../art/led';
-import { toolKind, type Tool } from '../bench/points';
+import { MORE_OHMS, toolKind, type Tool } from '../bench/points';
 
 const PARTS: { name: string; what: string; tool: Tool; Art: () => React.JSX.Element }[] = [
   { name: 'LED', what: 'LED rojo', tool: 'led', Art: () => <LedThumb /> },
-  { name: 'Resistencia', what: 'Resistencia de 220 Ω', tool: 'resistor', Art: ResistorThumb },
+  { name: 'Resistencia', what: 'Resistencia de 220 Ω', tool: 'resistor', Art: () => <ResistorThumb /> },
   { name: 'Botón', what: 'Botón pulsador', tool: 'button', Art: ButtonThumb },
   { name: 'Potenciómetro', what: 'Potenciómetro de 10 kΩ', tool: 'pot', Art: PotThumb },
   { name: 'HC-SR04', what: 'Sensor de distancia por ultrasonido', tool: 'sonar', Art: SonarThumb },
@@ -16,12 +16,16 @@ const PARTS: { name: string; what: string; tool: Tool; Art: () => React.JSX.Elem
 ];
 const LEDS = (Object.keys(LED_COLORS) as LedColor[]).map((c): (typeof PARTS)[number] => ({ name: `LED ${LED_COLORS[c]}`, what: `LED ${LED_COLORS[c]}`, tool: `led-${c}`, Art: () => <LedThumb fill={LED_ART[c].thumb} /> }));
 
-type Props = { /** En esta lección el LED va con la pata larga a la izquierda. */ longLegLeft: boolean; /** Las piezas de la lección van primero: en el móvil no caben todas. */ first: Tool[]; tool: Tool | null; setTool: (t: Tool | null) => void; setCarrying: (c: boolean) => void };
+const RESISTORS = MORE_OHMS.map((ohms): (typeof PARTS)[number] => ({ name: `Resist. ${ohmsText(ohms)}`, what: `Resistencia de ${ohmsText(ohms)}`, tool: `resistor-${ohms}`, Art: () => <ResistorThumb ohms={ohms} /> }));
 
-export function Drawer({ longLegLeft, first, tool, setTool, setCarrying }: Props) {
+type Props = { board: BoardId; /** En esta lección el LED va con la pata larga a la izquierda. */ longLegLeft: boolean; /** Las piezas de la lección van primero: en el móvil no caben todas. */ first: Tool[]; tool: Tool | null; setTool: (t: Tool | null) => void; setCarrying: (c: boolean) => void };
+
+export function Drawer({ board, longLegLeft, first, tool, setTool, setCarrying }: Props) {
   const [open, setOpen] = useState(false);
   // Si la lección usa varios colores, cada LED sale aparte.
-  const all = PARTS.flatMap((p) => (p.tool === 'led' && !first.includes('led') ? LEDS.filter((l) => first.includes(l.tool)).concat(first.some((t) => toolKind(t) === 'led') ? [] : p) : p));
+  const all = PARTS.flatMap((p) => (p.tool === 'led' && !first.includes('led') ? LEDS.filter((l) => first.includes(l.tool)).concat(first.some((t) => toolKind(t) === 'led') ? [] : p) : p))
+    // Con 3,3 V hacen falta para bajar los 5 V de un sensor.
+    .concat(BOARDS[board].volts < 5 ? RESISTORS : []);
   const parts = all.sort((a, b) => Number(first.includes(b.tool)) - Number(first.includes(a.tool)));
   return (
     <section className="drawer" data-open={open || undefined} aria-label="Cajón de partes">

@@ -1,4 +1,5 @@
 import type { Lesson } from '../index.ts';
+import { ESP32_LED } from '../led-help.ts';
 
 export const esp3202: Lesson = {
   id: 'esp32-02',
@@ -26,63 +27,10 @@ export const esp3202: Lesson = {
       { id: 'gnd', from: 'esp32.GND2', to: 'bb.j5' },
     ],
   },
-  help: {
-    'led-no-resistor': {
-      title: 'Falta una resistencia',
-      body: 'El LED está conectado directo entre {pin} y GND. Pasaría más corriente de la que el LED y el pin soportan.',
-      fix: 'Pon 220 Ω entre la columna 6 y la 11, y lleva el cable amarillo a la 11.',
-      step: 1,
-    },
-    'resistor-bypassed': {
-      title: 'La corriente esquiva la resistencia',
-      body: 'Hay un cable que llega al LED sin pasar por la resistencia. La corriente toma ese camino y el LED queda sin protección.',
-      fix: 'Toca el cable que sobra y usa Quitar.',
-    },
-    short: {
-      title: 'Cortocircuito',
-      body: 'El pin {pin} está unido directo a GND o a otra salida, sin nada en medio. En una placa real podría dañarla.',
-      fix: 'Quita el cable que une esos dos puntos.',
-    },
-    'led-reversed': {
-      title: 'El LED está al revés',
-      body: 'La corriente solo pasa de la pata larga (+) a la corta. La larga va hacia D23 y la corta hacia GND.',
-      fix: 'Toca el LED y usa Girar.',
-      step: 0,
-    },
-    'led-shorted': {
-      title: 'Las dos patas están unidas',
-      body: 'Hay un camino directo entre las dos patas del LED, así que la corriente no pasa por él.',
-      fix: 'Cada pata debe quedar en una columna distinta, sin un cable que las una.',
-      step: 0,
-    },
-    'led-no-ground': {
-      title: 'Falta el camino a GND',
-      body: 'La corriente sale del pin, pero no tiene por dónde volver. El circuito debe cerrarse en GND.',
-      fix: 'Une la pata corta del LED con cualquiera de los dos GND.',
-      step: 3,
-    },
-    'led-no-source': {
-      title: 'Al LED no le llega corriente',
-      body: 'Algo no está unido entre D23 y el LED. Solo se conectan los cinco agujeros de una misma columna, y la ranura del centro separa las dos mitades.',
-      fix: 'Revisa que la resistencia y el cable amarillo compartan columna.',
-      step: 2,
-    },
-    'led-always-on': {
-      title: 'El LED no depende del programa',
-      body: 'Recibe corriente fija de la placa, así que estará siempre encendido.',
-      fix: 'Mueve ese cable a D23.',
-      step: 2,
-    },
-    'wrong-pin': {
-      title: 'El cable está en otro pin',
-      body: 'El LED va a {pin}, pero el programa enciende {esperado}.',
-      fix: 'Mueve el cable amarillo a {esperado}: es el primero de la derecha.',
-      step: 2,
-    },
-  },
+  help: ESP32_LED,
   success: {
     running: 'El LED cambia cada segundo. Toca Comprobar para terminar la lección.',
-    done: 'El mismo programa sirve en dos placas distintas. La lección 03 todavía no está lista.',
+    done: 'El mismo programa sirve en dos placas distintas: solo cambia el pin.',
   },
   tip: { title: 'Pines de 3,3 V', body: 'No conectes 5 V a un GPIO del ESP32. Los pines 34 a 39 solo sirven de entrada.' },
   theory: [

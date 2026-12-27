@@ -250,7 +250,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
           <span className="mono">{last ? <><time>{clock(last.ms)}</time> {last.text}</> : 'Sin datos todavía'}</span>
           {busy && <em><Icon name="play" size={16} />Corriendo</em>}
         </button>
-        {!tour && <Drawer longLegLeft={pose.flipped} first={lesson.solution.parts.map(toolOf)} tool={tool} setTool={setTool} setCarrying={setCarrying} />}
+        {!tour && <Drawer board={lesson.board} longLegLeft={pose.flipped} first={lesson.solution.parts.map(toolOf)} tool={tool} setTool={setTool} setCarrying={setCarrying} />}
       </main>
       <div className="right">
         <Editor

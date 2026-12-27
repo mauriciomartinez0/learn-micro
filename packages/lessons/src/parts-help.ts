@@ -7,7 +7,7 @@ const PINS: Record<BoardId, { five: string; own: string; volts: string; analog: 
   esp32: { five: 'VIN', own: '3V3', volts: '3,3 V', analog: 'D34' },
   pico: { five: 'VBUS', own: '3V3', volts: '3,3 V', analog: 'GP26' },
 };
-const PART_CODES: PartIssueCode[] = ['button-short', 'pot-short', 'over-voltage', 'power-reversed', 'no-power', 'no-signal', 'part-wrong-pin', 'button-no-ground', 'sonar-swapped'];
+const PART_CODES: PartIssueCode[] = ['button-short', 'pot-short', 'over-voltage', 'power-reversed', 'no-power', 'no-signal', 'part-wrong-pin', 'button-no-ground', 'sonar-swapped', 'weak-echo'];
 export const isPartIssue = (i: Issue): i is Issue & { code: PartIssueCode } => (PART_CODES as string[]).includes(i.code);
 
 /** Explica lo que le pasa a un botón, una perilla, un sensor o un servo. Vale para cualquier lección. */
@@ -28,7 +28,7 @@ export function partHelp(i: Issue & { code: PartIssueCode }, kind: Part['kind'] 
       title: `Demasiado voltaje para el pin ${i.pin}`,
       ...(kind === 'sonar' ? {
         body: 'ECHO responde con 5 V, y los pines de esta placa solo soportan 3,3 V.',
-        fix: 'Pon una resistencia entre ECHO y el pin, y otra igual entre el pin y GND: el voltaje baja a la mitad.',
+        fix: 'Pon una resistencia de 1 kΩ entre ECHO y el pin, y otra de 2 kΩ entre el pin y GND: el voltaje baja a 3,3 V.',
       } : kind === 'dht' ? {
         body: 'El DHT11 responde con el mismo voltaje que recibe, y los pines de esta placa solo soportan 3,3 V.',
         fix: `Une VCC con ${own} en vez de ${five}: también funciona.`,
@@ -61,6 +61,11 @@ export function partHelp(i: Issue & { code: PartIssueCode }, kind: Part['kind'] 
       title: 'TRIG y ECHO están al revés',
       body: `El programa da la orden por el pin ${i.expectedPin} y escucha por el ${i.pin}.`,
       fix: `TRIG va al pin ${i.expectedPin} y ECHO al ${i.pin}: cambia de sitio los dos cables.`,
+    };
+    case 'weak-echo': return {
+      title: `Al pin ${i.pin} le llega poco voltaje`,
+      body: 'Las resistencias bajan demasiado la respuesta de ECHO, y el pin no la distingue de un 0.',
+      fix: 'La de 1 kΩ va entre ECHO y el pin, y la de 2 kΩ, entre el pin y GND.',
     };
     case 'no-signal':
       if (kind === 'button') return { title: 'El botón está a medio conectar', body: 'Las dos patas de un mismo lado ya están unidas por dentro. Al pulsarlo, el botón une un lado con el otro.', fix: 'Usa una pata de la izquierda y otra de la derecha.' };

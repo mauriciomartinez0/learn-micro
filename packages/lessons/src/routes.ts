@@ -28,7 +28,9 @@ export const ROUTES: Route[] = [
   },
   {
     id: 'esp32', channel: 'CH2', name: 'ESP32', tagline: 'Una placa de 3,3 V, más rápida y con WiFi', board: 'esp32', total: 6,
-    lessons: [{ title: 'Conoce tu placa', detail: 'Pines, 3,3 V y USB' }, { title: 'LED en el GPIO 23', detail: 'LED · resistencia 220 Ω' }],
+    lessons: [{ title: 'Conoce tu placa', detail: 'Pines, 3,3 V y USB' }, { title: 'LED en el GPIO 23', detail: 'LED · resistencia 220 Ω' },
+      { title: 'Enciende y apaga con un botón', detail: 'Botón · LED' }, { title: 'Perilla y brillo', detail: 'Potenciómetro · LED' },
+      { title: 'Mide una distancia', detail: 'HC-SR04 · 2 resistencias' }, { title: 'Alarma de calor', detail: 'DHT11 · LED de la placa' }],
   },
   {
     id: 'pico', channel: 'CH3', name: 'Raspberry Pi Pico', tagline: 'Programa la placa con Python', board: 'pico', total: 6,

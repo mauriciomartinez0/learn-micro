@@ -1,5 +1,5 @@
 import type { BoardId } from '@learn-micro/core-circuit';
-import { esp3202, pico01, pico02, pico03, pico04, pico05, pico06, uno01, uno02, uno03, uno04, uno05, uno06, uno07, uno08, type Lesson } from '@learn-micro/lessons';
+import { esp3201, esp3202, esp3203, esp3204, esp3205, esp3206, pico01, pico02, pico03, pico04, pico05, pico06, uno01, uno02, uno03, uno04, uno05, uno06, uno07, uno08, type Lesson } from '@learn-micro/lessons';
 import type { Program } from '@learn-micro/sim';
 import holaCode from '@learn-micro/lessons/uno-01/hola.ino?raw';
 import unoCode from '@learn-micro/lessons/uno-02/parpadeo.ino?raw';
@@ -17,8 +17,18 @@ import brilloHex from '@learn-micro/lessons/uno-05/brillo.hex?url';
 import distanciaHex from '@learn-micro/lessons/uno-06/distancia.hex?url';
 import servoHex from '@learn-micro/lessons/uno-07/servo.hex?url';
 import climaHex from '@learn-micro/lessons/uno-08/clima.hex?url';
-import espCode from '@learn-micro/lessons/esp32-02/parpadeo_esp32.ino?raw';
-import espBin from '@learn-micro/lessons/esp32-02/parpadeo_esp32.bin?url';
+import espHolaCode from '@learn-micro/lessons/esp32-01/hola_esp32.ino?raw';
+import espParpadeoCode from '@learn-micro/lessons/esp32-02/parpadeo_esp32.ino?raw';
+import espBotonCode from '@learn-micro/lessons/esp32-03/interruptor_esp32.ino?raw';
+import espBrilloCode from '@learn-micro/lessons/esp32-04/brillo_esp32.ino?raw';
+import espDistanciaCode from '@learn-micro/lessons/esp32-05/distancia_esp32.ino?raw';
+import espAlarmaCode from '@learn-micro/lessons/esp32-06/alarma_esp32.ino?raw';
+import espHolaBin from '@learn-micro/lessons/esp32-01/hola_esp32.bin?url';
+import espParpadeoBin from '@learn-micro/lessons/esp32-02/parpadeo_esp32.bin?url';
+import espBotonBin from '@learn-micro/lessons/esp32-03/interruptor_esp32.bin?url';
+import espBrilloBin from '@learn-micro/lessons/esp32-04/brillo_esp32.bin?url';
+import espDistanciaBin from '@learn-micro/lessons/esp32-05/distancia_esp32.bin?url';
+import espAlarmaBin from '@learn-micro/lessons/esp32-06/alarma_esp32.bin?url';
 import picoHola from '@learn-micro/lessons/pico-01/main.py?raw';
 import picoParpadeo from '@learn-micro/lessons/pico-02/main.py?raw';
 import picoBoton from '@learn-micro/lessons/pico-03/main.py?raw';
@@ -44,7 +54,12 @@ export const LESSONS: Record<string, Entry> = {
   'uno-06': { lesson: uno06, original: distanciaCode, ready: text(distanciaHex) },
   'uno-07': { lesson: uno07, original: servoCode, ready: text(servoHex) },
   'uno-08': { lesson: uno08, original: climaCode, ready: text(climaHex) },
-  'esp32-02': { lesson: esp3202, original: espCode, ready: once(espBin) },
+  'esp32-01': { lesson: esp3201, original: espHolaCode, ready: once(espHolaBin) },
+  'esp32-02': { lesson: esp3202, original: espParpadeoCode, ready: once(espParpadeoBin) },
+  'esp32-03': { lesson: esp3203, original: espBotonCode, ready: once(espBotonBin) },
+  'esp32-04': { lesson: esp3204, original: espBrilloCode, ready: once(espBrilloBin) },
+  'esp32-05': { lesson: esp3205, original: espDistanciaCode, ready: once(espDistanciaBin) },
+  'esp32-06': { lesson: esp3206, original: espAlarmaCode, ready: once(espAlarmaBin) },
   'pico-01': { lesson: pico01, original: picoHola },
   'pico-02': { lesson: pico02, original: picoParpadeo },
   'pico-03': { lesson: pico03, original: picoBoton },

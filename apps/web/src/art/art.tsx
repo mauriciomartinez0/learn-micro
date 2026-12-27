@@ -1,6 +1,7 @@
 // Arte exportado del archivo de Penpot. Coordenadas del tapete de 704x680. No editar a mano.
 
 import { LED_ART } from './led';
+import { bands } from './resistor';
 
 export const UnoArt = () => (
   <>
@@ -58,14 +59,12 @@ export const LedThumb = ({ fill = LED_ART.red.thumb }: { fill?: string }) => (
   </>
 );
 
-export const ResistorThumb = () => (
+export const ResistorThumb = ({ ohms = 220 }: { ohms?: number }) => (
   <>
     <rect x="2.8" y="21.47" width="50.4" height="1.87" fill="#aeb8bb"/>
     <rect x="14" y="16.8" width="28" height="11.2" rx="10" fill="#e5cfa0"/>
     <rect x="14" y="23.33" width="28" height="4.67" rx="6" fill="#cdb27c"/>
-    <rect x="18.67" y="16.8" width="3.27" height="11.2" fill="#d32f2f"/>
-    <rect x="24.27" y="16.8" width="3.27" height="11.2" fill="#d32f2f"/>
-    <rect x="29.87" y="16.8" width="3.27" height="11.2" fill="#7a4a21"/>
+    {bands(ohms).tones.map((tone, i) => <rect key={i} x={18.67 + i * 5.6} y={16.8} width={3.27} height={11.2} fill={tone} />)}
     <rect x="36.4" y="16.8" width="2.8" height="11.2" fill="#cfa53a"/>
   </>
 );

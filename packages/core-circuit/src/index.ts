@@ -18,6 +18,8 @@ export type LedColor = keyof typeof LED_COLORS;
 export type Led = { id: string; kind: 'led'; anode: Point; cathode: Point; color?: LedColor };
 export const ledColor = (p: Led): LedColor => p.color ?? 'red';
 export type Resistor = { id: string; kind: 'resistor'; a: Point; b: Point; ohms: number };
+/** 220 → «220 Ω»; 1000 → «1 kΩ». */
+export const ohmsText = (ohms: number) => (ohms >= 1000 ? `${String(ohms / 1000).replace('.', ',')} kΩ` : `${ohms} Ω`);
 /** Botón de cuatro patas, montado sobre el canal central. `at`: su pata de arriba a la izquierda, siempre en la fila e. */
 export type Button = { id: string; kind: 'button'; at: Point };
 /** Potenciómetro: tres patas seguidas. La de en medio es la que mueve la perilla. */
@@ -47,7 +49,7 @@ export type LedIssueCode =
 /** De las demás piezas: se explican igual en todas las lecciones. */
 export type PartIssueCode =
   | 'button-short' | 'pot-short' | 'over-voltage' | 'power-reversed' | 'no-power' | 'no-signal'
-  | 'part-wrong-pin' | 'button-no-ground' | 'sonar-swapped';
+  | 'part-wrong-pin' | 'button-no-ground' | 'sonar-swapped' | 'weak-echo';
 export type IssueCode = LedIssueCode | PartIssueCode;
 export type Issue = { code: IssueCode; part?: string; pin?: string; expectedPin?: string; /** De un sensor, qué pata. */ leg?: 'TRIG' | 'ECHO' | 'DATA' };
 /** En qué pin espera el programa a cada pieza. */
@@ -73,6 +75,8 @@ export type Analysis = {
   complete: boolean;
 };
 
+/** Desde qué parte de su voltaje lee un pin que está en alto. */
+export const READS_HIGH = 0.6;
 export const LED_FORWARD_V = 2;
 /** Con menos de esto, a 5 V pasan más de los 20 mA habituales de un LED. A 3,3 V sobra margen. */
 export const MIN_SAFE_OHMS = 150;
@@ -360,10 +364,11 @@ function placement(c: Circuit, uses: Uses, board: BoardId, nets: Nets, paths: Le
     }
     if (p.kind === 'sonar' && uses.trig && uses.echo) {
       if (on(t[1], uses.echo) && on(t[2], uses.trig)) return [{ code: 'sonar-swapped', part: p.id, pin: uses.echo, expectedPin: uses.trig }];
-      if (!isPowered(c, p, board, nets) || !wired(t[1]) || !wired(t[2])) return null;
       // Con una placa de 3,3 V, ECHO llega a su pin a través de resistencias.
       const heard = routes(nets.of(t[2]), nets.of(`${board}.${uses.echo}`), c.parts, nets).length > 0;
-      return [...wrong(p.id, t[1], uses.trig, 'TRIG'), ...(heard ? [] : wrong(p.id, t[2], uses.echo, 'ECHO'))];
+      if (!isPowered(c, p, board, nets) || !wired(t[1]) || (!heard && !wired(t[2]))) return null;
+      const arrives = heard ? new Grid(c, board, { leds: false }).solve({}, [{ at: t[2], ...ECHO }])(`${board}.${uses.echo}`) ?? 0 : 0;
+      return [...wrong(p.id, t[1], uses.trig, 'TRIG'), ...(!heard ? wrong(p.id, t[2], uses.echo, 'ECHO') : arrives < BOARDS[board].volts * READS_HIGH ? [{ code: 'weak-echo' as const, part: p.id, pin: uses.echo }] : [])];
     }
     if (p.kind === 'dht' && uses.data) return isPowered(c, p, board, nets) && wired(t[1]) ? wrong(p.id, t[1], uses.data, 'DATA') : null;
     if (p.kind === 'servo' && uses.servo) return isPowered(c, p, board, nets) && wired(t[2]) ? wrong(p.id, t[2], uses.servo) : null;

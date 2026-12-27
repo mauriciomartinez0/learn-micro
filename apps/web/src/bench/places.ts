@@ -1,6 +1,6 @@
 import { parsePin, type BoardId } from '@learn-micro/core-circuit';
 import type { XY } from '../lib/progress';
-import { HEADER_BOTTOM, HEADER_TOP, PICO, PINS, PITCH } from './points.ts';
+import { ESP32, HEADER_BOTTOM, HEADER_TOP, PICO, PINS, PITCH } from './points.ts';
 
 /** Lo que se puede señalar de una placa al explorarla. `top` es su altura en 3D. */
 export type Place = { id: string; x: number; y: number; w: number; h: number; top: number };
@@ -21,16 +21,24 @@ const PICO_PLACES: Place[] = [
   place('rp2040', 589.8, 184, 40.6, 40.6, 16), place('flash', 596.8, 248.4, 25.2, 14, 17), place('swd', 591.9, 339.4, 36.4, 8.4, 11),
   ...PINS.pico.map((p) => place(p.id, p.x === PICO.left ? p.x - 7 - NAME : p.x - 7, p.y - PITCH / 2, NAME + 14, PITCH, 24)),
 ];
+/** En el ESP32 también van a los lados, y son más cortos. */
+const SHORT = 34;
+const ESP32_PLACES: Place[] = [
+  place('usb', -13.4, 272.6, 44.8, 40.6, 24), place('esp32', -35.8, 64, 89.6, 99.4, 26), place('antenna', -40, 24.8, 98, 39.2, 13),
+  place('led-d2', 37.4, 189, 11.8, 9, 14), place('led-power', -32.6, 189, 11.8, 9, 14), place('usbserial', -7.8, 178.8, 33.6, 33.6, 16),
+  place('reset', -37.2, 262.8, 21, 21, 23), place('boot', 34.2, 262.8, 21, 21, 23),
+  ...PINS.esp32.map((p) => place(p.id, p.x === ESP32.left ? p.x - 7 - SHORT : p.x - 7, p.y - PITCH / 2, SHORT + 14, PITCH, 24)),
+];
 /** Lo de debajo: se señala donde no hay nada más. */
-const UNDER: Partial<Record<BoardId, Place[]>> = { uno: [place('pcb', 181, 344, 378, 294, 24)], pico: [place('pcb', PICO.x, PICO.y, PICO.w, PICO.h, 10)] };
+const UNDER: Record<BoardId, Place[]> = { esp32: [place('pcb', ESP32.x, ESP32.y, ESP32.w, ESP32.h, 10)], uno: [place('pcb', 181, 344, 378, 294, 24)], pico: [place('pcb', PICO.x, PICO.y, PICO.w, PICO.h, 10)] };
 
-const PLACES: Partial<Record<BoardId, Place[]>> = { uno: UNO, pico: PICO_PLACES };
-export const placesOf = (board: BoardId) => PLACES[board] ?? [];
-export const placeOf = (board: BoardId, id: string) => [...placesOf(board), ...(UNDER[board] ?? [])].find((p) => p.id === id);
+const PLACES: Record<BoardId, Place[]> = { uno: UNO, esp32: ESP32_PLACES, pico: PICO_PLACES };
+export const placesOf = (board: BoardId) => PLACES[board];
+export const placeOf = (board: BoardId, id: string) => [...placesOf(board), ...UNDER[board]].find((p) => p.id === id);
 const gap = (b: Place, p: XY) => Math.hypot(Math.max(b.x - p.x, 0, p.x - b.x - b.w), Math.max(b.y - p.y, 0, p.y - b.y - b.h));
 /** Qué hay en ese punto. Lo pequeño se acierta aunque se toque a `reach` de distancia. */
 export function placeAt(board: BoardId, p: XY, reach = 5): string | null {
   const near = placesOf(board).map((b) => ({ b, d: gap(b, p) })).filter(({ d }) => d <= reach).sort((m, n) => m.d - n.d);
-  return near[0]?.b.id ?? UNDER[board]?.find((b) => gap(b, p) === 0)?.id ?? null;
+  return near[0]?.b.id ?? UNDER[board].find((b) => gap(b, p) === 0)?.id ?? null;
 }
 export const isPin = (id: string) => !!parsePin(id);

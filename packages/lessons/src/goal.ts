@@ -1,7 +1,7 @@
 import { FIRST_CONTROL, glow, humidityOf, type Analysis, type BoardId, type LedColor, type Controls, type Point } from '@learn-micro/core-circuit';
 
 /** Qué tiene que verse en el circuito, con el programa corriendo, para dar la lección por terminada. */
-export type Goal = 'lamp' | 'blink' | 'lights' | 'button' | 'knob' | 'distance' | 'servo' | 'air';
+export type Goal = 'lamp' | 'blink' | 'lights' | 'button' | 'toggle' | 'knob' | 'distance' | 'servo' | 'air' | 'alarm';
 export type GoalText = {
   /** El circuito está listo y falta ejecutar. */
   ready: string;
@@ -15,10 +15,12 @@ const GOALS: Record<Goal, GoalText> = {
   blink: { ready: 'Ahora toca Ejecutar y mira cómo parpadea el LED.', title: 'Mira el LED un momento', body: 'Espera a que encienda y se apague, y vuelve a comprobar.', hands: false },
   lights: { ready: 'Ahora toca Ejecutar y mira el orden de las luces.', title: 'Mira el semáforo un momento', body: 'Debe pasar por rojo, verde y amarillo, uno a la vez. Luego vuelve a comprobar.', hands: false },
   button: { ready: 'Ahora toca Ejecutar y pulsa el botón del protoboard.', title: 'Pulsa el botón', body: 'Mantenlo pulsado y el LED enciende. Suéltalo y se apaga.', hands: true },
+  toggle: { ready: 'Ahora toca Ejecutar y pulsa el botón del protoboard.', title: 'Pulsa el botón dos veces', body: 'Con el primer toque, el LED enciende y se queda encendido. Con el segundo se apaga.', hands: true },
   knob: { ready: 'Ahora toca Ejecutar y gira la perilla.', title: 'Gira la perilla', body: 'Llévala de un tope al otro: el LED pasa de apagado a todo su brillo.', hands: true },
   distance: { ready: 'Ahora toca Ejecutar y cambia la distancia del objeto.', title: 'Mueve el objeto', body: 'Toca el sensor y mueve la barra. {Pantalla} debe mostrar la misma distancia.', hands: true },
   servo: { ready: 'Ahora toca Ejecutar y mira cómo gira el servo.', title: 'Mira el servo un momento', body: 'Espera a que llegue a 180 grados y vuelva a 0, y comprueba otra vez.', hands: false },
   air: { ready: 'Ahora toca Ejecutar y cambia la temperatura y la humedad.', title: 'Cambia el aire', body: 'Toca el sensor y mueve las dos barras. A los dos segundos, {pantalla} debe mostrar los mismos valores.', hands: true },
+  alarm: { ready: 'Ahora toca Ejecutar y sube la temperatura.', title: 'Prueba la alarma', body: 'Toca el sensor y sube la temperatura hasta que encienda {luz}. Luego bájala para que se apague.', hands: true },
 };
 /** Cómo se llaman en cada placa su propia luz y el sitio donde sale lo que escribe el programa. */
 const WORDS: Record<BoardId, { luz: string; pantalla: string; Pantalla: string }> = {
@@ -53,10 +55,10 @@ export function observe({ paths, used, lights }: Pick<Analysis, 'paths' | 'used'
   };
 }
 
-/** Cuánto se ha visto ya del objetivo. `mark` recuerda el primer extremo, o la distancia o la temperatura que había al empezar; `mark2`, la humedad, o el lado al que estaba la perilla. */
+/** Cuánto se ha visto ya del objetivo. `mark` recuerda el primer extremo, o la distancia o la temperatura que había al empezar (en la alarma, al encender); `mark2`, la humedad, o el lado al que estaba la perilla. */
 export type Seen = { stage: number; mark?: number; mark2?: number };
 export const UNSEEN: Seen = { stage: 0 };
-const LAST: Record<Goal, number> = { lamp: 2, blink: 2, lights: 3, button: 3, knob: 2, distance: 2, servo: 2, air: 2 };
+const LAST: Record<Goal, number> = { lamp: 2, blink: 2, lights: 3, button: 3, toggle: 4, knob: 2, distance: 2, servo: 2, air: 2, alarm: 2 };
 /** Un semáforo pasa del rojo al verde, y avisa con el amarillo antes de volver al rojo. */
 const TURNS: LedColor[] = ['red', 'green', 'yellow'];
 export const reached = (goal: Goal, seen: Seen) => seen.stage >= LAST[goal];
@@ -77,6 +79,7 @@ export function watch(goal: Goal, seen: Seen, now: Now): Seen {
       return stage && on !== TURNS[stage - 1] ? { stage: on === TURNS[0] ? 1 : 0 } : seen;
     }
     case 'button': return next([now.pressed, now.led > 0, !now.pressed && !now.led][stage]);
+    case 'toggle': return next([now.pressed, !now.pressed && now.led > 0, now.pressed, !now.pressed && !now.led][stage]);
     case 'knob': {
       // Los dos extremos del brillo, cada uno con la perilla hacia un lado: al arrancar, el LED también está apagado y no cuenta.
       const end = now.led <= 0.1 ? 0 : now.led >= 0.9 ? 1 : null;
@@ -92,6 +95,8 @@ export function watch(goal: Goal, seen: Seen, now: Now): Seen {
       const shown = (value: number) => now.reads.some((r) => Math.abs(r - value) <= 0.5);
       return next(shown(now.celsius) && shown(now.humidity) && Math.abs(now.celsius - mark!) >= 3 && Math.abs(now.humidity - seen.mark2!) >= 3);
     }
+    // Enciende con el calor, y se apaga al bajar la temperatura.
+    case 'alarm': return next(stage ? !now.lamp && now.celsius < mark! : now.lamp, now.celsius);
     case 'servo': return next(stage ? now.angle <= 10 : now.angle >= 170);
   }
 }

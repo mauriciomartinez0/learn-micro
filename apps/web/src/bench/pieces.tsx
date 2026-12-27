@@ -3,6 +3,7 @@ import { isGround, ledColor, Nets, parsePin, supplyVolts, terminals, type BoardI
 import { ButtonArt, Esp32BoardArt, PicoArt, ProtoArt, UnoArt } from '../art/art';
 import { LED_ART } from '../art/led';
 import type { Bench, BenchWire, XY } from '../lib/progress';
+import { bands } from '../art/resistor';
 import { ESP32, HEADER_BOTTOM, HEADER_TOP, HOLES, PICO, PINS, PITCH, POT, SIDE, SWEEP, isFlipped, knobAt, pinLabel, sideOf, spot, type Spot } from './points';
 
 export const Protoboard = memo(() => (
@@ -112,9 +113,7 @@ function Resistor({ part }: { part: Extract<Part, { kind: 'resistor' }> }) {
     <g transform={`translate(${(a.x + b.x) / 2} ${(a.y + b.y) / 2}) rotate(${angle})`}>
       <path d={`M${-half} 0H${half}`} stroke="#8d989c" strokeWidth={2.5} />
       <rect x={-20} y={-6} width={40} height={12} rx={5} fill="#e5cfa0" />
-      <rect x={-15} y={-6} width={4} height={12} fill="#d32f2f" />
-      <rect x={-7} y={-6} width={4} height={12} fill="#d32f2f" />
-      <rect x={1} y={-6} width={4} height={12} fill="#7a4a21" />
+      {bands(part.ohms).tones.map((tone, i) => <rect key={i} x={-15 + i * 8} y={-6} width={4} height={12} fill={tone} />)}
       <rect x={10} y={-6} width={4} height={12} fill="#cfa53a" />
     </g>
   );

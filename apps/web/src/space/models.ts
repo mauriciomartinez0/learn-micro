@@ -6,6 +6,7 @@ import {
 import { ledColor, parsePin, terminals, type BoardId, type Button, type Dht, type Part, type Point, type Pot, type Servo, type Sonar } from '@learn-micro/core-circuit';
 import { LED_ART } from '../art/led';
 import type { BenchWire } from '../lib/progress';
+import { bands } from '../art/resistor';
 import { ESP32, HOLES, PICO, PINS, PITCH, POT, SIDE, SWEEP, knobAt, pinLabel, spot } from '../bench/points';
 import { servoSide, wireRole } from '../bench/pieces';
 import type { Place } from '../bench/places';
@@ -305,7 +306,7 @@ function buildEsp32(prints: Prints): Board {
   const l = lambert('#2d5f86', { emissive: new Color('#000') });
   group.add(named('led-power', plate(35.4, 167, 11.8, 9, 3, '#dfe5e7', 0), box(x + 36.4, z + 168, 9.8, 7, top + 3, 1.2, power, 0)),
     named('led-d2', plate(105.4, 167, 11.8, 9, 3, '#dfe5e7', 0), box(x + 106.4, z + 168, 9.8, 7, top + 3, 1.2, l, 0)));
-  return { group, lamps: { l }, frame: { x: [-112, 478], z: [22, 314], top: 125 } };
+  return { group, lamps: { l }, frame: { x: [-112, 478], z: [22, 314], top: 125 }, alone: { x: [x - 38, x + w + 50], z: [z - 8, z + h + 4], top: 30 } };
 }
 export const BUILD: Record<BoardId, (prints: Prints) => Board> = { uno: buildUno, esp32: buildEsp32, pico: buildPico };
 const MOUNTS = [[545, 540], [545, 456], [258, 358]] as const;
@@ -392,7 +393,8 @@ function buildResistor(part: Extract<Part, { kind: 'resistor' }>) {
   const core = new Mesh(new CapsuleGeometry(5.4, 26, 6, 18), beige);
   core.castShadow = true;
   body.add(core, ...[-13, 13].map((v) => { const s = new Mesh(new SphereGeometry(6.6, 16, 12), beige); s.scale.y = 0.85; s.castShadow = true; return place(s, 0, v, 0); }));
-  for (const [v, c, r] of [[-12.5, '#d32f2f', 6.9], [-5, '#d32f2f', 5.7], [2, '#7a4a21', 5.7], [12, '#cfa53a', 6.9]] as const) body.add(place(new Mesh(new CylinderGeometry(r, r, 3.4, 18), lambert(c)), 0, v, 0));
+  const [first, second, zeros] = bands(part.ohms).tones;
+  for (const [v, c, r] of [[-12.5, first, 6.9], [-5, second, 5.7], [2, zeros, 5.7], [12, '#cfa53a', 6.9]] as const) body.add(place(new Mesh(new CylinderGeometry(r, r, 3.4, 18), lambert(c)), 0, v, 0));
   body.position.copy(mid);
   body.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), dir);
   const zone = target(new CapsuleGeometry(10, a.distanceTo(b) - 16, 4, 8));

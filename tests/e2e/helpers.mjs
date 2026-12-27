@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
 import { preview } from 'vite';
 import { firstLeg, spot } from '../../apps/web/src/bench/points.ts';
-import { LED_COLORS } from '../../packages/core-circuit/src/index.ts';
+import { LED_COLORS, ohmsText } from '../../packages/core-circuit/src/index.ts';
 import { itemsOf } from '../../packages/lessons/src/index.ts';
 
 const SHOTS = process.env.SHOTS;
@@ -93,8 +93,8 @@ export const slide = (page, value, nth = 0) => page.$$eval('.item-menu input[typ
 }, String(value), nth);
 /** El menú de la pieza elegida se ve entero y no tapa el interruptor 2D/3D. */
 export const menuFits = (page) => page.evaluate(() => {
-  const [m, c, s] = ['.item-menu', '.canvas', '.view-switch'].map((q) => document.querySelector(q).getBoundingClientRect());
-  return m.left >= c.left && m.right <= c.right && m.top >= c.top && m.bottom <= c.bottom && !(m.left < s.right && m.right > s.left && m.top < s.bottom && m.bottom > s.top);
+  const [m, c, ...others] = ['.item-menu', '.canvas', '.view-switch', '.zoom'].map((q) => document.querySelector(q).getBoundingClientRect());
+  return m.left >= c.left && m.right <= c.right && m.top >= c.top && m.bottom <= c.bottom && others.every((s) => !(m.left < s.right && m.right > s.left && m.top < s.bottom && m.bottom > s.top));
 });
 
 /** Arma la lección paso a paso, arrastrando, y comprueba que cada paso se marca. */
@@ -107,7 +107,7 @@ export async function build(v, lesson) {
       const p = lesson.solution.parts.find((x) => x.id === id);
       const w = lesson.solution.wires.find((x) => x.id === id);
       if (p) {
-        const name = p.color ? `LED ${LED_COLORS[p.color]}` : NAME[p.kind];
+        const name = p.color ? `LED ${LED_COLORS[p.color]}` : p.kind === 'resistor' && p.ohms !== 220 ? `Resist. ${ohmsText(p.ohms)}` : NAME[p.kind];
         const tile = await page.evaluateHandle((n) => { const b = [...document.querySelectorAll('.part')].find((b) => b.innerText.trim() === n); b.scrollIntoView({ inline: 'nearest' }); return b; }, name);
         const b = await tile.boundingBox();
         await drag({ x: b.x + b.width / 2, y: b.y + b.height / 2 }, await where(firstLeg(p)));

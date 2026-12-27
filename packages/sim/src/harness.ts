@@ -1,11 +1,11 @@
-import { BOARDS, ECHO, FIRST_CONTROL, gpioNumber, Grid, humidityOf, isGpio, isModule, isPowered, Nets, parsePin, terminals, type BoardId, type Circuit, type Controls, type Dht, type Drive, type Point, type Servo, type Sonar } from '@learn-micro/core-circuit';
+import { BOARDS, ECHO, FIRST_CONTROL, gpioNumber, Grid, humidityOf, isGpio, isModule, isPowered, Nets, parsePin, READS_HIGH, terminals, type BoardId, type Circuit, type Controls, type Dht, type Drive, type Point, type Servo, type Sonar } from '@learn-micro/core-circuit';
 import type { Machine } from './machine.ts';
 
 /** Resistencia de un pin de salida. */
 const OUT_OHMS = 25;
 /** Por debajo de la primera parte se lee bajo; por encima de la segunda, alto; en medio, lo que se leía antes. */
 const LOW = 0.3;
-const HIGH = 0.6;
+const HIGH = READS_HIGH;
 /** Un botón se queda pulsado al menos esto: un clic muy corto también cuenta. */
 const MIN_PRESS_MS = 30;
 /** Velocidad del SG90 sin carga: 60 grados en 0,12 s. */

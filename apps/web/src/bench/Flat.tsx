@@ -4,7 +4,7 @@ import { Icon } from '../art/icons';
 import type { Bench, BenchWire, XY } from '../lib/progress';
 import { InfoCard } from './InfoCard';
 import { placeAt, placeOf, type Place } from './places';
-import { PICO, spot } from './points';
+import { ESP32, PICO, spot } from './points';
 import { BoardView, PartView, PinTags, Protoboard, WireTag, WireView, partBox, tagShifts, pendingPath, plugBox, wirePoints, wireRole, type Now } from './pieces';
 import type { Drag, Zone } from './useBench';
 import { ItemMenu, menuRoom, menuSpot, NARROW, type ViewProps } from './Canvas';
@@ -18,7 +18,7 @@ const FRAMES: Record<BoardId, { x: number; y: number; w: number; h: number }> = 
 };
 
 /** Al explorar no hay protoboard: la placa se ve más grande. */
-const ALONE: Partial<typeof FRAMES> = { uno: { x: 352, y: 494, w: 444, h: 304 }, pico: { x: PICO.x + PICO.w / 2 + 12, y: 212, w: 236, h: 300 } };
+const ALONE: typeof FRAMES = { uno: { x: 352, y: 494, w: 444, h: 304 }, esp32: { x: ESP32.x + ESP32.w / 2, y: 165, w: 222, h: 300 }, pico: { x: PICO.x + PICO.w / 2 + 12, y: 212, w: 236, h: 300 } };
 /** Lo que se deja libre al explorar: arriba los botones de la vista, abajo lo que pide el paso. */
 const CLEAR = { top: 60, bottom: 72 };
 
@@ -36,7 +36,7 @@ function frameFor(board: BoardId, { parts, wires }: Bench) {
 export function Flat({ b, lit, lamps, danger, guide, tour }: ViewProps) {
   const { bench, wires, drag, selected, sel, selWire, tool, wireFrom } = b;
   const alone = !!tour;
-  const frame = useMemo(() => (alone && ALONE[b.board]) || frameFor(b.board, { parts: bench.parts, wires }), [b.board, bench, wires, alone]);
+  const frame = useMemo(() => (alone ? ALONE[b.board] : frameFor(b.board, { parts: bench.parts, wires })), [b.board, bench, wires, alone]);
   const tall = Math.max(0, ...bench.parts.filter((p) => p.kind === 'sonar' || p.kind === 'dht').map((p) => menuRoom(p) + 4));
   const peeks = bench.parts.some((p) => p.kind === 'led' && partBox(p).y < 60);
   const Board = BoardView[b.board];
@@ -51,7 +51,9 @@ export function Flat({ b, lit, lamps, danger, guide, tour }: ViewProps) {
     if (alone) {
       const room = h - CLEAR.top - CLEAR.bottom;
       const k = Math.min(1.5, w / frame.w, room / frame.h);
-      setView({ k, x: w / 2 - frame.x * k, y: CLEAR.top + room / 2 - frame.y * k });
+      // En el móvil, el ESP32 se corre a la izquierda: el zoom taparía los primeros pines de la derecha.
+      const left = w < NARROW && b.board === 'esp32' ? Math.min((w - frame.w * k) / 2, 40) : 0;
+      setView({ k, x: w / 2 - left - frame.x * k, y: CLEAR.top + room / 2 - frame.y * k });
       return;
     }
     // El sensor llega hasta el borde: se deja una franja arriba para su menú y el interruptor 2D/3D.

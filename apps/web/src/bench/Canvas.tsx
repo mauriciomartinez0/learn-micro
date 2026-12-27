@@ -145,6 +145,8 @@ export const NARROW = 600;
 export function menuSpot(p: Part, x: number, y: number, w: number) {
   const half = menuHalf(p);
   const top = Math.max(menuRoom(p) + 4, y);
-  const beside = w >= NARROW && top - menuRoom(p) < 72;
-  return { left: Math.min(w - half - (beside ? 64 : 0), Math.max(half + (beside ? 134 : 0), x)), top };
+  const wide = w >= NARROW;
+  const beside = wide && top - menuRoom(p) < 72;
+  // El zoom baja más que el interruptor, y en 3D todavía más: a su lado siempre se deja libre.
+  return { left: Math.min(w - half - (wide ? 64 : 0), Math.max(half + (beside ? 134 : 0), x)), top };
 }
