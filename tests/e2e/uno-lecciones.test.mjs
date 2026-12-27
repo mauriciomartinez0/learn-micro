@@ -1,57 +1,12 @@
 // Lecciones 03 a 08 del Uno: se arman con el ratón siguiendo sus pasos, se usan y se terminan. Uso: npm run test:e2e
 import { describe, it as test } from 'node:test';
 import assert from 'node:assert/strict';
-import { firstLeg, knobAt, spot } from '../../apps/web/src/bench/points.ts';
-import { LED_COLORS, terminals } from '../../packages/core-circuit/src/index.ts';
-import { itemsOf, uno03, uno04, uno05, uno06, uno07, uno08 } from '../../packages/lessons/src/index.ts';
-import { on, open as visit, seed, stored, to3d, useBrowser } from './helpers.mjs';
+import { knobAt, spot } from '../../apps/web/src/bench/points.ts';
+import { terminals } from '../../packages/core-circuit/src/index.ts';
+import { uno03, uno04, uno05, uno06, uno07, uno08 } from '../../packages/lessons/src/index.ts';
+import { build, finish, menuFits, on, open as visit, part, seed, seeded, slide, stored, to3d, useBrowser } from './helpers.mjs';
 
 useBrowser();
-const NAME = { led: 'LED', resistor: 'Resistencia', button: 'Botón', pot: 'Potenciómetro', sonar: 'HC-SR04', servo: 'Servo SG90', dht: 'DHT11' };
-const seeded = (lesson, change = {}, code) => ({
-  version: 1, done: [], code: code ? { [lesson.id]: code } : {},
-  benches: { [lesson.id]: { parts: lesson.solution.parts, wires: lesson.solution.wires.map((w, i) => ({ ...w, tone: i, ...change[w.id] })) } },
-});
-const part = (lesson, kind) => lesson.solution.parts.find((p) => p.kind === kind);
-/** Barra de la pieza elegida. */
-const slide = (page, value, nth = 0) => page.$$eval('.item-menu input[type=range]', (els, v, i) => {
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(els[i], v);
-  els[i].dispatchEvent(new Event('input', { bubbles: true }));
-}, String(value), nth);
-/** El menú de la pieza elegida se ve entero y no tapa el interruptor 2D/3D. */
-const menuFits = (page) => page.evaluate(() => {
-  const [m, c, s] = ['.item-menu', '.canvas', '.view-switch'].map((q) => document.querySelector(q).getBoundingClientRect());
-  return m.left >= c.left && m.right <= c.right && m.top >= c.top && m.bottom <= c.bottom && !(m.left < s.right && m.right > s.left && m.top < s.bottom && m.bottom > s.top);
-});
-
-/** Arma la lección paso a paso, arrastrando, y comprueba que cada paso se marca. */
-async function build(v, lesson) {
-  const { page, at, drag, done, settled } = v;
-  const where = async (p) => { const s = spot(p); return at(s.x, s.y); };
-  for (const [i, step] of lesson.steps.slice(0, -1).entries()) {
-    for (const id of itemsOf(step)) {
-      assert.equal(await done(), i, `${lesson.id}: el paso ${i + 1} no se marca antes de tiempo`);
-      const p = lesson.solution.parts.find((x) => x.id === id);
-      const w = lesson.solution.wires.find((x) => x.id === id);
-      if (p) {
-        const name = p.color ? `LED ${LED_COLORS[p.color]}` : NAME[p.kind];
-        const tile = await page.evaluateHandle((n) => { const b = [...document.querySelectorAll('.part')].find((b) => b.innerText.trim() === n); b.scrollIntoView({ inline: 'nearest' }); return b; }, name);
-        const b = await tile.boundingBox();
-        await drag({ x: b.x + b.width / 2, y: b.y + b.height / 2 }, await where(firstLeg(p)));
-      } else await drag(await where(w.from), await where(w.to));
-      await settled();
-    }
-    assert.equal(await done(), i + 1, `${lesson.id}, paso ${i + 1}: ${lesson.steps[i].text}`);
-  }
-}
-async function finish(v, lesson) {
-  await v.waitText('¡Circuito correcto!', 9000);
-  await v.button('Comprobar');
-  await v.waitText(`¡Lección ${lesson.number} completada!`);
-  await v.waitText('1 de 8 completadas');
-  assert.deepEqual((await stored(v.page)).done, [lesson.id]);
-}
-
 describe('Lecciones del Uno', { concurrency: 3 }, () => {
 test('03: semáforo con tres LED, en orden', async (t) => {
   const v = await visit(t, 'uno-03', 1440, 900);
@@ -133,6 +88,8 @@ test('05: perilla y brillo', async (t) => {
   const c = knobAt(part(uno05, 'pot'));
   await drag(await at(c.x, c.y - 14), await at(c.x + 12, c.y + 14));
   await page.waitForFunction(() => [...document.querySelectorAll('.output p')].at(-1)?.innerText.endsWith('255'), { timeout: 5000 });
+  // Un instante en el tope, como haría una persona.
+  await new Promise((r) => setTimeout(r, 200));
   await shot('l5-brillo');
   await drag(await at(c.x + 14, c.y), await at(c.x - 14, c.y - 6));
   await drag(await at(c.x - 14, c.y - 6), await at(c.x - 12, c.y + 14));

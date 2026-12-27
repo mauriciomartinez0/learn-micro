@@ -184,13 +184,13 @@ export function useBench({ board, start, pose, bench, onChange, onUndo, tool, se
     }
     const handle = name?.split(':');
     if (handle && selected) {
-      const wire = bench.wires.find((w) => w.id === selected);
+      const wire = wires.find((w) => w.id === selected);
       if (handle[0] === 'leg') setDrag({ kind: 'leg', id: selected, leg: handle[1] as 'a' | 'b', preview: null, moved: false });
       else if (handle[0] === 'end') setDrag({ kind: 'end', id: selected, end: handle[1] as 'from' | 'to', ...at, moved: false });
       else if (wire) setDrag({ kind: 'bend', id: selected, points: path ?? wirePoints(wire), at: Number(handle[1]), start: grab, moved: false });
       return true;
     }
-    const wire = bench.wires.find((w) => w.id === id);
+    const wire = wires.find((w) => w.id === id);
     // Si un cable tapa un agujero libre, gana el agujero solo cuando se apunta a su centro.
     const onHole = near && !used.has(near.id) && Math.hypot(near.x - at.x, near.y - at.y) < 5;
     if (wire && (wire.id === selected || !onHole)) {

@@ -1,5 +1,5 @@
 import type { BoardId } from '@learn-micro/core-circuit';
-import { esp3202, pico02, uno01, uno02, uno03, uno04, uno05, uno06, uno07, uno08, type Lesson } from '@learn-micro/lessons';
+import { esp3202, pico01, pico02, pico03, pico04, pico05, pico06, uno01, uno02, uno03, uno04, uno05, uno06, uno07, uno08, type Lesson } from '@learn-micro/lessons';
 import type { Program } from '@learn-micro/sim';
 import holaCode from '@learn-micro/lessons/uno-01/hola.ino?raw';
 import unoCode from '@learn-micro/lessons/uno-02/parpadeo.ino?raw';
@@ -19,7 +19,12 @@ import servoHex from '@learn-micro/lessons/uno-07/servo.hex?url';
 import climaHex from '@learn-micro/lessons/uno-08/clima.hex?url';
 import espCode from '@learn-micro/lessons/esp32-02/parpadeo_esp32.ino?raw';
 import espBin from '@learn-micro/lessons/esp32-02/parpadeo_esp32.bin?url';
-import picoCode from '@learn-micro/lessons/pico-02/main.py?raw';
+import picoHola from '@learn-micro/lessons/pico-01/main.py?raw';
+import picoParpadeo from '@learn-micro/lessons/pico-02/main.py?raw';
+import picoBoton from '@learn-micro/lessons/pico-03/main.py?raw';
+import picoBrillo from '@learn-micro/lessons/pico-04/main.py?raw';
+import picoServo from '@learn-micro/lessons/pico-05/main.py?raw';
+import picoClima from '@learn-micro/lessons/pico-06/main.py?raw';
 
 /** Lección con su programa inicial. `ready` lo da ya compilado; la Pico no lo necesita: ejecuta el código tal cual. */
 export type Entry = { lesson: Lesson; original: string; ready?: () => Promise<Program> };
@@ -40,7 +45,12 @@ export const LESSONS: Record<string, Entry> = {
   'uno-07': { lesson: uno07, original: servoCode, ready: text(servoHex) },
   'uno-08': { lesson: uno08, original: climaCode, ready: text(climaHex) },
   'esp32-02': { lesson: esp3202, original: espCode, ready: once(espBin) },
-  'pico-02': { lesson: pico02, original: picoCode },
+  'pico-01': { lesson: pico01, original: picoHola },
+  'pico-02': { lesson: pico02, original: picoParpadeo },
+  'pico-03': { lesson: pico03, original: picoBoton },
+  'pico-04': { lesson: pico04, original: picoBrillo },
+  'pico-05': { lesson: pico05, original: picoServo },
+  'pico-06': { lesson: pico06, original: picoClima },
 };
 
 /** Dirección de la lección que sigue en la misma ruta, si ya existe. */

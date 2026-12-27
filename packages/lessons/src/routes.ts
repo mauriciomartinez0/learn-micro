@@ -32,7 +32,9 @@ export const ROUTES: Route[] = [
   },
   {
     id: 'pico', channel: 'CH3', name: 'Raspberry Pi Pico', tagline: 'Programa la placa con Python', board: 'pico', total: 6,
-    lessons: [{ title: 'Conoce tu placa', detail: 'Pines, 3,3 V y USB' }, { title: 'LED en GP15 con MicroPython', detail: 'LED · resistencia 220 Ω' }],
+    lessons: [{ title: 'Conoce tu placa', detail: 'Pines, 3,3 V y USB' }, { title: 'LED en GP15 con MicroPython', detail: 'LED · resistencia 220 Ω' },
+      { title: 'Botón que enciende', detail: 'Botón · LED' }, { title: 'Perilla y brillo', detail: 'Potenciómetro · LED' },
+      { title: 'Mueve un servo', detail: 'Servo SG90' }, { title: 'Temperatura y humedad', detail: 'DHT11' }],
   },
   { id: 'robot', channel: 'CH4', name: 'Robótica', tagline: '', total: 5, lessons: [] },
 ];

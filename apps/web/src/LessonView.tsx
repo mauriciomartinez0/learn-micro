@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { analyze, glow, isDangerous, isUnfinished, type Controls } from '@learn-micro/core-circuit';
-import { doneSteps, floatingHelp, GOALS, helpFor, isWired, itemsOf, missing, observe, reached, ROUTES, UNSEEN, watch } from '@learn-micro/lessons';
+import { doneSteps, floatingHelp, goalText, helpFor, isWired, itemsOf, missing, observe, reached, ROUTES, UNSEEN, watch } from '@learn-micro/lessons';
 import { Icon, type IconName } from './art/icons';
 import { Canvas } from './bench/Canvas';
 import { dressed, wireRole } from './bench/pieces';
@@ -30,7 +30,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   const ui = BOARD_UI[lesson.board];
   const RUN_STEP = lesson.steps.length - 1;
   const route = ROUTES.find((r) => lesson.id.startsWith(`${r.id}-`))!;
-  const goal = GOALS[lesson.goal];
+  const goal = goalText(lesson.goal, lesson.board);
   /** Las piezas nuevas salen orientadas como en la lección. */
   const pose = useMemo(() => poseOf(lesson.solution.parts), []);
   const [past, setPast] = useState<Bench[]>([]);
@@ -168,10 +168,9 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   else if (finished) notice = { tone: 'ok', title: `¡Lección ${lesson.number} completada!`, body: lesson.success.done, next: nextLesson(lesson.id) };
   else if (floating && wired) notice = { tone: 'hint', ...floatingHelp(lesson.board, floating) };
   else if (running && wired && achieved) notice = { tone: 'ok', title: tour ? '¡Tu programa funciona!' : '¡Circuito correcto!', body: lesson.success.running };
+  else if (running && wired && sim.ended && (checked || goal.hands)) notice = { tone: 'hint', title: 'El programa ya terminó', body: 'Hizo sus órdenes una vez y paró. Revisa que lo que debe repetirse esté dentro de «while True:».' };
   else if (checked && wired) {
-    notice = running && sim.ended
-      ? { tone: 'hint', title: 'El programa ya terminó', body: 'El LED debe encender y apagarse varias veces. Revisa que esas órdenes estén dentro de «while True:».' }
-      : running
+    notice = running
       ? { tone: 'hint', title: goal.title, body: goal.body }
       : { tone: 'hint', title: tour ? 'Ya conoces la placa' : 'El circuito está bien', body: goal.ready };
   } else if (running && !sim.loading && wired && goal.hands) notice = { tone: 'hint', title: goal.title, body: goal.body };

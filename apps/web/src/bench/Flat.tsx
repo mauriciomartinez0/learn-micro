@@ -4,7 +4,7 @@ import { Icon } from '../art/icons';
 import type { Bench, BenchWire, XY } from '../lib/progress';
 import { InfoCard } from './InfoCard';
 import { placeAt, placeOf, type Place } from './places';
-import { spot } from './points';
+import { PICO, spot } from './points';
 import { BoardView, PartView, PinTags, Protoboard, WireTag, WireView, partBox, tagShifts, pendingPath, plugBox, wirePoints, wireRole, type Now } from './pieces';
 import type { Drag, Zone } from './useBench';
 import { ItemMenu, menuRoom, menuSpot, NARROW, type ViewProps } from './Canvas';
@@ -18,7 +18,7 @@ const FRAMES: Record<BoardId, { x: number; y: number; w: number; h: number }> = 
 };
 
 /** Al explorar no hay protoboard: la placa se ve más grande. */
-const ALONE: Partial<typeof FRAMES> = { uno: { x: 352, y: 494, w: 444, h: 304 } };
+const ALONE: Partial<typeof FRAMES> = { uno: { x: 352, y: 494, w: 444, h: 304 }, pico: { x: PICO.x + PICO.w / 2 + 12, y: 212, w: 236, h: 300 } };
 /** Lo que se deja libre al explorar: arriba los botones de la vista, abajo lo que pide el paso. */
 const CLEAR = { top: 60, bottom: 72 };
 
@@ -36,7 +36,7 @@ function frameFor(board: BoardId, { parts, wires }: Bench) {
 export function Flat({ b, lit, lamps, danger, guide, tour }: ViewProps) {
   const { bench, wires, drag, selected, sel, selWire, tool, wireFrom } = b;
   const alone = !!tour;
-  const frame = useMemo(() => (alone && ALONE[b.board]) || frameFor(b.board, bench), [b.board, bench, alone]);
+  const frame = useMemo(() => (alone && ALONE[b.board]) || frameFor(b.board, { parts: bench.parts, wires }), [b.board, bench, wires, alone]);
   const tall = Math.max(0, ...bench.parts.filter((p) => p.kind === 'sonar' || p.kind === 'dht').map((p) => menuRoom(p) + 4));
   const peeks = bench.parts.some((p) => p.kind === 'led' && partBox(p).y < 60);
   const Board = BoardView[b.board];
@@ -58,8 +58,11 @@ export function Flat({ b, lit, lamps, danger, guide, tour }: ViewProps) {
     // Un LED alto solo la necesita en el móvil, donde el interruptor queda encima del protoboard.
     const band = w < NARROW ? (tall || peeks ? 68 : 0) : tall;
     const k = Math.min(1, w / frame.w, (h - band) / frame.h);
-    setView({ k, x: w / 2 - frame.x * k, y: Math.max(band, (h - frame.h * k) / 2) - (frame.y - frame.h / 2) * k });
-  }, [frame, alone, tall, peeks]);
+    const spare = h - frame.h * k;
+    // En el móvil, el zoom cae sobre los pines de arriba de la Pico: si hay sitio, todo baja un poco.
+    const clear = w < NARROW && b.board === 'pico' ? Math.min(spare, 146 - (PICO.y - frame.y + frame.h / 2) * k) : 0;
+    setView({ k, x: w / 2 - frame.x * k, y: Math.max(band, spare / 2, clear) - (frame.y - frame.h / 2) * k });
+  }, [frame, alone, tall, peeks, b.board]);
   useLayoutEffect(() => {
     const el = box.current!;
     const ro = new ResizeObserver(() => {

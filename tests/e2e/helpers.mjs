@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
 import { preview } from 'vite';
+import { firstLeg, spot } from '../../apps/web/src/bench/points.ts';
+import { LED_COLORS } from '../../packages/core-circuit/src/index.ts';
+import { itemsOf } from '../../packages/lessons/src/index.ts';
 
 const SHOTS = process.env.SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
@@ -75,3 +78,50 @@ export const to3d = async (page, button) => { await button('3D'); await still(pa
 export const still = (page) => page.waitForFunction(() => document.querySelector('.space')?.toScreen?.('bb.a1'), { timeout: 20000 });
 export const on = (page, p) => page.evaluate((p) => document.querySelector('.space').toScreen(p), p);
 export const card = (page, text) => page.waitForFunction((t) => document.querySelector('.info-card')?.innerText.includes(t), { timeout: 5000 }, text);
+
+const NAME = { led: 'LED', resistor: 'Resistencia', button: 'Botón', pot: 'Potenciómetro', sonar: 'HC-SR04', servo: 'Servo SG90', dht: 'DHT11' };
+/** Un progreso con la lección ya armada. `change` cambia algunos cables. */
+export const seeded = (lesson, change = {}, code) => ({
+  version: 1, done: [], code: code ? { [lesson.id]: code } : {},
+  benches: { [lesson.id]: { parts: lesson.solution.parts, wires: lesson.solution.wires.map((w, i) => ({ ...w, tone: i, ...change[w.id] })) } },
+});
+export const part = (lesson, kind) => lesson.solution.parts.find((p) => p.kind === kind);
+/** Barra de la pieza elegida. */
+export const slide = (page, value, nth = 0) => page.$$eval('.item-menu input[type=range]', (els, v, i) => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(els[i], v);
+  els[i].dispatchEvent(new Event('input', { bubbles: true }));
+}, String(value), nth);
+/** El menú de la pieza elegida se ve entero y no tapa el interruptor 2D/3D. */
+export const menuFits = (page) => page.evaluate(() => {
+  const [m, c, s] = ['.item-menu', '.canvas', '.view-switch'].map((q) => document.querySelector(q).getBoundingClientRect());
+  return m.left >= c.left && m.right <= c.right && m.top >= c.top && m.bottom <= c.bottom && !(m.left < s.right && m.right > s.left && m.top < s.bottom && m.bottom > s.top);
+});
+
+/** Arma la lección paso a paso, arrastrando, y comprueba que cada paso se marca. */
+export async function build(v, lesson) {
+  const { page, at, drag, done, settled } = v;
+  const where = async (p) => { const s = spot(p); return at(s.x, s.y); };
+  for (const [i, step] of lesson.steps.slice(0, -1).entries()) {
+    for (const id of itemsOf(step)) {
+      assert.equal(await done(), i, `${lesson.id}: el paso ${i + 1} no se marca antes de tiempo`);
+      const p = lesson.solution.parts.find((x) => x.id === id);
+      const w = lesson.solution.wires.find((x) => x.id === id);
+      if (p) {
+        const name = p.color ? `LED ${LED_COLORS[p.color]}` : NAME[p.kind];
+        const tile = await page.evaluateHandle((n) => { const b = [...document.querySelectorAll('.part')].find((b) => b.innerText.trim() === n); b.scrollIntoView({ inline: 'nearest' }); return b; }, name);
+        const b = await tile.boundingBox();
+        await drag({ x: b.x + b.width / 2, y: b.y + b.height / 2 }, await where(firstLeg(p)));
+      } else await drag(await where(w.from), await where(w.to));
+      await settled();
+    }
+    assert.equal(await done(), i + 1, `${lesson.id}, paso ${i + 1}: ${lesson.steps[i].text}`);
+  }
+}
+/** `total`: cuántas lecciones tiene la ruta. */
+export async function finish(v, lesson, total = 8) {
+  await v.waitText('¡Circuito correcto!', 9000);
+  await v.button('Comprobar');
+  await v.waitText(`¡Lección ${lesson.number} completada!`);
+  await v.waitText(`1 de ${total} completadas`);
+  assert.deepEqual((await stored(v.page)).done, [lesson.id]);
+}

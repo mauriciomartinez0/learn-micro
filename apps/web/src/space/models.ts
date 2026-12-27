@@ -222,7 +222,8 @@ function sideHeaders(board: keyof typeof SIDE, prints: Prints, top: number): Obj
     });
     const floor = noRay(new Mesh(new PlaneGeometry(44, long), new MeshBasicMaterial({ map: names, transparent: true, depthWrite: false })));
     floor.rotation.x = -Math.PI / 2;
-    parts.push(place(floor, left ? b.x - 5 - 22 : b.x + b.w + 5 + 22, 0.8, pins[0].y - 7 + long / 2));
+    // A la derecha van más lejos: vistas en ángulo, la regleta les taparía la primera letra.
+    parts.push(place(floor, left ? b.x - 5 - 22 : b.x + b.w + 17 + 22, 0.8, pins[0].y - 7 + long / 2));
   }
   return parts;
 }
@@ -261,7 +262,7 @@ function buildPico(prints: Prints): Board {
   group.add(named('swd', ...[44.1, 58.1, 72.1].map((px) => tube(x + px, z + 271.6, 4.4, top - 1, 2, GOLD, 20))));
   const l = lambert('#5d8a43', { emissive: new Color('#000') });
   group.add(named('led-gp25', plate(24.5, 15.4, 7.7, 5.6, 4, '#d5e6c8', 0), box(x + 25.4, z + 16, 5.9, 4.4, top + 4, 0.8, l, 0)));
-  return { group, lamps: { l }, frame: { x: [212, 712], z: [66, 356], top: 125 } };
+  return { group, lamps: { l }, frame: { x: [212, 712], z: [66, 356], top: 125 }, alone: { x: [x - 48, x + w + 60], z: [z - 8, z + h + 4], top: 30 } };
 }
 function buildEsp32(prints: Prints): Board {
   const { x, y: z, w, h } = ESP32;

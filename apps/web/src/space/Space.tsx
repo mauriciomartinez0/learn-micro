@@ -249,13 +249,13 @@ export default function Space({ b, lit, lamps, danger, guide, tour, theme, isHig
     if (drag || b.tool || b.wireFrom) { b.dragTo(point(e)); return; }
     if (e.pointerType === 'touch') return;
     putCard(mouse.current.x, mouse.current.y);
-    // Una búsqueda por cuadro es suficiente.
-    const { clientX, clientY } = e;
+    // Una búsqueda por cuadro es suficiente, y con el cursor donde esté entonces: en un equipo lento ya puede ir por otro lado.
     if (!(e.target instanceof HTMLCanvasElement)) { setTip(null); return; }
     queued.current ||= requestAnimationFrame(() => {
       queued.current = 0;
       if (!stage.current || fingers.current.size) return;
-      const hit = stage.current.hit({ clientX, clientY });
+      const r = host.current!.getBoundingClientRect();
+      const hit = stage.current.hit({ clientX: r.left + mouse.current.x, clientY: r.top + mouse.current.y });
       const next = describe(hit);
       setTip((t) => (t?.key === next?.key ? t : next));
       const pushes = b.running && bench.parts.some((p) => p.id === hit?.item && p.kind === 'button');

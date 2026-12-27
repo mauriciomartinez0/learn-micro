@@ -75,7 +75,7 @@ test('03: rojo, verde y amarillo, uno a la vez', () => {
   assert.deepEqual(p.lines, ['Rojo', 'Verde', 'Amarillo']);
   assert.deepEqual([13, 12, 11].map((n) => p.uno.output(n)), [false, true, false]);
   // El orden importa, y dos luces a la vez no cuentan.
-  const see = (...turns: string[]) => turns.reduce((s, t) => watch('lights', s, { lamp: false, led: 0, pressed: false, cm: 0, read: null, angle: 0, celsius: 24, humidity: 60, reads: [], lights: t.split('+').filter(Boolean) as LedColor[] }), UNSEEN);
+  const see = (...turns: string[]) => turns.reduce((s, t) => watch('lights', s, { lamp: false, led: 0, pressed: false, turn: 0.5, cm: 0, read: null, angle: 0, celsius: 24, humidity: 60, reads: [], lights: t.split('+').filter(Boolean) as LedColor[] }), UNSEEN);
   assert.ok(reached('lights', see('red', '', 'green', 'green', 'yellow')));
   assert.ok(reached('lights', see('yellow', 'red', 'red+yellow', 'green', 'yellow')), 'vale empezar por otra luz');
   assert.ok(!reached('lights', see('red', 'yellow', 'green', 'red', 'yellow', 'green')));
@@ -125,6 +125,12 @@ test('05: el brillo sigue a la perilla de tope a tope', () => {
   p.set('perilla', 0);
   assert.equal(p.run(400), true);
   assert.equal(p.lines.at(-1), '0');
+  // Si la perilla ya estaba en un tope al ejecutar, vale igual: basta con llevarla al otro.
+  const again = play(uno05);
+  again.set('perilla', 1);
+  assert.equal(again.run(400), false);
+  again.set('perilla', 0);
+  assert.equal(again.run(400), true);
 });
 test('06: el monitor muestra la distancia de verdad', () => {
   const p = play(uno06);

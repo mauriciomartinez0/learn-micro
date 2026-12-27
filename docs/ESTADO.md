@@ -33,6 +33,13 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 - Para probar la página publicada: `SITE=https://learn-micro.up.railway.app node --test tests/e2e/uno-lecciones.test.mjs`. Fallan solo las que necesitan compilador o cortar el servidor.
 - `node tools/licencias.mjs` junta las licencias en `apps/web/public/licencias.txt` (enlace en Ajustes). Repetirlo al cambiar dependencias.
 
+**Lecciones 01 y 03 a 06 de la Pico (2026-12-26), en `fase-2`:** con la 02, están las seis de la Pico, en 2D y 3D. Los temas de la 03 a la 06 y sus montajes los propuso Claude; en Penpot solo estaban las dos primeras.
+- 01 «Conoce tu placa» (se explora, como la del Uno), 03 botón (`if`), 04 perilla y brillo (ADC y PWM), 05 servo (`def` y `for`), 06 DHT11 (`import` y `try`). Cada una enseña algo más de Python.
+- La 03 y la 04 montan el LED igual que la 02 y comparten sus avisos (`PICO_LED` en `led-help.ts`). El servo va a VBUS (5 V); la perilla y el DHT11, a 3V3: con VBUS no se ejecuta y se explica.
+- `pico.test.ts` corre cada programa con MicroPython y su circuito. Los textos de los objetivos dicen «consola» o «monitor serial» según la placa (`goalText`).
+- El objetivo de la perilla pide los dos extremos del brillo, cada uno con la perilla hacia su lado: al arrancar, el LED también está apagado.
+- Con la placa al lado, los cables de un sensor bajan por el protoboard: por arriba quedaban detrás de él.
+
 **Lección 08 del Uno (2026-12-26), en `fase-2`:** «Temperatura y humedad», con el DHT11, en 2D y 3D. Con ella están las ocho del Uno. Sensor en las columnas 8 a 11, DATA en el pin 2. Se completa al cambiar las dos medidas y verlas en el monitor (en una línea o en dos).
 - La temperatura (0 a 50 °C) y la humedad (20 a 90 %) se eligen en el menú del sensor. Montaje propuesto por Claude; el dibujo del sensor sale de Penpot.
 - El DHT11 funciona en las tres placas (`sim/src/dht.ts`): responde bit a bit a la librería DHT de Adafruit y al módulo `dht` de MicroPython. Uno por circuito.
@@ -43,7 +50,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 
 **Lección 01 del Uno (2026-12-26), en `fase-2`:** «Conoce tu placa», en 2D y 3D. No se arma nada: se buscan siete partes de la placa (USB, cerebro, 5V, GND, pin 13, un pin analógico y el LED «L») y se ejecuta el primer programa, que saluda por el monitor y hace parpadear el LED «L». Es una propuesta de Claude: Penpot solo trae el título y «Pines, alimentación y USB · 15 min».
 - Un paso puede pedir encontrar una parte (`finds`). Pasar por encima explica qué es; solo cuenta tocarla. Con ratón, dedo o teclado (flechas y Enter).
-- Una lección con `finds` muestra la placa sola, más grande, sin protoboard ni cajón de piezas. `bench/useTour.ts` es la lógica y `bench/places.ts` dice dónde está cada parte: para la 01 del ESP32 y la Pico hay que añadir ahí su placa, su encuadre en `Flat.tsx` (`ALONE`) y en `space/models.ts` (`alone`).
+- Una lección con `finds` muestra la placa sola, más grande, sin protoboard ni cajón de piezas. `bench/useTour.ts` es la lógica y `bench/places.ts` dice dónde está cada parte: para la 01 del ESP32 hay que añadir ahí su placa (el Uno y la Pico ya están), su encuadre en `Flat.tsx` (`ALONE`) y en `space/models.ts` (`alone`).
 - Lo encontrado se guarda en el progreso (`found`). Los archivos exportados antes siguen sirviendo.
 - El LED de la placa tiene ahora un resplandor al encender, en 2D (Uno) y en 3D (las tres placas).
 
@@ -84,7 +91,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 **Lección 02 del Uno (fase 1):** `apps/web`, con `packages/{core-circuit,sim,lessons}`. `npm install`, `npm run dev`.
 - Cablear con ratón, dedo o teclado; ejecutar; monitor serial en los dos sentidos; error sin resistencia y otros ocho.
 - Escritorio, 1366x640, móvil y tema oscuro. El circuito y el avance se guardan en `localStorage`.
-- `npm test`: reglas eléctricas, motor y lección. `npm run test:e2e`: 7 recorridos de la lección 01 del Uno, 16 de la 02, 12 de las 03 a 08, 7 del ESP32, 7 de la Pico y 5 de las piezas en Chrome, y 15 pruebas de los dos compiladores (antes, `npm run compiler` y `npm run compiler -- esp32`). Van de dos en dos archivos: con más, el equipo se satura y fallan por tiempo.
+- `npm test`: reglas eléctricas, motor y lección. `npm run test:e2e`: 7 recorridos de la lección 01 del Uno, 16 de la 02, 12 de las 03 a 08, 7 del ESP32, 7 de la 02 de la Pico, 10 de sus demás lecciones y 5 de las piezas en Chrome, y 15 pruebas de los dos compiladores (antes, `npm run compiler` y `npm run compiler -- esp32`). Van de dos en dos archivos: con más, el equipo se satura y fallan por tiempo.
 - `tools/compile-sketches.sh` recompila los `.ino` (usa las imágenes de los dos compiladores).
 - Se usan workspaces de npm, no pnpm: pnpm no está instalado.
 - Falta la prueba de aceptación de la fase 1: que un estudiante la termine sin ayuda.
@@ -111,12 +118,12 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 
 **Falta para desplegar el compilador:** decidir dónde. El proxy que se ponga delante debe mantener abiertas las conexiones (`keepAlive`, como en `apps/web/vite.config.ts`): si no, con el equipo cargado falla parte de las peticiones. Necesita un sitio con Docker donde el proxy y los dos compiladores compartan una carpeta (los sockets); el del ESP32 pide 1,5 GB de memoria y 3 procesadores para ir a este ritmo.
 
-**Limitaciones a propósito:** están las ocho lecciones del Uno, y del ESP32 y la Pico solo la 02; no hay página de inicio ni biblioteca de componentes, así que no se enlazan. En la Pico no se probó guardar archivos, `machine.Timer` ni el segundo núcleo.
+**Limitaciones a propósito:** están las ocho lecciones del Uno y las seis de la Pico, y del ESP32 solo la 02; no hay página de inicio ni biblioteca de componentes, así que no se enlazan. En la Pico no se probó guardar archivos, `machine.Timer` ni el segundo núcleo.
 
 **Repositorio:** github.com/mauriciomartinez0/learn-micro (ramas `main` y `fase-2`; esta última tiene lo más reciente). **GitHub lo muestra como público** (visto el 2026-12-25), aunque aquí constaba como privado: el usuario debe decidir.
 
 ## Próximos pasos
-1. Seguir con las fases 3 a 5 de `PLAN.md` (de la 3 ya están las rutas, las piezas y las ocho lecciones del Uno): faltan casi todas las del ESP32 y la Pico.
+1. Seguir con las fases 3 a 5 de `PLAN.md` (de la 3 ya están las rutas, las piezas, las ocho lecciones del Uno y las seis de la Pico): faltan cinco del ESP32.
 2. Decidir dónde desplegar los compiladores (el del ESP32 necesita más disco y procesador).
 
 No hacer público el repositorio sin que el usuario lo pida.

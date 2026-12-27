@@ -1,4 +1,4 @@
-import { FIRST_CONTROL, glow, humidityOf, type Analysis, type LedColor, type Controls, type Point } from '@learn-micro/core-circuit';
+import { FIRST_CONTROL, glow, humidityOf, type Analysis, type BoardId, type LedColor, type Controls, type Point } from '@learn-micro/core-circuit';
 
 /** Qué tiene que verse en el circuito, con el programa corriendo, para dar la lección por terminada. */
 export type Goal = 'lamp' | 'blink' | 'lights' | 'button' | 'knob' | 'distance' | 'servo' | 'air';
@@ -10,19 +10,30 @@ export type GoalText = {
   /** Pide usar una pieza: se dice sin esperar a que se toque Comprobar. */
   hands: boolean;
 };
-export const GOALS: Record<Goal, GoalText> = {
-  lamp: { ready: 'Ahora toca Ejecutar y mira el LED «L».', title: 'Mira el LED «L» un momento', body: 'Espera a que encienda y se apague, y vuelve a comprobar.', hands: false },
+const GOALS: Record<Goal, GoalText> = {
+  lamp: { ready: 'Ahora toca Ejecutar y mira {luz}.', title: 'Mira {luz} un momento', body: 'Espera a que encienda y se apague, y vuelve a comprobar.', hands: false },
   blink: { ready: 'Ahora toca Ejecutar y mira cómo parpadea el LED.', title: 'Mira el LED un momento', body: 'Espera a que encienda y se apague, y vuelve a comprobar.', hands: false },
   lights: { ready: 'Ahora toca Ejecutar y mira el orden de las luces.', title: 'Mira el semáforo un momento', body: 'Debe pasar por rojo, verde y amarillo, uno a la vez. Luego vuelve a comprobar.', hands: false },
   button: { ready: 'Ahora toca Ejecutar y pulsa el botón del protoboard.', title: 'Pulsa el botón', body: 'Mantenlo pulsado y el LED enciende. Suéltalo y se apaga.', hands: true },
   knob: { ready: 'Ahora toca Ejecutar y gira la perilla.', title: 'Gira la perilla', body: 'Llévala de un tope al otro: el LED pasa de apagado a todo su brillo.', hands: true },
-  distance: { ready: 'Ahora toca Ejecutar y cambia la distancia del objeto.', title: 'Mueve el objeto', body: 'Toca el sensor y mueve la barra. El monitor serial debe mostrar la misma distancia.', hands: true },
+  distance: { ready: 'Ahora toca Ejecutar y cambia la distancia del objeto.', title: 'Mueve el objeto', body: 'Toca el sensor y mueve la barra. {Pantalla} debe mostrar la misma distancia.', hands: true },
   servo: { ready: 'Ahora toca Ejecutar y mira cómo gira el servo.', title: 'Mira el servo un momento', body: 'Espera a que llegue a 180 grados y vuelva a 0, y comprueba otra vez.', hands: false },
-  air: { ready: 'Ahora toca Ejecutar y cambia la temperatura y la humedad.', title: 'Cambia el aire', body: 'Toca el sensor y mueve las dos barras. A los dos segundos, el monitor serial debe mostrar los mismos valores.', hands: true },
+  air: { ready: 'Ahora toca Ejecutar y cambia la temperatura y la humedad.', title: 'Cambia el aire', body: 'Toca el sensor y mueve las dos barras. A los dos segundos, {pantalla} debe mostrar los mismos valores.', hands: true },
 };
+/** Cómo se llaman en cada placa su propia luz y el sitio donde sale lo que escribe el programa. */
+const WORDS: Record<BoardId, { luz: string; pantalla: string; Pantalla: string }> = {
+  uno: { luz: 'el LED «L»', pantalla: 'el monitor serial', Pantalla: 'El monitor serial' },
+  esp32: { luz: 'el LED azul', pantalla: 'el monitor serial', Pantalla: 'El monitor serial' },
+  pico: { luz: 'el LED de la placa', pantalla: 'la consola', Pantalla: 'La consola' },
+};
+export function goalText(goal: Goal, board: BoardId): GoalText {
+  const fill = (s: string) => s.replace(/\{(\w+)\}/g, (_, w: keyof (typeof WORDS)[BoardId]) => WORDS[board][w]);
+  const { ready, title, body, hands } = GOALS[goal];
+  return { ready: fill(ready), title: fill(title), body: fill(body), hands };
+}
 
 /** Lo que se ve en este momento. */
-export type Now = { /** El LED que trae la placa. */ lamp: boolean; led: number; /** Colores encendidos, cuando cada uno tiene su pin. */ lights: LedColor[]; pressed: boolean; cm: number; read: number | null; angle: number; /** Lo que hay alrededor del DHT11. */ celsius: number; humidity: number; /** Todos los números de las últimas líneas del monitor. */ reads: number[] };
+export type Now = { /** El LED que trae la placa. */ lamp: boolean; led: number; /** Colores encendidos, cuando cada uno tiene su pin. */ lights: LedColor[]; pressed: boolean; /** Posición de la perilla, de 0 a 1. */ turn: number; cm: number; read: number | null; angle: number; /** Lo que hay alrededor del DHT11. */ celsius: number; humidity: number; /** Todos los números de las últimas líneas del monitor. */ reads: number[] };
 type Live = { controls: Controls; angles: Record<string, number>; /** Últimas líneas del monitor serial. */ lines: string[]; /** ¿Está encendido el LED de la placa? */ lamp: boolean; /** Qué parte del tiempo está en alto un pin. */ power: (source: Point) => number };
 export function observe({ paths, used, lights }: Pick<Analysis, 'paths' | 'used' | 'lights'>, { controls, angles, lines, lamp, power }: Live): Now {
   const numbers = (line = '') => (line.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => Number(n.replace(',', '.')));
@@ -31,6 +42,7 @@ export function observe({ paths, used, lights }: Pick<Analysis, 'paths' | 'used'
     led: used.led ? glow(paths, used.led, controls, power) : 0,
     lights: (Object.keys(lights) as LedColor[]).filter((c) => glow(paths, lights[c]!, controls, power) > 0.1),
     pressed: !!used.button && !!controls[used.button],
+    turn: (used.pot === undefined ? undefined : controls[used.pot]) ?? FIRST_CONTROL.pot!,
     cm: (used.sonar && controls[used.sonar]) || FIRST_CONTROL.sonar!,
     read: numbers(lines.at(-1)).at(-1) ?? null,
     angle: used.servo ? angles[used.servo] ?? 0 : 0,
@@ -41,7 +53,7 @@ export function observe({ paths, used, lights }: Pick<Analysis, 'paths' | 'used'
   };
 }
 
-/** Cuánto se ha visto ya del objetivo. `mark` recuerda el primer extremo, o la distancia o la temperatura que había al empezar; `mark2`, la humedad. */
+/** Cuánto se ha visto ya del objetivo. `mark` recuerda el primer extremo, o la distancia o la temperatura que había al empezar; `mark2`, la humedad, o el lado al que estaba la perilla. */
 export type Seen = { stage: number; mark?: number; mark2?: number };
 export const UNSEEN: Seen = { stage: 0 };
 const LAST: Record<Goal, number> = { lamp: 2, blink: 2, lights: 3, button: 3, knob: 2, distance: 2, servo: 2, air: 2 };
@@ -66,8 +78,13 @@ export function watch(goal: Goal, seen: Seen, now: Now): Seen {
     }
     case 'button': return next([now.pressed, now.led > 0, !now.pressed && !now.led][stage]);
     case 'knob': {
+      // Los dos extremos del brillo, cada uno con la perilla hacia un lado: al arrancar, el LED también está apagado y no cuenta.
       const end = now.led <= 0.1 ? 0 : now.led >= 0.9 ? 1 : null;
-      return next(end !== null && end !== mark, end ?? undefined);
+      const side = now.turn < 0.35 ? 0 : now.turn > 0.65 ? 1 : null;
+      if (end === null || side === null) return seen;
+      // El LED tarda un instante en seguir a la perilla: mientras no cambie, se espera.
+      if (stage && end === mark) return seen;
+      return stage && side !== seen.mark2 ? { stage: 2 } : { stage: 1, mark: end, mark2: side };
     }
     case 'distance': return next(mark === undefined || (now.read !== null && Math.abs(now.read - now.cm) <= 1 + now.cm * 0.02 && Math.abs(now.cm - mark) >= 5), now.cm);
     case 'air': {

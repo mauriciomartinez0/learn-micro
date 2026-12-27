@@ -265,12 +265,18 @@ export const wireRole = (w: { from: Point; to: Point; role?: Role }): Role => {
   const ends = [w.from, w.to];
   return ends.some(isGround) ? 'gnd' : ends.some((p) => supplyVolts(p) !== null) ? 'vcc' : 'signal';
 };
-/** Un cable entre dos agujeros toma el color de lo que lleva: negro si está unido a GND, rojo si está unido a la corriente. */
-export function dressed(bench: Bench): (BenchWire & { role?: Role })[] {
+type Dressed = BenchWire & { role?: Role; /** Su agujero está justo debajo de un sensor. */ low?: boolean };
+/**
+ * Un cable entre dos agujeros toma el color de lo que lleva: negro si está unido a GND, rojo si está unido a la corriente.
+ * El que llega a la pata de un sensor sale hacia abajo: por arriba quedaría escondido detrás de él.
+ */
+export function dressed(bench: Bench): Dressed[] {
   const nets = new Nets(bench);
+  const sensors = bench.parts.filter((p) => p.kind === 'sonar' || p.kind === 'dht').map(partBox);
+  const under = (p: Point) => { const { x, y } = spot(p); return !parsePin(p) && sensors.some((s) => x >= s.x && x <= s.x + s.w && y > s.y); };
   const joined = (p: Point, is: (q: Point) => boolean) => [...nets.points].some((q) => is(q) && nets.same(p, q));
   return bench.wires.map((w) => {
-    if (parsePin(w.from) || parsePin(w.to)) return w;
+    if (parsePin(w.from) || parsePin(w.to)) return under(w.from) || under(w.to) ? { ...w, low: true } : w;
     const role = joined(w.from, isGround) ? 'gnd' : joined(w.from, (q) => supplyVolts(q) !== null) ? 'vcc' : null;
     return role ? { ...w, role } : w;
   });
@@ -283,7 +289,7 @@ const PATHS = {
   pico: { near: PICO.left, gap: [484, 491, 498, 505, 512, 519], beyond: 722, out: 8, below: PICO.y + PICO.h + 19, under: 282, above: 60 },
 };
 /** Con la placa al lado: un cable sale del agujero hacia arriba o abajo y entra al pin de costado, sin cruzar la placa. */
-function sideBends(a: Spot, b: Spot, n: number): XY[] {
+function sideBends(a: Spot, b: Spot, n: number, low = false): XY[] {
   const isPin = (s: Spot) => !!parsePin(s.id);
   const path = PATHS[parsePin((isPin(a) ? a : b).id)!.board as keyof typeof PATHS];
   const below = path.below + n * 7;
@@ -293,11 +299,11 @@ function sideBends(a: Spot, b: Spot, n: number): XY[] {
       : [{ x: lane(a), y: a.y }, { x: lane(a), y: below }, { x: lane(b), y: below }, { x: lane(b), y: b.y }];
   }
   const [hole, pin] = isPin(a) ? [b, a] : [a, b];
-  const up = hole.y < 160;
+  const up = hole.y < 160 && !low;
   const near = pin.x === path.near;
   const y = up ? (near ? 60 : path.above) - n * 7 : near ? path.under + n * 7 : below;
   // Si el pin queda por encima o por debajo del protoboard, basta con un doblez.
-  const direct = near && (up || hole.y < 200 ? pin.y < 72 : pin.y > 282);
+  const direct = near && (up || (hole.y < 200 && !low) ? pin.y < 72 : pin.y > 282);
   const bends = direct ? [{ x: hole.x, y: pin.y }] : [{ x: hole.x, y }, { x: lane(pin), y }, { x: lane(pin), y: pin.y }];
   return hole === a ? bends : bends.reverse();
 }
@@ -327,12 +333,12 @@ export const pendingPath = (board: BoardId, from: Spot, to: XY) => {
 };
 
 /** Todos los puntos del cable, de `from` a `to`. */
-export function wirePoints(w: BenchWire): XY[] {
+export function wirePoints(w: Dressed): XY[] {
   const a = spot(w.from);
   const b = spot(w.to);
   const role = wireRole(w);
   const auto = () => ([a, b].some((s) => sideOf(s.id))
-    ? sideBends(a, b, role === 'gnd' ? 0 : role === 'vcc' ? 1 : 2 + (w.tone % 4))
+    ? sideBends(a, b, role === 'gnd' ? 0 : role === 'vcc' ? 1 : 2 + (w.tone % 4), w.low)
     : autoBends(a, b, role === 'gnd' ? 301 : LANES[w.tone % LANES.length]));
   return [a, ...(w.bends ?? auto()), b].map(({ x, y }) => ({ x, y }));
 }
