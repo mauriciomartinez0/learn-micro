@@ -29,7 +29,8 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 **Publicado (2026-12-26): https://learn-micro.up.railway.app**, en Railway, proyecto `learn-micro` (a petición del usuario).
 - Es solo la página: `apps/web/Dockerfile` la compila y Caddy la sirve (`apps/web/Caddyfile`: cabeceras de seguridad y caché). Uso de memoria en reposo: 12 MB; límites de 0,5 GB y 1 procesador.
 - **Los compiladores no están publicados.** Todas las lecciones funcionan con su programa; si se cambia el código del Uno o del ESP32, allí no se compila y se avisa. La Pico sí funciona completa. Motivo: ejecutan código de cualquiera, Railway no permite dejarlos sin red como aquí, y gastarían más que el plan.
-- Subir a GitHub no publica. Para publicar, desde la raíz: `railway up --project <id> --environment production --service learn-micro --detach`, y comprobar que queda en SUCCESS con `railway deployment list`. El Dockerfile y la comprobación de salud están puestos en el servicio; `railway.json` está en desuso y no se usa.
+- **Subir a la rama `fase-2` de GitHub publica sola** (desde 2026-12-26, a petición del usuario): Railway construye cada commit y cambia la página cuando la versión nueva responde; si falla, sigue la anterior. No espera a las pruebas: correrlas antes de subir. Si se pasa a `main`, hay que cambiar la rama en el servicio. El Dockerfile y la comprobación de salud están puestos en el servicio; `railway.json` está en desuso y no se usa.
+- Base de datos (cuentas, seguimiento de profesores): el usuario la deja para más adelante. Hoy el avance vive en el navegador.
 - Para probar la página publicada: `SITE=https://learn-micro.up.railway.app node --test tests/e2e/uno-lecciones.test.mjs`. Fallan solo las que necesitan compilador o cortar el servidor.
 - `node tools/licencias.mjs` junta las licencias en `apps/web/public/licencias.txt` (enlace en Ajustes). Repetirlo al cambiar dependencias.
 
