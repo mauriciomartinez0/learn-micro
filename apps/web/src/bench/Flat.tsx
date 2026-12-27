@@ -210,7 +210,7 @@ export function Flat({ b, lit, lamps, danger, guide, tour }: ViewProps) {
         </g>
       </svg>
       {anchor && !drag?.moved && (
-        <ItemMenu b={b} style={menuSpot(sel, (anchor.x + anchor.w / 2) * view.k + view.x, anchor.y * view.k + view.y, size.w)} />
+        <ItemMenu b={b} style={menuSpot(b, sel, (anchor.x + anchor.w / 2) * view.k + view.x, anchor.y * view.k + view.y, size.w)} />
       )}
       {about && place && <InfoCard info={about} solved={tour!.solved(place.id)} ref={card} />}
       <div className="zoom" role="group" aria-label="Zoom del tapete">

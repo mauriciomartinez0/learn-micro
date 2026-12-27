@@ -1,5 +1,5 @@
 import type { BoardId } from '@learn-micro/core-circuit';
-import { esp3201, esp3202, esp3203, esp3204, esp3205, esp3206, pico01, pico02, pico03, pico04, pico05, pico06, uno01, uno02, uno03, uno04, uno05, uno06, uno07, uno08, type Lesson } from '@learn-micro/lessons';
+import { esp3201, esp3202, esp3203, esp3204, esp3205, esp3206, pico01, pico02, pico03, pico04, pico05, pico06, robot01, robot02, uno01, uno02, uno03, uno04, uno05, uno06, uno07, uno08, type Lesson } from '@learn-micro/lessons';
 import type { Program } from '@learn-micro/sim';
 import holaCode from '@learn-micro/lessons/uno-01/hola.ino?raw';
 import unoCode from '@learn-micro/lessons/uno-02/parpadeo.ino?raw';
@@ -35,6 +35,10 @@ import picoBoton from '@learn-micro/lessons/pico-03/main.py?raw';
 import picoBrillo from '@learn-micro/lessons/pico-04/main.py?raw';
 import picoServo from '@learn-micro/lessons/pico-05/main.py?raw';
 import picoClima from '@learn-micro/lessons/pico-06/main.py?raw';
+import reversaCode from '@learn-micro/lessons/robot-01/reversa.ino?raw';
+import barreraCode from '@learn-micro/lessons/robot-02/barrera.ino?raw';
+import reversaHex from '@learn-micro/lessons/robot-01/reversa.hex?url';
+import barreraHex from '@learn-micro/lessons/robot-02/barrera.hex?url';
 
 /** Lección con su programa inicial. `ready` lo da ya compilado; la Pico no lo necesita: ejecuta el código tal cual. */
 export type Entry = { lesson: Lesson; original: string; ready?: () => Promise<Program> };
@@ -66,6 +70,8 @@ export const LESSONS: Record<string, Entry> = {
   'pico-04': { lesson: pico04, original: picoBrillo },
   'pico-05': { lesson: pico05, original: picoServo },
   'pico-06': { lesson: pico06, original: picoClima },
+  'robot-01': { lesson: robot01, original: reversaCode, ready: text(reversaHex) },
+  'robot-02': { lesson: robot02, original: barreraCode, ready: text(barreraHex) },
 };
 
 /** Dirección de la lección que sigue en la misma ruta, si ya existe. */

@@ -79,7 +79,7 @@ export const still = (page) => page.waitForFunction(() => document.querySelector
 export const on = (page, p) => page.evaluate((p) => document.querySelector('.space').toScreen(p), p);
 export const card = (page, text) => page.waitForFunction((t) => document.querySelector('.info-card')?.innerText.includes(t), { timeout: 5000 }, text);
 
-const NAME = { led: 'LED', resistor: 'Resistencia', button: 'Botón', pot: 'Potenciómetro', sonar: 'HC-SR04', servo: 'Servo SG90', dht: 'DHT11' };
+const NAME = { led: 'LED', resistor: 'Resistencia', button: 'Botón', pot: 'Potenciómetro', sonar: 'HC-SR04', servo: 'Servo SG90', dht: 'DHT11', buzzer: 'Zumbador' };
 /** Un progreso con la lección ya armada. `change` cambia algunos cables. */
 export const seeded = (lesson, change = {}, code) => ({
   version: 1, done: [], code: code ? { [lesson.id]: code } : {},
@@ -91,9 +91,9 @@ export const slide = (page, value, nth = 0) => page.$$eval('.item-menu input[typ
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(els[i], v);
   els[i].dispatchEvent(new Event('input', { bubbles: true }));
 }, String(value), nth);
-/** El menú de la pieza elegida se ve entero y no tapa el interruptor 2D/3D. */
+/** El menú de la pieza elegida se ve entero y no tapa los botones del tapete. */
 export const menuFits = (page) => page.evaluate(() => {
-  const [m, c, ...others] = ['.item-menu', '.canvas', '.view-switch', '.zoom'].map((q) => document.querySelector(q).getBoundingClientRect());
+  const [m, c, ...others] = ['.item-menu', '.canvas', '.view-switch', '.zoom', '.sound'].map((q) => document.querySelector(q)).filter(Boolean).map((e) => e.getBoundingClientRect());
   return m.left >= c.left && m.right <= c.right && m.top >= c.top && m.bottom <= c.bottom && others.every((s) => !(m.left < s.right && m.right > s.left && m.top < s.bottom && m.bottom > s.top));
 });
 

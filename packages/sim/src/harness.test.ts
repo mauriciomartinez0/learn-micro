@@ -189,3 +189,22 @@ while True:
     sleep(1)
 `));
 });
+
+test('zumbador: suena con su pin en alto y GND al otro lado, y al revés no', () => {
+  const buzzer: Part = { id: 'z', kind: 'buzzer', at: 'bb.h1' };
+  const hex = read('../../lessons/src/uno-02/parpadeo.hex').toString();
+  const on = (list: [string, string][], more: Part[] = []) => {
+    const r = rig(new Uno(hex), 'uno', { parts: [buzzer, ...more], wires: wires(list) });
+    r.run(2600);
+    return r.h.beeps();
+  };
+  const beeps = on([['uno.13', 'bb.j1'], ['uno.GND1', 'bb.j4']]);
+  assert.deepEqual(beeps.map(([, b]) => b), [true, false, true, false, true].slice(0, beeps.length));
+  assert.ok(beeps.length >= 3, `${beeps.length} cambios`);
+  near(beeps[1][0] - beeps[0][0], 1000, 20, 'lo que dura cada pitido');
+  assert.deepEqual(on([['uno.13', 'bb.j4'], ['uno.GND1', 'bb.j1']]), [], 'al revés');
+  assert.deepEqual(on([['uno.13', 'bb.j1']]), [], 'sin GND');
+  assert.deepEqual(on([['uno.5V', 'bb.j1'], ['uno.GND1', 'bb.j4']]).map(([, b]) => b), [true], 'directo a 5 V suena sin parar');
+  const r: Part = { id: 'r', kind: 'resistor', a: 'bb.a8', b: 'bb.a13', ohms: 220 };
+  assert.ok(on([['uno.13', 'bb.b8'], ['bb.b13', 'bb.j1'], ['uno.GND1', 'bb.j4']], [r]).length >= 3, 'con una resistencia en medio también');
+});

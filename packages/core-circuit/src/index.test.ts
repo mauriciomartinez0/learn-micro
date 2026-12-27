@@ -164,3 +164,23 @@ test('DHT11 en una placa de 3,3 V: con 5 V, DATA la dañaría', () => {
 test('una pieza a medio conectar no tapa los avisos del LED', () => {
   assert.deepEqual(on({ parts: [led, servo], wires: [w('uno.13', 'bb.a10'), w('uno.6', 'bb.b15')] }), ['led-no-ground', 'no-power']);
 });
+
+const buzzer: Part = { id: 'z', kind: 'buzzer', at: 'bb.h13' };
+test('zumbador: la pata larga a su pin y la corta a GND', () => {
+  const uses = { buzzer: '9' };
+  const seen = (wires: Wire[], parts: Part[] = [buzzer]) => analyze({ parts, wires }, uses);
+  const good = [w('uno.9', 'bb.j13'), w('uno.GND2', 'bb.j16')];
+  assert.deepEqual([seen(good).issues, seen(good).used, seen(good).complete], [[], { buzzer: 'z' }, true]);
+  const codes = (wires: Wire[], parts?: Part[]) => seen(wires, parts).issues.map((i) => i.code);
+  assert.deepEqual(codes([w('uno.9', 'bb.j16'), w('uno.GND2', 'bb.j13')]), ['buzzer-reversed']);
+  assert.deepEqual(seen([w('uno.10', 'bb.j13'), good[1]]).issues, [{ code: 'part-wrong-pin', part: 'z', pin: '10', expectedPin: '9' }]);
+  assert.deepEqual(codes(good.slice(0, 1)), ['no-signal']);
+  assert.deepEqual(codes([good[0], w('uno.5V', 'bb.j16')]), ['no-power']);
+  assert.equal(seen(good.slice(0, 1)).complete, false);
+  // Con una resistencia en medio también vale.
+  const guard: Part = { id: 'r', kind: 'resistor', a: 'bb.g8', b: 'bb.g13', ohms: 220 };
+  assert.deepEqual(codes([w('uno.9', 'bb.j8'), good[1]], [buzzer, guard]), []);
+  // No hace de resistencia de un LED.
+  const lamp: Part = { id: 'l', kind: 'led', anode: 'bb.f16', cathode: 'bb.f17' };
+  assert.ok(analyze({ parts: [buzzer, lamp], wires: [w('uno.9', 'bb.j13'), w('uno.GND2', 'bb.j17')] }).issues.some((i) => i.code === 'led-no-source'));
+});

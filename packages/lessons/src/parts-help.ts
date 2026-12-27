@@ -7,10 +7,10 @@ const PINS: Record<BoardId, { five: string; own: string; volts: string; analog: 
   esp32: { five: 'VIN', own: '3V3', volts: '3,3 V', analog: 'D34' },
   pico: { five: 'VBUS', own: '3V3', volts: '3,3 V', analog: 'GP26' },
 };
-const PART_CODES: PartIssueCode[] = ['button-short', 'pot-short', 'over-voltage', 'power-reversed', 'no-power', 'no-signal', 'part-wrong-pin', 'button-no-ground', 'sonar-swapped', 'weak-echo'];
+const PART_CODES: PartIssueCode[] = ['button-short', 'pot-short', 'over-voltage', 'power-reversed', 'no-power', 'no-signal', 'part-wrong-pin', 'button-no-ground', 'sonar-swapped', 'weak-echo', 'buzzer-reversed'];
 export const isPartIssue = (i: Issue): i is Issue & { code: PartIssueCode } => (PART_CODES as string[]).includes(i.code);
 
-/** Explica lo que le pasa a un botón, una perilla, un sensor o un servo. Vale para cualquier lección. */
+/** Explica lo que le pasa a un botón, una perilla, un sensor, un servo o un zumbador. Vale para cualquier lección. */
 export function partHelp(i: Issue & { code: PartIssueCode }, kind: Part['kind'] | undefined, board: BoardId): Help {
   const { five, own, volts, analog } = PINS[board];
   switch (i.code) {
@@ -41,15 +41,16 @@ export function partHelp(i: Issue & { code: PartIssueCode }, kind: Part['kind'] 
     };
     case 'no-power':
       if (kind === 'pot') return { title: 'A la perilla le falta un lado', body: `Para dar un voltaje entre 0 y ${volts}, necesita corriente en una pata de los lados y GND en la otra.`, fix: `Une una con ${own} y la otra con GND.` };
+      if (kind === 'buzzer') return { title: 'Al zumbador le falta GND', body: 'La corriente entra por la pata larga (+), pero no tiene por dónde volver.', fix: 'Une la pata corta con GND.' };
       if (kind === 'dht') return { title: 'Al sensor le falta corriente', body: `Necesita ${volts} y GND para medir.`, fix: `Une VCC, la primera pata, con ${own}. La última va a GND.` };
       return kind === 'servo'
         ? { title: 'Al servo le falta corriente', body: 'Necesita 5 V y GND para moverse.', fix: `Une el cable rojo con ${five} y el café con GND.` }
         : { title: 'Al sensor le falta corriente', body: 'Necesita 5 V y GND para medir.', fix: `Une VCC con ${five}, y su GND con el de la placa.` };
     case 'part-wrong-pin': {
-      const what = kind === 'button' ? 'El botón' : kind === 'pot' ? 'La pata de en medio de la perilla' : kind === 'servo' ? 'La señal del servo' : `La pata ${i.leg} del sensor`;
-      const does = kind === 'servo' ? 'mueve el servo desde' : i.leg === 'TRIG' ? 'da la orden por' : i.leg === 'ECHO' ? 'escucha por' : i.leg === 'DATA' ? 'lee el sensor en' : 'lee';
+      const what = kind === 'button' ? 'El botón' : kind === 'pot' ? 'La pata de en medio de la perilla' : kind === 'servo' ? 'La señal del servo' : kind === 'buzzer' ? 'La pata larga del zumbador' : `La pata ${i.leg} del sensor`;
+      const does = kind === 'servo' ? 'mueve el servo desde' : kind === 'buzzer' ? 'hace sonar' : i.leg === 'TRIG' ? 'da la orden por' : i.leg === 'ECHO' ? 'escucha por' : i.leg === 'DATA' ? 'lee el sensor en' : 'lee';
       return i.pin
-        ? { title: `${i.leg ? i.leg : kind === 'servo' ? 'El servo' : kind === 'pot' ? 'La perilla' : 'El botón'} está en otro pin`, body: `${what} va al pin ${i.pin}, pero el programa ${does} el pin ${i.expectedPin}.`, fix: `Mueve ese cable al pin ${i.expectedPin}.` }
+        ? { title: `${i.leg ? i.leg : kind === 'servo' ? 'El servo' : kind === 'buzzer' ? 'El zumbador' : kind === 'pot' ? 'La perilla' : 'El botón'} está en otro pin`, body: `${what} va al pin ${i.pin}, pero el programa ${does} el pin ${i.expectedPin}.`, fix: `Mueve ese cable al pin ${i.expectedPin}.` }
         : { title: `Falta unir el pin ${i.expectedPin}`, body: `${what} no llega a ningún pin, y el programa ${does} el pin ${i.expectedPin}.`, fix: `Lleva ese cable al pin ${i.expectedPin}.` };
     }
     case 'button-no-ground': return {
@@ -62,6 +63,11 @@ export function partHelp(i: Issue & { code: PartIssueCode }, kind: Part['kind'] 
       body: `El programa da la orden por el pin ${i.expectedPin} y escucha por el ${i.pin}.`,
       fix: `TRIG va al pin ${i.expectedPin} y ECHO al ${i.pin}: cambia de sitio los dos cables.`,
     };
+    case 'buzzer-reversed': return {
+      title: 'El zumbador está al revés',
+      body: 'La corriente debe entrar por la pata larga (+). Al revés no suena.',
+      fix: `La pata larga va al pin ${i.expectedPin}, y la corta, a GND.`,
+    };
     case 'weak-echo': return {
       title: `Al pin ${i.pin} le llega poco voltaje`,
       body: 'Las resistencias bajan demasiado la respuesta de ECHO, y el pin no la distingue de un 0.',
@@ -69,6 +75,7 @@ export function partHelp(i: Issue & { code: PartIssueCode }, kind: Part['kind'] 
     };
     case 'no-signal':
       if (kind === 'button') return { title: 'El botón está a medio conectar', body: 'Las dos patas de un mismo lado ya están unidas por dentro. Al pulsarlo, el botón une un lado con el otro.', fix: 'Usa una pata de la izquierda y otra de la derecha.' };
+      if (kind === 'buzzer') return { title: 'El zumbador está a medio conectar', body: 'Necesita las dos patas: la larga (+) recibe la corriente y la corta la devuelve.', fix: 'Une la larga con un pin digital y la corta con GND.' };
       if (kind === 'pot') return { title: 'Falta la pata de en medio', body: 'Es la que cambia de voltaje al girar la perilla.', fix: `Únela con un pin que mida voltajes, como ${analog}.` };
       if (kind === 'dht') return { title: 'Al sensor le falta la señal', body: 'Por DATA, la segunda pata, el programa pide la medida y el sensor responde.', fix: 'Únela con un pin digital.' };
       return kind === 'servo'

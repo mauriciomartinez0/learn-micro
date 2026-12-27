@@ -1,4 +1,4 @@
-import { analyze, isUnfinished, LED_COLORS, ledColor, Nets, terminals, type BoardId, type Circuit, type Issue, type LedIssueCode, type Part, type Point, type Uses, type Wire } from '@learn-micro/core-circuit';
+import { analyze, isUnfinished, LED_COLORS, ledColor, Nets, terminals, type BoardId, type Circuit, type Controls, type Issue, type LedIssueCode, type Part, type Point, type Uses, type Wire } from '@learn-micro/core-circuit';
 import type { Goal } from './goal.ts';
 import { LED_HELP } from './led-help.ts';
 import { isPartIssue, partHelp } from './parts-help.ts';
@@ -20,6 +20,8 @@ export type Lesson = {
   /** En qué pines espera el programa cada pieza. */
   uses: Uses;
   goal: Goal;
+  /** Con qué empieza una pieza que se mueve con la mano, si no es con lo de siempre: a cuántos centímetros está el objeto. */
+  first?: Partial<Record<Part['kind'], number>>;
   file: string;
   steps: Step[];
   solution: Circuit;
@@ -31,6 +33,11 @@ export type Lesson = {
   theory: { title: string; body: string; formula?: string[]; /** Explica por qué el LED lleva resistencia: sale también al faltar una. */ ohm?: boolean }[];
   pins: { pin: string; use: string }[];
 };
+
+/** Lo que se mueve con la mano, contando con qué empieza en esta lección lo que nadie ha tocado. */
+export const handsOn = (lesson: Lesson, c: Circuit, controls: Controls): Controls => ({
+  ...Object.fromEntries(c.parts.flatMap((p) => { const v = lesson.first?.[p.kind]; return v === undefined ? [] : [[p.id, v]]; })), ...controls,
+});
 
 export const itemsOf = ({ adds }: Step) => (adds === undefined ? [] : [adds].flat());
 
@@ -129,6 +136,8 @@ export { pico03 } from './pico-03/lesson.ts';
 export { pico04 } from './pico-04/lesson.ts';
 export { pico05 } from './pico-05/lesson.ts';
 export { pico06 } from './pico-06/lesson.ts';
+export { robot01 } from './robot-01/lesson.ts';
+export { robot02 } from './robot-02/lesson.ts';
 export { floatingHelp } from './parts-help.ts';
 export { goalText, observe, reached, UNSEEN, watch, type Goal, type Now, type Seen } from './goal.ts';
 export { ROUTES, type Route } from './routes.ts';

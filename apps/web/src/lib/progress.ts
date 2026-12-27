@@ -1,4 +1,5 @@
-import { LED_COLORS, parsePin, type BoardId, type Circuit, type Part, type Point, type Wire } from '@learn-micro/core-circuit';
+import { LED_COLORS, parsePin, type Circuit, type Part, type Point, type Wire } from '@learn-micro/core-circuit';
+import { ROUTES } from '@learn-micro/lessons';
 import { placeOf } from '../bench/places';
 import { fits, isPoint, isRigid, onMat, SINGLE } from '../bench/points';
 import { MAX_CODE } from './compile';
@@ -14,7 +15,9 @@ const KEY = 'learn-micro';
 export const emptyBench = (): Bench => ({ parts: [], wires: [] });
 export const empty = (): Progress => ({ version: 1, done: [], benches: {}, code: {}, found: {} });
 
-const inBench = (lesson: string) => (p: unknown): p is Point => isPoint(p) && (parsePin(p)?.board ?? lesson.split('-')[0]) === lesson.split('-')[0];
+/** Placa de una lección. La da su ruta: la de Robótica usa el Uno. */
+const boardOf = (lesson: string) => ROUTES.find((r) => r.id === lesson.split('-')[0])?.board;
+const inBench = (lesson: string) => (p: unknown): p is Point => { const board = boardOf(lesson); return isPoint(p) && (parsePin(p)?.board ?? board) === board; };
 const isOhms = (n: unknown) => typeof n === 'number' && n > 0;
 function isPart(p: Part, isPoint: ReturnType<typeof inBench>) {
   if (typeof p?.id !== 'string') return false;
@@ -55,8 +58,8 @@ export function readProgress(raw: unknown): { progress: Progress; clean: boolean
   }
   for (const [id, f] of entries(r.found)) {
     if (!LESSON.test(id) || !Array.isArray(f)) { clean = false; continue; }
-    const board = id.split('-')[0] as BoardId;
-    progress.found[id] = [...new Set(f)].filter((x) => typeof x === 'string' && placeOf(board, x));
+    const board = boardOf(id);
+    progress.found[id] = [...new Set(f)].filter((x) => typeof x === 'string' && board && placeOf(board, x));
     if (progress.found[id].length !== f.length) clean = false;
   }
   return { progress, clean };

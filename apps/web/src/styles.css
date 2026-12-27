@@ -136,6 +136,8 @@ button:disabled { cursor: not-allowed; }
 .pin-label.side text { font-size: 11px; }
 .led-label text { font-size: 8px; fill: #fff; }
 .led-plus { font-size: 13px; fill: #10201c; }
+.buzzer-plus { font-size: 15px; fill: #fff; }
+.buzz { fill: none; stroke: #ffc928; stroke-width: 4; stroke-linecap: round; filter: drop-shadow(0 0 1px #10201c); }
 .board-name { font: 700 20px var(--titulo) !important; fill: #fff; }
 .wire-tag text { font-size: 12px; font-weight: 500; }
 .item-box { fill: transparent; }
@@ -164,6 +166,9 @@ button:disabled { cursor: not-allowed; }
 .space-wait { display: grid; place-content: center; justify-items: center; gap: 12px; color: #fff; }
 .view-switch { position: absolute; left: 20px; top: 20px; display: flex; padding: 3px; border-radius: 8px; background: var(--superficie); }
 .view-switch button { min-width: 48px; height: 38px; border-radius: 6px; font-weight: 600; color: var(--tinta-2); }
+.sound { position: absolute; left: 130px; top: 20px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 8px; background: var(--superficie); color: var(--tinta); }
+.sound:hover { background: var(--superficie-2); }
+.sound[aria-pressed='true'] { color: var(--tinta-2); }
 .view-switch button:hover { background: var(--superficie-2); }
 .view-switch [aria-pressed='true'] { background: var(--primario); color: var(--sobre-primario); }
 .space .zoom button { height: 32px; }

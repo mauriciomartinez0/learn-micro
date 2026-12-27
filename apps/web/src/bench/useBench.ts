@@ -36,6 +36,8 @@ export type BenchProps = {
   setControl: (id: string, value: number) => void;
   /** Hacia dónde apunta cada servo, en grados. */
   angles: Record<string, number>;
+  /** Los zumbadores que están pitando. */
+  sounding: string[];
 };
 /** Partes de una pieza que hacen algo distinto: la perilla del potenciómetro y el cuerpo del servo. */
 export type Zone = 'perilla' | 'cuerpo' | 'enchufe';
@@ -53,6 +55,7 @@ const HOLD: Record<Part['kind'], string> = {
   sonar: 'Toca el agujero donde va VCC, la primera pata',
   servo: 'Toca el agujero donde va GND, el cable café del servo',
   dht: 'Toca el agujero donde va VCC, la primera pata',
+  buzzer: 'Toca el agujero donde va la pata larga (+)',
 };
 const CHOSEN: Record<Part['kind'], string> = {
   led: 'Arrastra el LED para moverlo',
@@ -62,6 +65,7 @@ const CHOSEN: Record<Part['kind'], string> = {
   sonar: 'Cambia la distancia del objeto, o arrastra el sensor para moverlo',
   servo: 'Arrastra el cuerpo o el enchufe para moverlos',
   dht: 'Cambia la temperatura y la humedad, o arrastra el sensor para moverlo',
+  buzzer: 'Arrastra el zumbador para moverlo',
 };
 const uid = () => Math.random().toString(36).slice(2, 9);
 const usedPoints = (b: Bench, except?: string) => new Set([
@@ -70,7 +74,7 @@ const usedPoints = (b: Bench, except?: string) => new Set([
 ]);
 
 /** Armar el circuito: poner, mover, cablear, doblar y quitar. Lo comparten las vistas 2D y 3D. */
-export function useBench({ board, start, pose, bench, onChange, onUndo, tool, setTool, carrying, setCarrying, running, controls, setControl, angles }: BenchProps) {
+export function useBench({ board, start, pose, bench, onChange, onUndo, tool, setTool, carrying, setCarrying, running, controls, setControl, angles, sounding }: BenchProps) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const [wireFrom, setWireFrom] = useState<Point | null>(null);
   const [hover, setHover] = useState<XY | null>(null);
@@ -85,7 +89,7 @@ export function useBench({ board, start, pose, bench, onChange, onUndo, tool, se
   const wires = useMemo(() => dressed(bench), [bench]);
 
   const say = (m: string) => setMessage(m);
-  const value = (p: Part) => controls[p.id] ?? FIRST_CONTROL[p.kind] ?? 0;
+  const value = (p: Part) => (p.kind === 'buzzer' ? Number(sounding.includes(p.id)) : controls[p.id] ?? FIRST_CONTROL[p.kind] ?? 0);
   /** La otra medida de un DHT11. */
   const humidity = (p: Part) => humidityOf(controls, p.id);
   useEffect(() => {

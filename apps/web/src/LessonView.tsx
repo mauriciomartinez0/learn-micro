@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { analyze, glow, isDangerous, isUnfinished, type Controls } from '@learn-micro/core-circuit';
-import { doneSteps, floatingHelp, goalText, helpFor, isWired, itemsOf, missing, observe, reached, ROUTES, UNSEEN, watch } from '@learn-micro/lessons';
+import { doneSteps, floatingHelp, goalText, handsOn, helpFor, isWired, itemsOf, missing, observe, reached, ROUTES, UNSEEN, watch } from '@learn-micro/lessons';
 import { Icon, type IconName } from './art/icons';
 import { Canvas } from './bench/Canvas';
 import { dressed, wireRole } from './bench/pieces';
@@ -8,6 +8,7 @@ import { firstLeg, poseOf, toolOf, type Tool } from './bench/points';
 import { compile, type CodeError } from './lib/compile';
 import { BOARD_UI, nextLesson, type Entry } from './lib/lessons';
 import { empty, emptyBench, type Bench, type Progress } from './lib/progress';
+import { useSound } from './lib/sound';
 import { clock, pinIsHigh, powerOf, useSim } from './lib/useSim';
 import { Editor, SerialMonitor } from './panels/CodePanel';
 import { Drawer } from './panels/Drawer';
@@ -51,14 +52,16 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   const [codeFail, setCodeFail] = useState<string | null>(null);
   const [ran, setRan] = useState<string | null>(null);
   const attempt = useRef(0);
-  const sim = useSim(lesson.board);
-  const [controls, setControls] = useState<Controls>({});
+  const { beeper, ...sound } = useSound();
+  const sim = useSim(lesson.board, beeper);
+  const [moved, setMoved] = useState<Controls>({});
   const code = progress.code[lesson.id] ?? original;
   /** Lo último escrito, aunque la pantalla aún no se haya puesto al día. */
   const latest = useRef(code);
   latest.current = code;
 
   const bench = (!tour && progress.benches[lesson.id]) || EMPTY;
+  const controls = useMemo(() => handsOn(lesson, bench, moved), [bench, moved]);
   const circuit = useMemo(() => analyze(bench, lesson.uses, lesson.board), [bench]);
   const { issues, paths } = circuit;
   const placed = useMemo(() => doneSteps(lesson, bench), [bench]);
@@ -82,7 +85,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   hands.current = controls;
   useEffect(() => { wire(bench, hands.current); }, [bench, wire]);
   const setControl = useCallback((id: string, value: number) => {
-    setControls((c) => (c[id] === value ? c : { ...c, [id]: value }));
+    setMoved((c) => (c[id] === value ? c : { ...c, [id]: value }));
     control(id, value);
   }, [control]);
   useEffect(() => {
@@ -106,7 +109,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   const floating = running ? sim.floating[0] : undefined;
   const recent = sim.lines.slice(-20).filter((l) => !l.mine && !l.note).slice(-2).map((l) => l.text);
   useEffect(() => {
-    if (running && wired && !floating) setSeen((s) => watch(lesson.goal, s, observe(circuit, { controls, angles: sim.angles, lines: recent, lamp: pinIsHigh(sim.levels, ui.lamp), power })));
+    if (running && wired && !floating) setSeen((s) => watch(lesson.goal, s, observe(circuit, { controls, angles: sim.angles, beats: sim.beats, lines: recent, lamp: pinIsHigh(sim.levels, ui.lamp), power })));
   });
 
   const setCode = useCallback((next: string) => {
@@ -127,6 +130,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   const run = async () => {
     setChecked(false); setFinished(false); setTool(null); setBack(null);
     if (danger) { clear(); setBlocked(true); return; }
+    if (bench.parts.some((p) => p.kind === 'buzzer')) beeper.wake();
     setSeen(UNSEEN);
     setCodeErrors(NO_ERRORS); setCodeFail(null);
     const mine = ++attempt.current;
@@ -237,7 +241,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
         </div>
         <Canvas
           board={lesson.board} start={lesson.solution.parts[0] ? firstLeg(lesson.solution.parts[0]) : `${lesson.board}.${ui.lamp}`} pose={pose} bench={bench} onChange={change} onUndo={undo} tool={tool} setTool={setTool} carrying={carrying} setCarrying={setCarrying}
-          running={running} controls={controls} setControl={setControl} angles={sim.angles}
+          running={running} controls={controls} setControl={setControl} angles={sim.angles} sounding={sim.sounding} sound={sound}
           lit={lit} lamps={{ on: pinIsHigh(sim.levels, ui.lamp), tx: sim.tx }}
           theme={theme} isHigh={(pin) => running && pinIsHigh(sim.levels, pin)} onReset={() => { if (running) run(); }}
           danger={blocked ? danger?.part ?? null : null} guide={guideItem}

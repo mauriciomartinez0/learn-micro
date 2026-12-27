@@ -118,6 +118,17 @@ export const SonarThumb = () => (
   </>
 );
 
+export const BuzzerThumb = () => (
+  <>
+    <rect x="22.4" y="30.8" width="1.87" height="12.13" fill="#aeb8bb"/>
+    <rect x="31.73" y="30.8" width="1.87" height="9.33" fill="#aeb8bb"/>
+    <circle cx="28" cy="20.53" r="14" fill="#05090b"/>
+    <circle cx="28" cy="18.67" r="13.6" fill="#262e32" stroke="#59646a" strokeWidth="0.8"/>
+    <circle cx="28" cy="18.67" r="10.27" fill="#313b40"/>
+    <circle cx="28" cy="18.67" r="2.33" fill="#05090b"/>
+  </>
+);
+
 export const DhtThumb = () => (
   <>
     {[20.07, 24.74, 29.4, 34.07].map((x) => <rect key={x} x={x} y="32.67" width="1.87" height="11.2" fill="#aeb8bb"/>)}

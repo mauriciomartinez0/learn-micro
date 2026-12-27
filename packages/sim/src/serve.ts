@@ -4,6 +4,10 @@ import type { Command, Program, SimEvent } from './index.ts';
 import type { Machine, SerialLine } from './machine.ts';
 
 const SLICE_MS = 8;
+/** Lo más que se avanza sin mirar los pines: en un tramo más largo se perdería un pitido corto. */
+const LOOK_MS = 16;
+/** Una placa puede quedarse hasta 0,01 ms antes de lo pedido: con menos margen, el avance no terminaría nunca. */
+const SHORT_MS = 0.02;
 /** Si el equipo no alcanza, la simulación se retrasa en vez de acumular trabajo y congelarse. */
 const MAX_LAG_MS = 100;
 const MAX_LINES = 100;
@@ -33,7 +37,7 @@ export function serve<P extends Program = string>(board: BoardId, make: (program
   const stop = () => { run++; machine = null; harness = null; };
   const report = () => {
     if (!machine || !harness) return;
-    post({ type: 'state', id, ms: machine.ms, levels: machine.levels(), lines, dropped, duties: machine.duties(), angles: harness.angles(), floating: harness.floating() });
+    post({ type: 'state', id, ms: machine.ms, levels: machine.levels(), lines, dropped, duties: machine.duties(), angles: harness.angles(), buzzers: harness.buzzers(), beeps: harness.beeps(), floating: harness.floating() });
     lines = []; dropped = 0;
   };
 
@@ -52,7 +56,7 @@ export function serve<P extends Program = string>(board: BoardId, make: (program
         base -= lag - MAX_LAG_MS;
         target = from + MAX_LAG_MS;
       }
-      try { h.before(); m.runTo(target); h.after(); } catch (e) { stop(); post({ type: 'error', id, message: String(e) }); return; }
+      try { while (m.clock < target - SHORT_MS) { h.before(); m.runTo(Math.min(target, m.clock + LOOK_MS)); h.after(); } } catch (e) { stop(); post({ type: 'error', id, message: String(e) }); return; }
       busy = performance.now() - began > m.clock - from;
       setTimeout(step, SLICE_MS);
     };

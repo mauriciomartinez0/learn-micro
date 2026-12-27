@@ -3,7 +3,7 @@ import {
   ExtrudeGeometry, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, Path, PlaneGeometry, Quaternion, RepeatWrapping,
   RingGeometry, Shape, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry, TubeGeometry, Vector3, type Material, type Texture,
 } from 'three';
-import { ledColor, parsePin, terminals, type BoardId, type Button, type Dht, type Part, type Point, type Pot, type Servo, type Sonar } from '@learn-micro/core-circuit';
+import { ledColor, parsePin, terminals, type BoardId, type Button, type Buzzer, type Dht, type Part, type Point, type Pot, type Servo, type Sonar } from '@learn-micro/core-circuit';
 import { LED_ART } from '../art/led';
 import type { BenchWire } from '../lib/progress';
 import { bands } from '../art/resistor';
@@ -463,6 +463,25 @@ function buildDht(part: Dht) {
   g.add(...terminals(part).map((t) => pin(t, base + 4)), box(x, z, DHT.w, DHT.d, base, DHT.h, lambert('#3ba0db')), ...slots);
   return g;
 }
+/** Un cilindro con un agujero arriba, por donde sale el sonido. Deja sitio a los cables de sus patas. */
+const BUZZER = { r: 26, h: 42, lift: 4 };
+function buildBuzzer(part: Buzzer) {
+  const g = new Group();
+  const [a, b] = terminals(part).map(spot);
+  const x = (a.x + b.x) / 2;
+  const base = Y.proto + BUZZER.lift;
+  const top = base + BUZZER.h;
+  const plus = [box(a.x + 5, a.y - 12, 8, 2, top, 0.8, lambert('#e7ecee'), 0), box(a.x + 8, a.y - 15, 2, 8, top, 0.8, lambert('#e7ecee'), 0)];
+  const waves = noRay(new Group().add(...[0, 1, 2].map((n) => {
+    const m = new Mesh(new TorusGeometry(14 + n * 11, 1.5, 8, 44), new MeshBasicMaterial({ color: '#ffc928', transparent: true, opacity: 0.95 - n * 0.25 }));
+    m.rotation.x = Math.PI / 2;
+    return place(noRay(m), x, top + 12 + n * 12, a.y);
+  })));
+  waves.visible = false;
+  g.add(...terminals(part).map((t) => pin(t, base + 3)), tube(x, a.y, BUZZER.r, base, BUZZER.h, '#262e32', 40), tube(x, a.y, 5, top, 0.6, '#05090b'), ...plus, waves);
+  g.userData.pose = ((v) => { waves.visible = v > 0; }) satisfies Pose;
+  return g;
+}
 const STRANDS = ['#7a4a21', '#e5352b', '#ff9f45'];
 const SERVO = { w: 90.7, d: 46, h: 82 };
 function buildServo(part: Servo) {
@@ -499,6 +518,7 @@ export function buildPart(p: Part, level = 0): Group {
     case 'sonar': return buildSonar(p);
     case 'servo': return buildServo(p);
     case 'dht': return buildDht(p);
+    case 'buzzer': return buildBuzzer(p);
   }
 }
 /** Esquinas de lo que sobresale del protoboard, para que la cámara no lo deje fuera. */
@@ -522,6 +542,7 @@ export function partTop(p: Part) {
     case 'sonar': return mid(Y.proto + SONAR.lift + SONAR.h + 4);
     case 'servo': return new Vector3(p.x, SERVO.h + 36, p.y);
     case 'dht': return mid(Y.proto + DHT.lift + DHT.h + 4);
+    case 'buzzer': return mid(Y.proto + BUZZER.lift + BUZZER.h + 4);
   }
 }
 

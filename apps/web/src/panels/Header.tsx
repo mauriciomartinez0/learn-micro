@@ -24,7 +24,7 @@ export function Header({ lesson, route, step, ...settings }: { lesson: Lesson; r
       <a className="back" href={`#/rutas/${route.id}`} aria-label="Volver a las rutas"><Icon name="back" /></a>
       <Logo />
       <div className="crumbs"><span className="chip" data-channel={route.channel}>{route.channel}</span><span>{route.name}</span><i>/</i><strong>Lección {lesson.number}</strong></div>
-      <div className="mobile-title"><span className="mono">{BOARD_UI[lesson.board].short} · Lección {lesson.number}</span><strong>{lesson.title}</strong></div>
+      <div className="mobile-title"><span className="mono">{route.id === lesson.board ? BOARD_UI[lesson.board].short : route.name} · Lección {lesson.number}</span><strong>{lesson.title}</strong></div>
       <span className="mono step-count">{step} de {lesson.steps.length}</span>
       <div className="route"><span>{countDone(route, done)} de {route.total} completadas</span><Slots route={route} done={done} here={lesson.number} /></div>
       <Settings {...settings} />

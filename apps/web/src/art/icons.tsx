@@ -16,6 +16,8 @@ const ICONS = {
   fit: { size: 22, art: <><path d="M3.67 8.25L3.67 3.66L8.25 3.66M13.75 3.66L18.34 3.66L18.34 8.25M18.34 13.75L18.34 18.33L13.75 18.33M8.25 18.33L3.67 18.33L3.67 13.75" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></> },
   tag: { size: 20, art: <><path d="M3.2 3.2L10 3.2L17 10.2L10.2 17L3.2 10Z" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round"/><ellipse cx="7" cy="7" rx="1.5" ry="1.5" fill="currentColor"/></> },
   list: { size: 20, art: <><path d="M7.5 5L17.5 5M7.5 10L17.5 10M7.5 15L17.5 15M3.33 5L3.75 5M3.33 10L3.75 10M3.33 15L3.75 15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></> },
+  sound: { size: 20, art: <><path d="M3 7.5L6 7.5L10 4L10 16L6 12.5L3 12.5Z" fill="currentColor" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/><path d="M13 7.5C14.3 8.9 14.3 11.100 13 12.5M15.500 5C18.2 7.800 18.2 12.200 15.500 15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"/></> },
+  mute: { size: 20, art: <><path d="M3 7.5L6 7.5L10 4L10 16L6 12.5L3 12.5Z" fill="currentColor" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/><path d="M13.300 7.800L17.700 12.200M17.700 7.800L13.300 12.200" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"/></> },
   chip: { size: 20, art: <><rect x="5.83" y="5.83" width="8.33" height="8.33" rx="1.5" fill="currentColor"/><path d="M7.5 2.5L7.5 5.83M12.5 2.5L12.5 5.83M7.5 14.16L7.5 17.5M12.5 14.16L12.5 17.5M2.5 7.5L5.83 7.5M2.5 12.5L5.83 12.5M14.16 7.5L17.5 7.5M14.16 12.5L17.5 12.5" fill="none" stroke="currentColor" strokeWidth="2"/></> },
 };
 export type IconName = keyof typeof ICONS;

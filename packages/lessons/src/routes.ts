@@ -38,5 +38,10 @@ export const ROUTES: Route[] = [
       { title: 'Botón que enciende', detail: 'Botón · LED' }, { title: 'Perilla y brillo', detail: 'Potenciómetro · LED' },
       { title: 'Mueve un servo', detail: 'Servo SG90' }, { title: 'Temperatura y humedad', detail: 'DHT11' }],
   },
-  { id: 'robot', channel: 'CH4', name: 'Robótica', tagline: '', total: 5, lessons: [] },
+  {
+    id: 'robot', channel: 'CH4', name: 'Robótica', tagline: 'Sensores y motores que trabajan juntos, con el Uno', board: 'uno', total: 5,
+    lessons: [{ title: 'Sensor de reversa', detail: 'HC-SR04 · zumbador' }, { title: 'Barrera que se abre sola', detail: 'HC-SR04 · servo SG90' },
+      { title: 'Un carro que avanza y gira', detail: 'Carro de dos ruedas' }, { title: 'Robot que esquiva', detail: 'Carro · HC-SR04' },
+      { title: 'Sigue la línea', detail: 'Carro · 2 sensores de línea' }],
+  },
 ];

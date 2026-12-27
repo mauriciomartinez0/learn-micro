@@ -101,7 +101,7 @@ export const toolOf = (p: Part): Tool => {
 /** Cómo se ponen las piezas nuevas: el LED con la pata larga a la izquierda, la resistencia de pie sobre el canal. */
 export type Pose = { flipped: boolean; upright: boolean };
 /** Piezas de forma fija: cuántas columnas ocupan a la derecha de su primera pata. */
-const REACH = { button: 2, pot: 2, sonar: 3, servo: 2, dht: 3 };
+const REACH = { button: 2, pot: 2, sonar: 3, servo: 2, dht: 3, buzzer: 3 };
 export type Rigid = Extract<Part, { at: Point }>;
 export const isRigid = (p: Part): p is Rigid => p.kind in REACH;
 /** De estas solo cabe una por circuito. */

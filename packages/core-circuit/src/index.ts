@@ -30,7 +30,9 @@ export type Sonar = { id: string; kind: 'sonar'; at: Point };
 export type Servo = { id: string; kind: 'servo'; at: Point; x: number; y: number };
 /** DHT11: VCC, DATA, una pata que no se usa y GND, en cuatro agujeros seguidos. */
 export type Dht = { id: string; kind: 'dht'; at: Point };
-export type Part = Led | Resistor | Button | Pot | Sonar | Servo | Dht;
+/** Zumbador activo de 5 V: pita mientras recibe corriente. La pata larga (+) va en `at`, y la corta, tres columnas a la derecha. */
+export type Buzzer = { id: string; kind: 'buzzer'; at: Point };
+export type Part = Led | Resistor | Button | Pot | Sonar | Servo | Dht | Buzzer;
 export type Circuit = { parts: Part[]; wires: Wire[] };
 /**
  * Lo que el estudiante mueve con la mano, por pieza: el botón (1 pulsado), la perilla (de 0 a 1), los centímetros que
@@ -49,11 +51,11 @@ export type LedIssueCode =
 /** De las demás piezas: se explican igual en todas las lecciones. */
 export type PartIssueCode =
   | 'button-short' | 'pot-short' | 'over-voltage' | 'power-reversed' | 'no-power' | 'no-signal'
-  | 'part-wrong-pin' | 'button-no-ground' | 'sonar-swapped' | 'weak-echo';
+  | 'part-wrong-pin' | 'button-no-ground' | 'sonar-swapped' | 'weak-echo' | 'buzzer-reversed';
 export type IssueCode = LedIssueCode | PartIssueCode;
 export type Issue = { code: IssueCode; part?: string; pin?: string; expectedPin?: string; /** De un sensor, qué pata. */ leg?: 'TRIG' | 'ECHO' | 'DATA' };
 /** En qué pin espera el programa a cada pieza. */
-export type Uses = { led?: string; /** Varios LED, cada color en su pin. */ lights?: Partial<Record<LedColor, string>>; button?: string; pot?: string; servo?: string; trig?: string; echo?: string; /** DATA de un DHT11. */ data?: string };
+export type Uses = { led?: string; /** Varios LED, cada color en su pin. */ lights?: Partial<Record<LedColor, string>>; button?: string; pot?: string; servo?: string; buzzer?: string; trig?: string; echo?: string; /** DATA de un DHT11. */ data?: string };
 
 /** Camino que enciende un LED: desde `source` hasta GND. `ohms` es la resistencia que tiene siempre, aunque se gire una perilla. */
 export type LedPath = {
@@ -78,6 +80,8 @@ export type Analysis = {
 /** Desde qué parte de su voltaje lee un pin que está en alto. */
 export const READS_HIGH = 0.6;
 export const LED_FORWARD_V = 2;
+/** Con menos, un zumbador de 5 V no suena. */
+export const BUZZER_MIN_V = 3;
 /** Con menos de esto, a 5 V pasan más de los 20 mA habituales de un LED. A 3,3 V sobra margen. */
 export const MIN_SAFE_OHMS = 150;
 
@@ -167,6 +171,7 @@ export function terminals(p: Part): Point[] {
     case 'button': return ['e', 'f'].flatMap((row) => [beside(p.at, 0, row), beside(p.at, 2, row)]);
     case 'pot': case 'servo': return [0, 1, 2].map((n) => beside(p.at, n));
     case 'sonar': case 'dht': return [0, 1, 2, 3].map((n) => beside(p.at, n));
+    case 'buzzer': return [p.at, beside(p.at, 3)];
   }
 }
 
@@ -175,7 +180,8 @@ type Link = { part: Part; a: Point; b: Point; half?: 0 | 1 };
 function links(part: Part): Link[] {
   const [a, b, c] = terminals(part);
   if (part.kind === 'pot') return [{ part, a, b, half: 0 }, { part, a: b, b: c, half: 1 }];
-  return isModule(part) ? [] : [{ part, a, b }];
+  // Por un zumbador pasa corriente, pero no sirve de camino para otra pieza.
+  return isModule(part) || part.kind === 'buzzer' ? [] : [{ part, a, b }];
 }
 type Step = { link: Link; forward: boolean };
 
@@ -321,7 +327,7 @@ function partIssues(c: Circuit, board: BoardId, nets: Nets, closed: Nets): Issue
     if (p.kind === 'led' || p.kind === 'resistor') continue;
     const legs = terminals(p);
     if (!legs.some((t) => wired(t, p))) continue;
-    if (p.kind === 'button') { if (!wired(legs[0], p) || !wired(legs[1], p)) issues.push({ code: 'no-signal', part: p.id }); continue; }
+    if (p.kind === 'button' || p.kind === 'buzzer') { if (!wired(legs[0], p) || !wired(legs[1], p)) issues.push({ code: 'no-signal', part: p.id }); continue; }
     if (p.kind === 'pot') {
       if (!wired(legs[1], p)) issues.push({ code: 'no-signal', part: p.id });
       else if (gpios.some((g) => nets.same(g, legs[1])) && [legs[0], legs[2]].some((t) => !wired(t, p))) issues.push({ code: 'no-power', part: p.id });
@@ -371,6 +377,14 @@ function placement(c: Circuit, uses: Uses, board: BoardId, nets: Nets, paths: Le
       return [...wrong(p.id, t[1], uses.trig, 'TRIG'), ...(!heard ? wrong(p.id, t[2], uses.echo, 'ECHO') : arrives < BOARDS[board].volts * READS_HIGH ? [{ code: 'weak-echo' as const, part: p.id, pin: uses.echo }] : [])];
     }
     if (p.kind === 'dht' && uses.data) return isPowered(c, p, board, nets) && wired(t[1]) ? wrong(p.id, t[1], uses.data, 'DATA') : null;
+    if (p.kind === 'buzzer' && uses.buzzer) {
+      const touched = (x: Point) => wired(x) || c.parts.some((q) => q !== p && terminals(q).some((y) => nets.same(x, y)));
+      if (!t.every(touched)) return null;
+      const reaches = (x: Point, y: Point) => nets.same(x, y) || routes(nets.of(x), nets.of(y), c.parts, nets).length > 0;
+      const [pin, gnd] = [`${board}.${uses.buzzer}`, `${board}.GND`];
+      if (reaches(t[0], gnd) && !reaches(t[1], gnd)) return [{ code: 'buzzer-reversed', part: p.id, expectedPin: uses.buzzer }];
+      return !reaches(t[0], pin) ? wrong(p.id, t[0], uses.buzzer) : reaches(t[1], gnd) ? [] : [{ code: 'no-power', part: p.id }];
+    }
     if (p.kind === 'servo' && uses.servo) return isPowered(c, p, board, nets) && wired(t[2]) ? wrong(p.id, t[2], uses.servo) : null;
     return null;
   };
@@ -384,12 +398,12 @@ function placement(c: Circuit, uses: Uses, board: BoardId, nets: Nets, paths: Le
     if (good) lights[color] = good.id;
     else for (const l of mine) if (l.from.length) issues.push({ code: 'wrong-pin', part: l.id, pin: pinName(l.from[0]), expectedPin });
   }
-  for (const kind of ['button', 'pot', 'sonar', 'servo', 'dht'] as const) {
+  for (const kind of ['button', 'pot', 'sonar', 'servo', 'dht', 'buzzer'] as const) {
     const all = c.parts.filter((p) => p.kind === kind).map((p) => ({ id: p.id, wrong: problems(p) }));
     const good = all.find((p) => p.wrong?.length === 0);
     if (good) used[kind] = good.id; else issues.push(...all.flatMap((p) => p.wrong ?? []));
   }
-  const complete = (['led', 'button', 'pot', 'servo'] as const).every((k) => !uses[k] || used[k]) && (!uses.trig || !!used.sonar) && (!uses.data || !!used.dht) && wanted.every(([color]) => lights[color]);
+  const complete = (['led', 'button', 'pot', 'servo', 'buzzer'] as const).every((k) => !uses[k] || used[k]) && (!uses.trig || !!used.sonar) && (!uses.data || !!used.dht) && wanted.every(([color]) => lights[color]);
   return { issues, used, lights, complete };
 }
 

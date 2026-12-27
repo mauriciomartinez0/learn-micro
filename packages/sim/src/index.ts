@@ -22,6 +22,10 @@ export type SimEvent =
     duties: [number, number][];
     /** Hacia dónde apunta cada servo, en grados. */
     angles: [string, number][];
+    /** Cada zumbador: si suena, y cada cuántos milisegundos empieza un pitido. */
+    buzzers: [id: string, on: boolean, every: number | null][];
+    /** Cuándo empezó y terminó el sonido, en milisegundos del programa. */
+    beeps: [ms: number, on: boolean][];
     /** Pines de botón a los que nada les dice qué leer. */
     floating: string[];
   }

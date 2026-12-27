@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { humidityKey, type Dht, type Part, type Sonar } from '@learn-micro/core-circuit';
 import type { BenchWire } from '../lib/progress';
+import { Icon } from '../art/icons';
 import type { Theme } from '../panels/Settings';
 import { Flat } from './Flat';
 import { useBench, type BenchApi, type BenchProps } from './useBench';
@@ -25,7 +26,7 @@ export type SpaceProps = ViewProps & {
   onReset: () => void;
   onFail: () => void;
 };
-type Props = BenchProps & Omit<ViewProps, 'b' | 'tour'> & { tour?: TourProps } & Omit<SpaceProps, keyof ViewProps | 'onFail'> & { children?: ReactNode };
+type Props = BenchProps & Omit<ViewProps, 'b' | 'tour'> & { tour?: TourProps } & Omit<SpaceProps, keyof ViewProps | 'onFail'> & { /** El sonido de los zumbadores. */ sound: { muted: boolean; toggle: () => void }; children?: ReactNode };
 
 // three.js pesa: solo se descarga al pasar a 3D.
 const Space = lazy(() => import('../space/Space').catch(() => ({ default: Unavailable })));
@@ -35,7 +36,7 @@ const KEY = 'learn-micro:vista';
 type Mode = '2D' | '3D';
 const readMode = (): Mode => { try { return localStorage.getItem(KEY) === '3D' ? '3D' : '2D'; } catch { return '2D'; } };
 
-export function Canvas({ lit, lamps, danger, guide, tour: explore, theme, isHigh, onReset, children, ...bench }: Props) {
+export function Canvas({ lit, lamps, danger, guide, tour: explore, theme, isHigh, onReset, sound, children, ...bench }: Props) {
   const b = useBench(bench);
   const tour = useTour(explore, bench.board, isHigh, onReset, bench.running);
   const [mode, setMode] = useState<Mode>(readMode);
@@ -64,6 +65,7 @@ export function Canvas({ lit, lamps, danger, guide, tour: explore, theme, isHigh
       <div className="view-switch" role="group" aria-label="Vista del circuito">
         {(['2D', '3D'] as const).map((m) => <button key={m} aria-pressed={mode === m} onClick={() => show(m)}>{m}</button>)}
       </div>
+      {isLoud(b) && <button className="sound" aria-label="Silenciar" title={sound.muted ? 'Activar el sonido' : 'Silenciar'} aria-pressed={sound.muted} onClick={sound.toggle}><Icon name={sound.muted ? 'mute' : 'sound'} /></button>}
       <p className="toast" role="status" data-empty={!(hint || failed) || undefined}>{failed ? 'Este navegador no puede mostrar la vista 3D' : hint}</p>
       {children}
     </div>
@@ -135,18 +137,20 @@ export function ItemMenu({ b, style }: { b: BenchApi; style?: CSSProperties }) {
     </div>
   );
 }
+/** ¿Hay algo que suene? Entonces se puede silenciar. */
+const isLoud = (b: BenchApi) => b.bench.parts.some((p) => p.kind === 'buzzer');
 /** Medio ancho del menú. */
 const menuHalf = (p: Part) => (p.kind === 'dht' ? 188 : p.kind === 'sonar' || p.kind === 'pot' ? 172 : 100);
 /** Lo que ocupa hacia arriba. */
 export const menuRoom = (p: Part) => (p.kind === 'dht' ? 84 : 52);
 /** Con menos ancho, los menús con barras van abajo (ver styles.css). */
 export const NARROW = 600;
-/** Dónde va el menú de una pieza cuya parte de arriba está en `x`, `y`: sin salirse ni tapar el interruptor 2D/3D o el zoom. */
-export function menuSpot(p: Part, x: number, y: number, w: number) {
+/** Dónde va el menú de una pieza cuya parte de arriba está en `x`, `y`: sin salirse ni tapar el interruptor 2D/3D, el del sonido o el zoom. */
+export function menuSpot(b: BenchApi, p: Part, x: number, y: number, w: number) {
   const half = menuHalf(p);
   const top = Math.max(menuRoom(p) + 4, y);
   const wide = w >= NARROW;
   const beside = wide && top - menuRoom(p) < 72;
   // El zoom baja más que el interruptor, y en 3D todavía más: a su lado siempre se deja libre.
-  return { left: Math.min(w - half - (wide ? 64 : 0), Math.max(half + (beside ? 134 : 0), x)), top };
+  return { left: Math.min(w - half - (wide ? 64 : 0), Math.max(half + (beside ? (isLoud(b) ? 186 : 134) : 0), x)), top };
 }

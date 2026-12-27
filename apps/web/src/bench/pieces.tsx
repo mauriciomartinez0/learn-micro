@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { isGround, ledColor, Nets, parsePin, supplyVolts, terminals, type BoardId, type Button, type Dht, type Part, type Point, type Pot, type Servo, type Sonar } from '@learn-micro/core-circuit';
+import { isGround, ledColor, Nets, parsePin, supplyVolts, terminals, type BoardId, type Button, type Buzzer, type Dht, type Part, type Point, type Pot, type Servo, type Sonar } from '@learn-micro/core-circuit';
 import { ButtonArt, Esp32BoardArt, PicoArt, ProtoArt, UnoArt } from '../art/art';
 import { LED_ART } from '../art/led';
 import type { Bench, BenchWire, XY } from '../lib/progress';
@@ -186,6 +186,25 @@ function DhtView({ part, now }: { part: Dht; now: Now }) {
     </g>
   );
 }
+/** El zumbador, de pie sobre sus patas. Las medidas también las usa la vista 3D. */
+const BUZZER = { r: 30, gap: 42 };
+const WAVES = [0, 1].map((n) => { const r = BUZZER.r + 8 + n * 9; const [x, y] = [r * Math.cos(0.6), r * Math.sin(0.6)]; return `M${x} ${-y}A${r} ${r} 0 0 1 ${x} ${y}M${-x} ${-y}A${r} ${r} 0 0 0 ${-x} ${y}`; });
+function BuzzerView({ part, on }: { part: Buzzer; on: boolean }) {
+  const [a, b] = legs(part);
+  return (
+    <g transform={`translate(${(a.x + b.x) / 2} ${a.y})`}>
+      {[a.x - b.x, b.x - a.x].map((d) => <rect key={d} x={d / 2 - 1.6} y={-BUZZER.gap + 16} width={3.2} height={BUZZER.gap - 15} fill="#aeb8bb" />)}
+      <g transform={`translate(0 ${-BUZZER.gap})`}>
+        {on && WAVES.map((d) => <path key={d} d={d} className="buzz" />)}
+        <circle cy={4} r={BUZZER.r} fill="#05090b" />
+        <circle r={BUZZER.r} fill="#262e32" />
+        <circle r={BUZZER.r * 0.73} fill="#313b40" />
+        <circle r={5} fill="#05090b" />
+        <text x={-14} y={-9} textAnchor="middle" className="buzzer-plus">+</text>
+      </g>
+    </g>
+  );
+}
 const STRANDS = ['#7a4a21', '#e5352b', '#ff9f45'];
 /** El eje del servo, desde el centro del cuerpo. */
 const HUB = { x: 0, y: -47 };
@@ -224,7 +243,7 @@ function ServoView({ part, angle, busy }: { part: Servo; angle: number; busy: bo
   );
 }
 
-/** Cómo está una pieza ahora: brillo del LED, botón pulsado, perilla, distancia, temperatura o ángulo. */
+/** Cómo está una pieza ahora: brillo del LED, botón pulsado, perilla, distancia, temperatura, ángulo o zumbador sonando. */
 export type Now = { value: number; running: boolean; /** De un DHT11. */ humidity?: number };
 const STILL: Now = { value: 0, running: false };
 export function PartView({ part, now = STILL }: { part: Part; now?: Now }) {
@@ -236,6 +255,7 @@ export function PartView({ part, now = STILL }: { part: Part; now?: Now }) {
     case 'sonar': return <SonarView part={part} cm={now === STILL ? undefined : now.value} />;
     case 'servo': return <ServoView part={part} angle={now.value} busy={now.running} />;
     case 'dht': return <DhtView part={part} now={now} />;
+    case 'buzzer': return <BuzzerView part={part} on={now.value > 0} />;
   }
 }
 
@@ -246,6 +266,7 @@ export function partBox(part: Part) {
   if (part.kind === 'pot') { const c = knobAt(part); return { x: c.x - 27, y: c.y - 27, w: 54, h: a.y - c.y + 33 }; }
   if (part.kind === 'sonar') return { x: a.x + 1.5 * PITCH - SONAR.w / 2, y: a.y - SONAR.gap - SONAR.h, w: SONAR.w, h: SONAR.gap + SONAR.h + 5 };
   if (part.kind === 'dht') return { x: a.x + 1.5 * PITCH - DHT.w / 2, y: a.y - DHT.gap - DHT.h, w: DHT.w, h: DHT.gap + DHT.h + 5 };
+  if (part.kind === 'buzzer') return { x: a.x + 1.5 * PITCH - BUZZER.r - 3, y: a.y - BUZZER.gap - BUZZER.r - 3, w: 2 * BUZZER.r + 6, h: BUZZER.gap + BUZZER.r + 8 };
   if (part.kind === 'servo') return { x: part.x - 62, y: part.y - 101, w: 124, h: 159 };
   const x = Math.min(a.x, b.x);
   const y = Math.min(a.y, b.y);

@@ -1,5 +1,5 @@
 import { ROUTES, type Route } from '@learn-micro/lessons';
-import { ButtonThumb, DhtThumb, Esp32Art, LedThumb, PicoArt, PotThumb, RobotArt, ServoThumb, SonarThumb, UnoArt } from './art/art';
+import { ButtonThumb, BuzzerThumb, DhtThumb, Esp32Art, LedThumb, PicoArt, PotThumb, RobotArt, ServoThumb, SonarThumb, UnoArt } from './art/art';
 import { LED_ART } from './art/led';
 import { Icon } from './art/icons';
 import { Logo } from './art/Logo';
@@ -18,7 +18,7 @@ const Led = () => <g transform="translate(56 0) scale(-1 1)"><LedThumb /></g>;
 const Three = () => <>{(['red', 'yellow', 'green'] as const).map((c, i) => <g key={c} transform={`translate(${(i - 1) * 25})`}><LedThumb fill={LED_ART[c].thumb} /></g>)}</>;
 const LESSON_ART: Record<string, () => React.JSX.Element> = {
   'uno-02': Led, 'uno-03': Three, 'uno-04': ButtonThumb, 'uno-05': PotThumb, 'uno-06': SonarThumb, 'uno-07': ServoThumb, 'uno-08': DhtThumb, 'esp32-02': Led, 'esp32-03': ButtonThumb, 'esp32-04': PotThumb, 'esp32-05': SonarThumb, 'esp32-06': DhtThumb, 'pico-02': () => <LedThumb />,
-  'pico-03': ButtonThumb, 'pico-04': PotThumb, 'pico-05': ServoThumb, 'pico-06': DhtThumb,
+  'pico-03': ButtonThumb, 'pico-04': PotThumb, 'pico-05': ServoThumb, 'pico-06': DhtThumb, 'robot-01': BuzzerThumb, 'robot-02': ServoThumb,
 };
 const BoardArt = ({ id }: { id: string }) => { const { box, Art } = BOARD_ART[id]; return <svg viewBox={box} aria-hidden="true"><Art /></svg>; };
 

@@ -34,6 +34,14 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 - Para probar la página publicada: `SITE=https://learn-micro.up.railway.app node --test tests/e2e/uno-lecciones.test.mjs`. Fallan solo las que necesitan compilador o cortar el servidor.
 - `node tools/licencias.mjs` junta las licencias en `apps/web/public/licencias.txt` (enlace en Ajustes). Repetirlo al cambiar dependencias.
 
+**Robótica, lecciones 01 y 02 (2026-12-27), en `fase-2`:** la ruta ya se abre. Usa el Arduino Uno. El usuario aprobó los cinco temas: 01 sensor de reversa, 02 barrera que se abre sola, 03 un carro que avanza y gira, 04 robot que esquiva y 05 sigue la línea. Las tres del carro dicen «Próximamente».
+- 01: HC-SR04 y zumbador; pita más rápido cuanto más cerca está el objeto. Se completa al oír dos ritmos a dos distancias (objetivo `rhythm`). 02: HC-SR04 y servo; se abre a menos de 20 cm y se cierra al alejar el objeto (objetivo `gate`). La 02 sale de Penpot; el montaje de las dos y la 01 los propuso Claude.
+- Pieza nueva: zumbador activo de 5 V, en 2D y 3D, solo en el cajón del Uno. **Suena de verdad** (`apps/web/src/lib/sound.ts`), con un botón para silenciarlo que se recuerda. Mientras pita se ven ondas a su alrededor. Avisos: al revés, en otro pin, sin GND y a medio conectar.
+- Simplificación: siempre suena con el mismo tono, también con `tone()`.
+- Una lección puede decir con qué valor empieza una pieza (`first`): en estas dos, el objeto empieza a 60 cm.
+- La placa de una lección la da su ruta, no el comienzo de su nombre (`progress.ts`).
+- Para el carro (03 a 05): L298N con motores y batería ya conectados; el estudiante solo conecta el control y GND. La pista se verá desde arriba. Si en el colegio usan otro controlador, el usuario avisará.
+
 **Lecciones 01 y 03 a 06 del ESP32 (2026-12-27), en `fase-2`:** con la 02, están las seis del ESP32, en 2D y 3D. Los temas de la 03 a la 06 y sus montajes los propuso Claude.
 - 01 «Conoce tu placa» (se explora), 03 un botón que recuerda (un toque enciende y otro apaga), 04 perilla y brillo (lecturas de 0 a 4095, `printf`), 05 distancia bajando los 5 V de ECHO a 3,3 V, 06 alarma de calor con el LED azul de la placa.
 - Objetivos nuevos en `goal.ts`: `toggle` (el LED sigue encendido al soltar, y el segundo toque lo apaga) y `alarm` (la luz enciende con el calor y se apaga al bajar la temperatura).
@@ -100,7 +108,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 **Lección 02 del Uno (fase 1):** `apps/web`, con `packages/{core-circuit,sim,lessons}`. `npm install`, `npm run dev`.
 - Cablear con ratón, dedo o teclado; ejecutar; monitor serial en los dos sentidos; error sin resistencia y otros ocho.
 - Escritorio, 1366x640, móvil y tema oscuro. El circuito y el avance se guardan en `localStorage`.
-- `npm test`: reglas eléctricas, motor y lección. `npm run test:e2e`: 7 recorridos de la lección 01 del Uno, 16 de la 02, 12 de las 03 a 08, 7 de la 02 del ESP32, 9 de sus demás lecciones, 7 de la 02 de la Pico, 10 de sus demás lecciones y 5 de las piezas en Chrome, y 15 pruebas de los dos compiladores (antes, `npm run compiler` y `npm run compiler -- esp32`). Van de dos en dos archivos: con más, el equipo se satura y fallan por tiempo.
+- `npm test`: reglas eléctricas, motor y lección. `npm run test:e2e`: 7 recorridos de la lección 01 del Uno, 16 de la 02, 12 de las 03 a 08, 7 de la 02 del ESP32, 9 de sus demás lecciones, 7 de la 02 de la Pico, 10 de sus demás lecciones, 6 de Robótica y 5 de las piezas en Chrome, y 15 pruebas de los dos compiladores (antes, `npm run compiler` y `npm run compiler -- esp32`). Van de dos en dos archivos: con más, el equipo se satura y fallan por tiempo.
 - `tools/compile-sketches.sh` recompila los `.ino` (usa las imágenes de los dos compiladores).
 - Se usan workspaces de npm, no pnpm: pnpm no está instalado.
 - Falta la prueba de aceptación de la fase 1: que un estudiante la termine sin ayuda.
@@ -127,12 +135,12 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 
 **Falta para desplegar el compilador:** decidir dónde. El proxy que se ponga delante debe mantener abiertas las conexiones (`keepAlive`, como en `apps/web/vite.config.ts`): si no, con el equipo cargado falla parte de las peticiones. Necesita un sitio con Docker donde el proxy y los dos compiladores compartan una carpeta (los sockets); el del ESP32 pide 1,5 GB de memoria y 3 procesadores para ir a este ritmo.
 
-**Limitaciones a propósito:** están las ocho lecciones del Uno, las seis del ESP32 y las seis de la Pico; falta la ruta de Robótica. No hay página de inicio ni biblioteca de componentes, así que no se enlazan. En la Pico no se probó guardar archivos, `machine.Timer` ni el segundo núcleo.
+**Limitaciones a propósito:** están las ocho lecciones del Uno, las seis del ESP32, las seis de la Pico y dos de Robótica; faltan las tres del carro. No hay página de inicio ni biblioteca de componentes, así que no se enlazan. En la Pico no se probó guardar archivos, `machine.Timer` ni el segundo núcleo.
 
 **Repositorio:** github.com/mauriciomartinez0/learn-micro (ramas `main` y `fase-2`; esta última tiene lo más reciente). **GitHub lo muestra como público** (visto el 2026-12-25), aunque aquí constaba como privado: el usuario debe decidir.
 
 ## Próximos pasos
-1. Seguir con las fases 3 a 5 de `PLAN.md` (de la 3 ya están las rutas, las piezas y las veinte lecciones del Uno, el ESP32 y la Pico): faltan las cinco de Robótica, la página de inicio y la biblioteca de componentes.
+1. Seguir con las fases 3 a 5 de `PLAN.md` (de la 3 ya están las rutas, las piezas y 22 lecciones): faltan las tres del carro de Robótica, la página de inicio y la biblioteca de componentes.
 2. Decidir dónde desplegar los compiladores (el del ESP32 necesita más disco y procesador).
 
 No hacer público el repositorio sin que el usuario lo pida.

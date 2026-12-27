@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { BOARDS, LED_COLORS, ohmsText, type BoardId, type LedColor } from '@learn-micro/core-circuit';
-import { ButtonThumb, DhtThumb, LedThumb, PotThumb, ResistorThumb, ServoThumb, SonarThumb } from '../art/art';
+import { ButtonThumb, BuzzerThumb, DhtThumb, LedThumb, PotThumb, ResistorThumb, ServoThumb, SonarThumb } from '../art/art';
 import { Icon } from '../art/icons';
 import { LED_ART } from '../art/led';
 import { MORE_OHMS, toolKind, type Tool } from '../bench/points';
@@ -13,6 +13,7 @@ const PARTS: { name: string; what: string; tool: Tool; Art: () => React.JSX.Elem
   { name: 'HC-SR04', what: 'Sensor de distancia por ultrasonido', tool: 'sonar', Art: SonarThumb },
   { name: 'Servo SG90', what: 'Motor que gira de 0 a 180 grados', tool: 'servo', Art: ServoThumb },
   { name: 'DHT11', what: 'Sensor de temperatura y humedad', tool: 'dht', Art: DhtThumb },
+  { name: 'Zumbador', what: 'Zumbador activo de 5 V', tool: 'buzzer', Art: BuzzerThumb },
 ];
 const LEDS = (Object.keys(LED_COLORS) as LedColor[]).map((c): (typeof PARTS)[number] => ({ name: `LED ${LED_COLORS[c]}`, what: `LED ${LED_COLORS[c]}`, tool: `led-${c}`, Art: () => <LedThumb fill={LED_ART[c].thumb} /> }));
 
@@ -23,9 +24,11 @@ type Props = { board: BoardId; /** En esta lección el LED va con la pata larga 
 export function Drawer({ board, longLegLeft, first, tool, setTool, setCarrying }: Props) {
   const [open, setOpen] = useState(false);
   // Si la lección usa varios colores, cada LED sale aparte.
-  const all = PARTS.flatMap((p) => (p.tool === 'led' && !first.includes('led') ? LEDS.filter((l) => first.includes(l.tool)).concat(first.some((t) => toolKind(t) === 'led') ? [] : p) : p))
+  const low = BOARDS[board].volts < 5;
+  // El zumbador es de 5 V: con 3,3 V apenas suena.
+  const all = PARTS.filter((p) => !low || p.tool !== 'buzzer').flatMap((p) => (p.tool === 'led' && !first.includes('led') ? LEDS.filter((l) => first.includes(l.tool)).concat(first.some((t) => toolKind(t) === 'led') ? [] : p) : p))
     // Con 3,3 V hacen falta para bajar los 5 V de un sensor.
-    .concat(BOARDS[board].volts < 5 ? RESISTORS : []);
+    .concat(low ? RESISTORS : []);
   const parts = all.sort((a, b) => Number(first.includes(b.tool)) - Number(first.includes(a.tool)));
   return (
     <section className="drawer" data-open={open || undefined} aria-label="Cajón de partes">

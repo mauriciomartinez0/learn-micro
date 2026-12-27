@@ -160,7 +160,7 @@ export default function Space({ b, lit, lamps, danger, guide, tour, theme, isHig
     const h = el.clientHeight;
     if (menu.current && sel) {
       const p = s.project(partTop(sel));
-      const { left, top } = menuSpot(sel, p.x, p.y, w);
+      const { left, top } = menuSpot(b, sel, p.x, p.y, w);
       Object.assign(menu.current.style, { left: `${left}px`, top: `${Math.min(h - 8, top)}px` });
     }
     if (card.current && b.keys) { const p = s.project(at(spot(b.cursor), topOf(b.cursor))); putCard(p.x, p.y); }
