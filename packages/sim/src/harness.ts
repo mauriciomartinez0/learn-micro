@@ -1,4 +1,4 @@
-import { BOARDS, BUZZER_MIN_V, ECHO, FIRST_CONTROL, gpioNumber, Grid, humidityOf, isGpio, isModule, isPowered, Nets, parsePin, READS_HIGH, terminals, type BoardId, type Buzzer, type Circuit, type Controls, type Dht, type Drive, type Point, type Servo, type Sonar, type Track } from '@learn-micro/core-circuit';
+import { BOARDS, BUZZER_MIN_V, ECHO, FIRST_CONTROL, gpioNumber, Grid, humidityOf, isGpio, isModule, isPowered, Nets, parsePin, READS_HIGH, terminals, type BoardId, type Buzzer, type Circuit, type Controls, type Dht, type Drive, type Point, type Servo, type Sonar, type Track, type TrackPoint } from '@learn-micro/core-circuit';
 import type { Machine } from './machine.ts';
 import { Rover } from './rover.ts';
 
@@ -121,10 +121,18 @@ export class Harness {
   private pinDriving(to: Point) { return this.pins.find((p) => this.follows({ at: p.at, volts: BOARDS[this.board].volts, ohms: OUT_OHMS }, to))?.n; }
   /** Lo que miden los sensores ahora. */
   private aim() {
-    const { sonar, dht, controls } = this;
-    this.machine.setSonar(sonar && { trig: sonar.trig, echo: sonar.echo, us: Math.round((controls[sonar.id] ?? FIRST_CONTROL.sonar!) * US_PER_CM) });
+    const { dht, controls } = this;
+    this.look();
     this.machine.setDht(dht && { pin: dht.pin, celsius: controls[dht.id] ?? FIRST_CONTROL.dht!, humidity: humidityOf(controls, dht.id) });
   }
+
+  /** En la pista, el sensor va en el carro y mide lo que tiene delante. */
+  private look() {
+    const { sonar, controls } = this;
+    this.machine.setSonar(sonar && { trig: sonar.trig, echo: sonar.echo, us: Math.round((this.rover?.pose.gap ?? controls[sonar.id] ?? FIRST_CONTROL.sonar!) * US_PER_CM) });
+  }
+  /** Cambia de sitio las cajas de la pista. */
+  place(boxes: TrackPoint[]) { this.rover?.place(boxes); this.look(); }
 
   /** El sensor manda en ese pin: no se le pone encima lo que diga el circuito. */
   private busy(n: number) { return n === this.sonar?.echo || n === this.dht?.pin; }
@@ -179,6 +187,7 @@ export class Harness {
       return share;
     });
     rover.move(a - b, c - d, ms);
+    if (this.sonar) this.look();
   }
   /** Dónde está el carro, o nulo si la lección no lleva pista. */
   car() { return this.rover?.pose ?? null; }

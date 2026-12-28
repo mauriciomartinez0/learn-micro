@@ -1,0 +1,57 @@
+import type { Lesson } from '../index.ts';
+
+export const robot04: Lesson = {
+  id: 'robot-04',
+  number: '04',
+  board: 'uno',
+  title: 'Robot que esquiva',
+  intro: 'El mismo carro, ahora con un sensor adelante: si algo está a menos de 25 cm, gira.',
+  uses: { motors: { IN1: '7', IN2: '6', IN3: '5', IN4: '4' }, trig: '12', echo: '11' },
+  goal: 'avoid',
+  track: { w: 160, h: 120, start: { x: 25, y: 95, angle: 0 }, marks: [], boxes: [{ x: 115, y: 30 }, { x: 130, y: 90 }, { x: 80, y: 100 }] },
+  file: 'esquiva.ino',
+  steps: [
+    { text: 'Cable negro: del GND del Uno al GND del controlador.', adds: 'gnd' },
+    { text: 'Motores: del pin 7 a IN1, del 6 a IN2, del 5 a IN3 y del 4 a IN4.', adds: ['in1', 'in2', 'in3', 'in4'] },
+    { text: 'HC-SR04 en las columnas 8 a 11: VCC en la 8.', adds: 'sensor' },
+    { text: 'Cable rojo: de 5V a la columna 8 (VCC). Cable negro: de otro GND a la 11.', adds: ['corriente', 'gnd-sensor'] },
+    { text: 'Cables de señal: del pin 12 a la columna 9 (TRIG), y del 11 a la 10 (ECHO).', adds: ['orden', 'respuesta'] },
+    { text: 'Ejecuta y mira la pista: el carro esquiva 3 veces sin chocar.' },
+  ],
+  solution: {
+    parts: [{ id: 'carro', kind: 'driver' }, { id: 'sensor', kind: 'sonar', at: 'bb.a8' }],
+    wires: [
+      { id: 'gnd', from: 'uno.GND1', to: 'l298n.GND' },
+      { id: 'in1', from: 'uno.7', to: 'l298n.IN1' },
+      { id: 'in2', from: 'uno.6', to: 'l298n.IN2' },
+      { id: 'in3', from: 'uno.5', to: 'l298n.IN3' },
+      { id: 'in4', from: 'uno.4', to: 'l298n.IN4' },
+      { id: 'corriente', from: 'uno.5V', to: 'bb.e8' },
+      { id: 'gnd-sensor', from: 'uno.GND2', to: 'bb.e11' },
+      { id: 'orden', from: 'uno.12', to: 'bb.e9' },
+      { id: 'respuesta', from: 'uno.11', to: 'bb.e10' },
+    ],
+  },
+  success: {
+    running: 'El carro esquivó tres veces sin chocar. Toca Comprobar para terminar la lección.',
+    done: 'Tu robot ya decide solo: mide, compara y elige qué hacer.',
+  },
+  tip: { title: 'Mueve las cajas', body: 'En la pista, arrastra las cajas al camino del carro, también mientras anda.' },
+  theory: [
+    { title: 'Decidir con if y else', body: 'Si lo que está entre paréntesis se cumple, el programa hace lo primero. Si no, hace lo que está en else. El carro lo decide de nuevo en cada vuelta del loop.', formula: ['si cm < 25 → parar y girar', 'si no → avanzar'] },
+    { title: 'Una función que responde', body: 'medir() no solo hace algo: devuelve un número con return. Por eso se puede guardar: float cm = medir();' },
+    { title: 'Un número con nombre', body: 'CERCA guarda la distancia a la que gira. Si quieres cambiarla, la cambias en un solo sitio.' },
+    { title: 'Lo que el sensor no ve', body: 'El HC-SR04 mira hacia adelante, en un cono angosto. Una caja pegada al costado no la ve, y el carro la puede tocar al girar. Por eso muchos robots llevan más de un sensor.' },
+    { title: 'Reto', body: 'Haz que el carro retroceda un poco antes de girar. Pista: es avanzar, con los HIGH y los LOW al revés.' },
+  ],
+  pins: [
+    { pin: '12', use: 'Salida digital: da la orden por TRIG.' },
+    { pin: '~11', use: 'Entrada digital: escucha la respuesta de ECHO.' },
+    { pin: '7', use: 'Salida digital: IN1, motor izquierdo hacia adelante.' },
+    { pin: '~6', use: 'Salida digital: IN2, motor izquierdo hacia atrás.' },
+    { pin: '~5', use: 'Salida digital: IN3, motor derecho hacia adelante.' },
+    { pin: '4', use: 'Salida digital: IN4, motor derecho hacia atrás.' },
+    { pin: '5V', use: 'Corriente fija para el sensor.' },
+    { pin: 'GND', use: 'Tierra, 0 V. El Uno, el sensor y el controlador la comparten.' },
+  ],
+};

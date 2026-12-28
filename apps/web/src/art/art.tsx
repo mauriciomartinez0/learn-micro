@@ -246,7 +246,8 @@ export const DriverArt = () => (
 );
 
 /** El carro visto desde arriba, mirando hacia arriba. En centímetros, con el centro entre las ruedas. `roll`: lo que ha rodado cada una. */
-export const CarArt = ({ roll = [0, 0] }: { roll?: [number, number] }) => (
+/** `sensor`: lleva el HC-SR04 delante. */
+export const CarArt = ({ roll = [0, 0], sensor = false }: { roll?: [number, number]; sensor?: boolean }) => (
   <>
     {([[-1, roll[0]], [1, roll[1]]] as const).map(([side, r]) => (
       <g key={side}>
@@ -264,6 +265,7 @@ export const CarArt = ({ roll = [0, 0] }: { roll?: [number, number] }) => (
     <rect x="-1.9" y="2.6" width="2.1" height="1.9" rx=".2" fill="#c3cbce"/>
     <rect x="-3.7" y="4.9" width="7.4" height="4.1" rx=".5" fill="#15191b"/>
     <rect x="-3.2" y="5.3" width="3" height="3.3" rx=".4" fill="#3a4347"/><rect x=".2" y="5.3" width="3" height="3.3" rx=".4" fill="#3a4347"/>
+    {sensor && <><rect x="-2.6" y="-9.5" width="5.2" height="1.1" rx=".2" fill="#1f5fa8" stroke="#10201c" strokeWidth=".2"/>{[-1, 1].map((side) => <rect key={side} x={side * 1.4 - 0.9} y="-10.7" width="1.8" height="1.4" rx=".3" fill="#d5dbdd" stroke="#10201c" strokeWidth=".25"/>)}</>}
   </>
 );
 

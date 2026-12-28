@@ -53,13 +53,19 @@ export function SerialMonitor({ title, link, ended, lines, running, blocked, com
   const out = useRef<HTMLDivElement>(null);
   const [text, setText] = useState('');
   const listening = running && !ended;
+  /** Sigue la última línea, hasta que se sube a leer. Que lleguen varias de golpe no cuenta como subir. */
   const stick = useRef(true);
+  const top = useRef(0);
   useEffect(() => { if (stick.current && out.current) out.current.scrollTop = out.current.scrollHeight; }, [lines]);
   const submit = (e: FormEvent) => { e.preventDefault(); if (listening && text.trim()) { onSend(text); setText(''); } };
   return (
     <section className="serial" data-pane="serial" aria-label={title}>
       <header className="bar"><Icon name="term" /><h2>{title}</h2><span className="mono">{link}</span></header>
-      <div className="output" ref={out} tabIndex={0} onScroll={(e) => { const t = e.currentTarget; stick.current = t.scrollHeight - t.scrollTop - t.clientHeight < 30; }}>
+      <div className="output" ref={out} tabIndex={0} onScroll={(e) => {
+        const t = e.currentTarget;
+        if (t.scrollHeight - t.scrollTop - t.clientHeight < 30) stick.current = true; else if (t.scrollTop < top.current - 1) stick.current = false;
+        top.current = t.scrollTop;
+      }}>
         {error ? <p className="empty">La simulación se detuvo: {error}</p>
           : !lines.length && <p className="empty">{compiling ? 'Compilando tu código…' : blocked ? 'La simulación no arrancó. Corrige el circuito y vuelve a ejecutar.' : broken ? 'El programa no se pudo compilar. Mira el aviso del editor.' : running ? 'Esperando datos de la placa…' : 'Ejecuta el código para ver aquí lo que envía la placa.'}</p>}
         {lines.map((l) => <p key={l.key} data-mine={l.mine} data-note={l.note}><time>{clock(l.ms)}</time>{l.mine && <span className="sr-only">Enviado: </span>}{l.mine ? `› ${l.text}` : l.text}</p>)}

@@ -1,7 +1,7 @@
 import { FIRST_CONTROL, glow, humidityOf, SQUARE, type Analysis, type BoardId, type CarPose, type LedColor, type Controls, type Point, type Track, type TrackPoint } from '@learn-micro/core-circuit';
 
 /** Qué tiene que verse en el circuito, con el programa corriendo, para dar la lección por terminada. */
-export type Goal = 'lamp' | 'blink' | 'lights' | 'button' | 'toggle' | 'knob' | 'distance' | 'servo' | 'air' | 'alarm' | 'rhythm' | 'gate' | 'route';
+export type Goal = 'lamp' | 'blink' | 'lights' | 'button' | 'toggle' | 'knob' | 'distance' | 'servo' | 'air' | 'alarm' | 'rhythm' | 'gate' | 'route' | 'avoid';
 export type GoalText = {
   /** El circuito está listo y falta ejecutar. */
   ready: string;
@@ -24,6 +24,7 @@ const GOALS: Record<Goal, GoalText> = {
   rhythm: { ready: 'Ahora toca Ejecutar y acerca el objeto.', title: 'Acerca el objeto', body: 'Toca el sensor y prueba dos distancias de menos de 50 cm: cuanto más cerca, más rápido pita.', hands: true },
   gate: { ready: 'Ahora toca Ejecutar y acerca un objeto al sensor.', title: 'Abre y cierra la barrera', body: 'Toca el sensor y acerca el objeto a menos de 20 cm. Luego aléjalo.', hands: true },
   route: { ready: 'Ahora toca Ejecutar y mira el carro en la pista.', title: 'Sigue el carro en la pista', body: 'Debe pasar por 1 y por 2, y quedarse quieto en la meta. Si no llega, revisa los tiempos.', hands: false },
+  avoid: { ready: 'Ahora toca Ejecutar y mira el carro en la pista.', title: 'Mira cómo esquiva', body: 'Debe esquivar tres veces seguidas sin chocar. Si choca, mueve la caja a otro sitio.', hands: false },
 };
 /** Cómo se llaman en cada placa su propia luz y el sitio donde sale lo que escribe el programa. */
 const WORDS: Record<BoardId, { luz: string; pantalla: string; Pantalla: string }> = {
@@ -38,7 +39,7 @@ export function goalText(goal: Goal, board: BoardId): GoalText {
 }
 
 /** Lo que se ve en este momento. */
-export type Now = { /** El LED que trae la placa. */ lamp: boolean; led: number; /** Colores encendidos, cuando cada uno tiene su pin. */ lights: LedColor[]; pressed: boolean; /** Posición de la perilla, de 0 a 1. */ turn: number; cm: number; read: number | null; angle: number; /** Milisegundos entre un pitido y el siguiente. Nulo si no pita con ritmo. */ every: number | null; /** Lo que hay alrededor del DHT11. */ celsius: number; humidity: number; /** Todos los números de las últimas líneas del monitor. */ reads: number[]; /** Marca de la pista sobre la que está el carro, contando la meta al final; -1 si no está en ninguna. */ place: number; /** El carro está quieto. */ still: boolean };
+export type Now = { /** El LED que trae la placa. */ lamp: boolean; led: number; /** Colores encendidos, cuando cada uno tiene su pin. */ lights: LedColor[]; pressed: boolean; /** Posición de la perilla, de 0 a 1. */ turn: number; cm: number; read: number | null; angle: number; /** Milisegundos entre un pitido y el siguiente. Nulo si no pita con ritmo. */ every: number | null; /** Lo que hay alrededor del DHT11. */ celsius: number; humidity: number; /** Todos los números de las últimas líneas del monitor. */ reads: number[]; /** Marca de la pista sobre la que está el carro, contando la meta al final; -1 si no está en ninguna. */ place: number; /** El carro está quieto. */ still: boolean; /** Las dos ruedas van hacia adelante. */ ahead: boolean; /** Centímetros libres delante del carro. */ gap: number | null; /** Hacia dónde mira el carro, en grados. */ facing: number; /** Está chocando. */ hit: boolean };
 type Live = { controls: Controls; angles: Record<string, number>; /** De cada zumbador, los milisegundos entre pitidos. */ beats?: Record<string, number | null>; /** Últimas líneas del monitor serial. */ lines: string[]; /** ¿Está encendido el LED de la placa? */ lamp: boolean; /** Qué parte del tiempo está en alto un pin. */ power: (source: Point) => number; /** En las lecciones con pista. */ car?: CarPose | null; track?: Track };
 /** ¿Está el carro encima de esa marca? */
 const isOver = (car: TrackPoint, p: TrackPoint) => Math.hypot(car.x - p.x, car.y - p.y) <= SQUARE / 2;
@@ -58,15 +59,19 @@ export function observe({ paths, used, lights }: Pick<Analysis, 'paths' | 'used'
     humidity: humidityOf(controls, used.dht ?? ''),
     // Las dos medidas pueden ir en la misma línea o en dos.
     reads: lines.slice(-2).flatMap(numbers),
-    place: car && track ? [...track.marks, track.end].findIndex((p) => isOver(car, p)) : -1,
+    place: car && track ? [...track.marks, ...(track.end ? [track.end] : [])].findIndex((p) => isOver(car, p)) : -1,
     still: !car || car.speed.every((v) => !v),
+    ahead: !!car && car.speed.every((v) => v > 0.5),
+    gap: car?.gap ?? null, facing: car?.angle ?? 0, hit: !!car?.hit,
   };
 }
 
-/** Cuánto se ha visto ya del objetivo. `mark` recuerda el primer extremo, o la distancia o la temperatura que había al empezar (en la alarma, al encender; en la barrera, al abrirse); `mark2`, la humedad, el lado al que estaba la perilla o el ritmo de los pitidos. */
-export type Seen = { stage: number; mark?: number; mark2?: number };
+/** Cuánto se ha visto ya del objetivo. `mark` recuerda el primer extremo, o la distancia o la temperatura que había al empezar (en la alarma, al encender; en la barrera, al abrirse); `mark2`, la humedad, el lado al que estaba la perilla o el ritmo de los pitidos. En el carro que esquiva: hacia dónde miraba y lo más cerca que estuvo. */
+export type Seen = { stage: number; mark?: number; mark2?: number; /** El carro chocó, y aún no ha vuelto a esquivar. */ hit?: boolean };
 export const UNSEEN: Seen = { stage: 0 };
-const LAST: Record<Goal, number> = { lamp: 2, blink: 2, lights: 3, button: 3, toggle: 4, knob: 2, distance: 2, servo: 2, air: 2, alarm: 2, rhythm: 2, gate: 2, route: 3 };
+const LAST: Record<Goal, number> = { lamp: 2, blink: 2, lights: 3, button: 3, toggle: 4, knob: 2, distance: 2, servo: 2, air: 2, alarm: 2, rhythm: 2, gate: 2, route: 3, avoid: 6 };
+/** Desde esta distancia hay algo que esquivar. */
+const AHEAD_CM = 60;
 /** Un semáforo pasa del rojo al verde, y avisa con el amarillo antes de volver al rojo. */
 const TURNS: LedColor[] = ['red', 'green', 'yellow'];
 export const reached = (goal: Goal, seen: Seen) => seen.stage >= LAST[goal];
@@ -117,6 +122,14 @@ export function watch(goal: Goal, seen: Seen, now: Now): Seen {
     case 'gate': return next(stage ? now.angle <= 10 && now.cm > mark! : now.angle >= 80, now.cm);
     // Por las dos marcas, en orden, y quieto en la meta.
     case 'route': return next(now.place === stage && (stage < 2 || now.still));
+    // Va hacia algo, gira y le queda más espacio: esquivó. Con un choque se vuelve a empezar.
+    case 'avoid': {
+      if (now.hit) return stage || !seen.hit ? { stage: 0, hit: true } : seen;
+      if (now.gap === null) return seen;
+      if (stage % 2 === 0) return now.ahead && now.gap <= AHEAD_CM ? { ...seen, stage: stage + 1, mark: now.facing, mark2: now.gap } : seen;
+      if (now.gap < seen.mark2!) return { ...seen, mark2: now.gap };
+      return next(now.ahead && Math.abs(now.facing - mark!) >= 45 && now.gap >= seen.mark2! + 5);
+    }
     case 'servo': return next(stage ? now.angle <= 10 : now.angle >= 170);
   }
 }

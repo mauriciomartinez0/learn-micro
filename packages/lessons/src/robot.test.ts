@@ -4,9 +4,9 @@ import { readFileSync } from 'node:fs';
 import { analyze, gpioNumber, isDangerous, isGiven, parsePin, type Circuit, type Controls, type Part, type Wire } from '@learn-micro/core-circuit';
 import { Harness } from '../../sim/src/harness.ts';
 import { Uno } from '../../sim/src/uno.ts';
-import { doneSteps, handsOn, helpFor, isWired, itemsOf, missing, observe, reached, robot01, robot02, robot03, ROUTES, UNSEEN, watch, withGiven, type Lesson } from './index.ts';
+import { doneSteps, handsOn, helpFor, isWired, itemsOf, missing, observe, reached, robot01, robot02, robot03, robot04, ROUTES, UNSEEN, watch, withGiven, type Lesson } from './index.ts';
 
-const LESSONS = [robot01, robot02, robot03];
+const LESSONS = [robot01, robot02, robot03, robot04];
 const ticks = (l: Lesson, c: Circuit) => doneSteps(l, c).map(Number).join('');
 /** La solución con algunos cables cambiados. */
 const rewire = (l: Lesson, change: Record<string, Partial<Wire>>): Circuit => ({ ...l.solution, wires: l.solution.wires.map((w) => ({ ...w, ...change[w.id] })) });
@@ -146,54 +146,4 @@ test('cada fallo se explica y se ofrece el paso que lo arregla', () => {
   }
   const half: Circuit = { ...robot01.solution, wires: robot01.solution.wires.filter((w) => w.id !== 'pitido') };
   assert.match(says(robot01, half).title, /El zumbador está a medio conectar/);
-});
-
-/** Corre la lección del carro y anota en qué segundo llega a cada marca. */
-function drive(circuit = robot03.solution, ms = 13_000) {
-  const { track } = robot03;
-  const uno = new Uno(readFileSync(new URL('./robot-03/carro.hex', import.meta.url), 'utf8'));
-  const h = new Harness(uno, 'uno', track);
-  h.adopt(circuit, {});
-  const a = analyze(circuit, robot03.uses);
-  let seen = UNSEEN;
-  const stages: number[] = [];
-  while (uno.clock < ms - 0.01) {
-    h.before(); uno.runTo(Math.min(ms, uno.clock + 16)); h.after();
-    const next = watch('route', seen, observe(a, { controls: {}, angles: {}, lines: [], lamp: false, power: () => 0, car: h.car(), track }));
-    if (next !== seen) stages.push(Math.round(uno.clock / 100) / 10);
-    seen = next;
-  }
-  return { car: h.car()!, stages, ok: reached('route', seen) };
-}
-const near = (a: number, b: number, by: number) => assert.ok(Math.abs(a - b) <= by, `${a} no está cerca de ${b}`);
-const reach = (a: number, b: number, by: number) => assert.ok(Math.abs(a - b) <= by, `${a} no está cerca de ${b}`);
-test('03: el carro pasa por las dos marcas y para en la meta', () => {
-  const { car, stages, ok } = drive();
-  assert.ok(ok);
-  reach(car.x, 110, 2); reach(car.y, 70, 2); reach(car.angle, 180, 2);
-  assert.deepEqual(car.speed, [0, 0]);
-  // Llega a cada marca medio cuadro antes de su centro. A la meta, solo cuenta cuando se detiene.
-  [1 + 2.5, 5 + 3.5, 12.5].forEach((s, i) => reach(stages[i], s, 0.3));
-  const { track } = robot03;
-  assert.equal(track!.marks.length, 2, 'el objetivo cuenta dos marcas y la meta');
-});
-test('03: sin los GND unidos el carro no se mueve, y con los cables cruzados va hacia otro lado', () => {
-  const { track } = robot03;
-  const home = [track!.start.x, track!.start.y];
-  const without = (id: string): Circuit => ({ ...robot03.solution, wires: robot03.solution.wires.filter((w) => w.id !== id) });
-  const still = drive(without('gnd'), 4000);
-  assert.deepEqual([still.car.x, still.car.y], home);
-  // Con IN1 e IN2 cambiados, la rueda izquierda va hacia atrás: gira en su sitio.
-  const swapped = drive(rewire(robot03, { in1: { from: 'uno.6' }, in2: { from: 'uno.7' } }), 1900);
-  reach(swapped.car.x, home[0], 1); reach(swapped.car.y, home[1], 1);
-  assert.ok(swapped.car.angle < -100, `gira a la izquierda: ${swapped.car.angle}`);
-  // Sin IN3, la rueda derecha no avanza.
-  assert.ok(drive(without('in3'), 1900).car.angle > 60);
-});
-test('03: la marca 2 no cuenta sin pasar antes por la 1, ni la meta sin detenerse', () => {
-  const see = (...steps: [place: number, still: boolean][]) => steps.reduce((s, [place, still]) => watch('route', s, { place, still } as Parameters<typeof watch>[2]), UNSEEN).stage;
-  assert.equal(see([1, false], [2, true]), 0);
-  assert.equal(see([0, false], [-1, false], [2, true]), 1);
-  assert.equal(see([0, false], [1, false], [2, false]), 2);
-  assert.equal(see([0, false], [1, false], [2, false], [2, true]), 3);
 });

@@ -1,4 +1,4 @@
-import type { BoardId, CarPose, Circuit, Controls, Track } from '@learn-micro/core-circuit';
+import type { BoardId, CarPose, Circuit, Controls, Track, TrackPoint } from '@learn-micro/core-circuit';
 import type { Fault, SerialLine } from './machine.ts';
 export { bitOf } from './machine.ts';
 export type { Fault, SerialLine };
@@ -12,7 +12,9 @@ export type Command =
   /** Lo que hay en el protoboard. Se puede cambiar con el programa corriendo. */
   | { type: 'wire'; circuit: Circuit; controls: Controls }
   /** El estudiante pulsa un botón, gira una perilla o acerca algo al sensor. */
-  | { type: 'control'; part: string; value: number };
+  | { type: 'control'; part: string; value: number }
+  /** El estudiante mueve las cajas de la pista. */
+  | { type: 'boxes'; boxes: TrackPoint[] };
 export type SimEvent =
   /** La placa tarda en estar lista: está descargando lo que necesita. */
   | { type: 'loading'; id: number }
@@ -57,5 +59,6 @@ export class Simulator {
   send(text: string) { this.tell({ type: 'send', text }); }
   wire({ parts, wires }: Circuit, controls: Controls) { this.tell({ type: 'wire', circuit: { parts, wires }, controls }); }
   control(part: string, value: number) { this.tell({ type: 'control', part, value }); }
+  place(boxes: TrackPoint[]) { this.tell({ type: 'boxes', boxes }); }
   dispose() { this.id++; this.worker.terminate(); }
 }

@@ -1,10 +1,11 @@
-import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { Vector3 } from 'three';
 import type { CarPose } from '@learn-micro/core-circuit';
 import { Icon } from '../art/icons';
 import type { Theme } from '../panels/Settings';
 import { Stage } from '../space/Stage';
-import { buildCar, buildMark, buildTrack, buildTrail } from './scene';
-import { spoken, type TrackProps } from './TrackFlat';
+import { buildBox, buildCar, buildMark, buildTrack, buildTrail, CM, FLOOR } from './scene';
+import { boxKey, boxName, spoken, type TrackProps } from './TrackFlat';
 
 /** El carro llega 30 veces por segundo: entre una y otra se acerca poco a poco, para que no avance a saltos. */
 const SMOOTH_MS = 45;
@@ -16,10 +17,13 @@ const between = (a: CarPose, b: CarPose, k: number): CarPose => ({
 
 /** La pista en 3D. */
 export default function TrackSpace({ theme, onFail, ...props }: TrackProps & { theme: Theme; onFail: () => void }) {
-  const { track, car, trail, running, passed } = props;
+  const { track, car, trail, running, passed, boxes, onBox } = props;
   const host = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
   const fingers = useRef(new Map<number, { x: number; y: number }>());
+  /** La caja que se lleva, y dónde se agarró. */
+  const held = useRef<{ i: number; id: number; dx: number; dy: number } | null>(null);
+  const [over, setOver] = useState(false);
   const shown = useRef(car);
   const goal = useRef(car);
   goal.current = car;
@@ -41,8 +45,11 @@ export default function TrackSpace({ theme, onFail, ...props }: TrackProps & { t
     ro.observe(el);
     const wheel = (e: WheelEvent) => { e.preventDefault(); s.zoomAt(Math.exp(-e.deltaY * 0.0015), e); };
     el.addEventListener('wheel', wheel, { passive: false });
-    // Para las pruebas: dónde se está dibujando el carro.
-    Object.assign(el, { car: () => shown.current });
+    // Para las pruebas: dónde se está dibujando el carro, dónde cae en pantalla un punto de la pista y si la cámara se mueve.
+    Object.assign(el, {
+      car: () => shown.current, moving: () => s.moving,
+      track: (x: number, y: number) => { const p = s.project(new Vector3(x * CM, FLOOR, y * CM)); const r = el.getBoundingClientRect(); return { x: p.x + r.left, y: p.y + r.top }; },
+    });
     return () => { ro.disconnect(); el.removeEventListener('wheel', wheel); s.dispose(); stage.current = null; };
   }, [track]);
   useEffect(() => { stage.current?.paint(); }, [theme]);
@@ -50,10 +57,11 @@ export default function TrackSpace({ theme, onFail, ...props }: TrackProps & { t
     stage.current?.show((slot) => {
       track.marks.forEach((m, i) => slot(`marca${i}`, i < passed, () => buildMark(m, i + 1, i < passed)));
       if (trail.length > 1) slot('huella', trail.length, () => buildTrail(trail));
-      slot('carro', 0, buildCar);
+      boxes.forEach((p, i) => slot(`caja${i}`, p, () => buildBox(p, i)));
+      slot('carro', 0, () => buildCar(!!track.boxes));
     });
     stage.current?.setPart('carro', shown.current);
-  }, [track, trail, passed]);
+  }, [track, trail, passed, boxes]);
   useEffect(() => {
     // Con el programa detenido, el carro va directo a su sitio.
     if (!running) { shown.current = car; stage.current?.setPart('carro', car); return; }
@@ -70,8 +78,23 @@ export default function TrackSpace({ theme, onFail, ...props }: TrackProps & { t
   }, [car, running]);
   useEffect(() => () => { cancelAnimationFrame(frame.current); frame.current = 0; }, []);
 
+  /** Punto de la pista bajo el puntero, en centímetros. */
+  const floor = (e: PointerEvent) => { const p = stage.current!.plane(e, FLOOR); return { x: p.x / CM, y: p.y / CM }; };
+  const boxAt = (e: PointerEvent) => { const name = track.boxes && stage.current?.hit(e)?.item; return name?.startsWith('caja') ? Number(name.slice(4)) : null; };
+  const point = (i: number | null) => { stage.current?.tint(i === null ? null : `caja${i}`); setOver(i !== null); };
+  const down = (e: PointerEvent<HTMLDivElement>) => {
+    if (!(e.target instanceof HTMLCanvasElement)) return;
+    e.target.setPointerCapture(e.pointerId);
+    const i = e.buttons === 1 && !fingers.current.size ? boxAt(e) : null;
+    if (i !== null) { const q = floor(e); held.current = { i, id: e.pointerId, dx: boxes[i].x - q.x, dy: boxes[i].y - q.y }; point(i); return; }
+    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  };
+  const carry = (e: PointerEvent) => { const k = held.current!; const q = floor(e); onBox(k.i, { x: q.x + k.dx, y: q.y + k.dy }); };
   const move = (e: PointerEvent<HTMLDivElement>) => {
     const s = stage.current;
+    const box = held.current;
+    if (box?.id === e.pointerId) { carry(e); return; }
+    if (track.boxes && !fingers.current.size && !box && e.pointerType === 'mouse') { const i = e.target instanceof HTMLCanvasElement ? boxAt(e) : null; if (i !== null || over) point(i); }
     const old = fingers.current.get(e.pointerId);
     if (!s || !old) return;
     const [dx, dy] = [e.clientX - old.x, e.clientY - old.y];
@@ -89,14 +112,15 @@ export default function TrackSpace({ theme, onFail, ...props }: TrackProps & { t
     const act = { q: () => s.rotate(-Math.PI / 4), e: () => s.rotate(Math.PI / 4), '+': () => s.zoom(1.25, true), '=': () => s.zoom(1.25, true), '-': () => s.zoom(0.8, true) }[e.key.toLowerCase()];
     if (act) { act(); e.preventDefault(); }
   };
-  const lift = (e: PointerEvent) => { fingers.current.delete(e.pointerId); };
+  const lift = (e: PointerEvent) => { fingers.current.delete(e.pointerId); if (held.current?.id === e.pointerId) { if (e.type === 'pointerup') carry(e); held.current = null; if (e.pointerType !== 'mouse') point(null); } };
   return (
     <div
-      className="space" ref={host} tabIndex={0} role="application" style={{ cursor: 'grab' }}
+      className="space" ref={host} tabIndex={0} role="application" style={{ cursor: over ? 'move' : 'grab' }}
       aria-label={`${spoken(props)} Q y E para girar la vista, más y menos para acercarla.`}
-      onPointerDown={(e) => { if (!(e.target instanceof HTMLCanvasElement)) return; e.target.setPointerCapture(e.pointerId); fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); }}
+      onPointerDown={down}
       onPointerMove={move} onPointerUp={lift} onPointerCancel={lift} onContextMenu={(e) => e.preventDefault()} onKeyDown={key}
     >
+      {boxes.map((p, i) => <button key={i} className="sr-only" aria-label={boxName(p, i)} onFocus={() => point(i)} onBlur={() => point(null)} onKeyDown={(e) => boxKey(e, p, (to) => onBox(i, to))} />)}
       <div className="zoom" role="group" aria-label="Cámara">
         <button aria-label="Girar a la izquierda" title="Girar a la izquierda (Q)" onClick={() => stage.current?.rotate(-Math.PI / 4)}><Icon name="reset" /></button>
         <button aria-label="Girar a la derecha" title="Girar a la derecha (E)" onClick={() => stage.current?.rotate(Math.PI / 4)}><span className="mirror"><Icon name="reset" /></span></button>

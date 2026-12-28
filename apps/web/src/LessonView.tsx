@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { analyze, atStart, glow, isDangerous, isGiven, isUnfinished, type Controls } from '@learn-micro/core-circuit';
+import { analyze, atStart, gapAhead, glow, isDangerous, isGiven, isUnfinished, moveBox, type Controls, type TrackPoint } from '@learn-micro/core-circuit';
 import { doneSteps, floatingHelp, goalText, handsOn, helpFor, isWired, itemsOf, missing, observe, reached, ROUTES, UNSEEN, watch, withGiven } from '@learn-micro/lessons';
 import { Icon, type IconName } from './art/icons';
 import { Canvas, type Scene } from './bench/Canvas';
@@ -56,6 +56,16 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   const { beeper, ...sound } = useSound();
   const sim = useSim(lesson.board, beeper);
   const [moved, setMoved] = useState<Controls>({});
+  const [boxes, setBoxes] = useState(lesson.track?.boxes ?? NO_BOXES);
+  /** La pista, con las cajas donde están ahora. */
+  const track = useMemo(() => lesson.track && (lesson.track.boxes ? { ...lesson.track, boxes } : lesson.track), [boxes]);
+  const rest = track && (sim.car ?? atStart(track));
+  // Al mover una caja, la distancia cambia enseguida, también con el programa detenido.
+  const car = track && rest && { ...rest, gap: gapAhead(track, rest) };
+  const moveTo = (i: number, to: TrackPoint) => {
+    const next = track && car ? moveBox(track, i, to, car) : boxes;
+    if (next !== boxes) { setBoxes(next); sim.place(next); }
+  };
   const code = progress.code[lesson.id] ?? original;
   /** Lo último escrito, aunque la pantalla aún no se haya puesto al día. */
   const latest = useRef(code);
@@ -111,7 +121,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   const floating = running ? sim.floating[0] : undefined;
   const recent = sim.lines.slice(-20).filter((l) => !l.mine && !l.note).slice(-2).map((l) => l.text);
   useEffect(() => {
-    if (running && wired && !floating) setSeen((s) => watch(lesson.goal, s, observe(circuit, { controls, angles: sim.angles, beats: sim.beats, lines: recent, lamp: pinIsHigh(sim.levels, ui.lamp), power, car: sim.car, track: lesson.track })));
+    if (running && wired && !floating) setSeen((s) => watch(lesson.goal, s, observe(circuit, { controls, angles: sim.angles, beats: sim.beats, lines: recent, lamp: pinIsHigh(sim.levels, ui.lamp), power, car: sim.car, track })));
   });
 
   const setCode = useCallback((next: string) => {
@@ -129,6 +139,9 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
     setChecked(false); setFinished(false); setBack(null); setGuide(null); setTool(null); setSeen(UNSEEN);
   };
 
+  /** Las cajas se pueden mover mientras se compila. */
+  const placedNow = useRef(track);
+  placedNow.current = track;
   const run = async () => {
     setChecked(false); setFinished(false); setTool(null); setBack(null);
     if (danger) { clear(); setBlocked(true); return; }
@@ -140,7 +153,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
     const mine = ++attempt.current;
     const code = latest.current;
     // La Pico ejecuta el código tal cual: no se compila.
-    if (lesson.board === 'pico') { setRan(code); start(code, lesson.track); return; }
+    if (lesson.board === 'pico') { setRan(code); start(code, track); return; }
     clear(); setCompiling(true);
     // El programa de la lección ya viene compilado: funciona aunque no haya compilador.
     const r = code === original
@@ -148,7 +161,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
       : await compile(code, lesson.board);
     if (mine !== attempt.current) return;
     setCompiling(false);
-    if ('program' in r) { setRan(code); start(r.program, lesson.track); return; }
+    if ('program' in r) { setRan(code); start(r.program, placedNow.current); return; }
     if ('errors' in r) setCodeErrors(r.errors); else setCodeFail(r.fail);
     setPane('codigo');
   };
@@ -176,6 +189,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   else if (finished) notice = { tone: 'ok', title: `¡Lección ${lesson.number} completada!`, body: lesson.success.done, next: nextLesson(lesson.id) };
   else if (floating && wired) notice = { tone: 'hint', ...floatingHelp(lesson.board, floating) };
   else if (running && wired && achieved) notice = { tone: 'ok', title: tour ? '¡Tu programa funciona!' : '¡Circuito correcto!', body: lesson.success.running };
+  else if (running && wired && seen.hit) notice = { tone: 'hint', title: 'El carro chocó', body: 'El sensor solo ve lo que tiene delante, no lo que roza por los lados. La cuenta vuelve a empezar.' };
   else if (running && wired && sim.ended && (checked || goal.hands)) notice = { tone: 'hint', title: 'El programa ya terminó', body: 'Hizo sus órdenes una vez y paró. Revisa que lo que debe repetirse esté dentro de «while True:».' };
   else if (checked && wired) {
     notice = running
@@ -225,7 +239,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   const runButton = busy
     ? <button className="btn stop" onClick={stop}><Icon name="stop" />Detener</button>
     : <button className="btn action" aria-disabled={compiling} onClick={() => { if (!compiling) run(); }}><Icon name="play" />{compiling ? 'Compilando…' : 'Ejecutar'}</button>;
-  const reset = () => { if (busy) run(); else { attempt.current++; setCompiling(false); setCodeErrors(NO_ERRORS); setCodeFail(null); clear(); setBlocked(false); setChecked(false); setFinished(false); } };
+  const reset = () => { if (busy) run(); else { attempt.current++; setCompiling(false); setCodeErrors(NO_ERRORS); setCodeFail(null); clear(); setBoxes(lesson.track?.boxes ?? NO_BOXES); setSeen(UNSEEN); setBlocked(false); setChecked(false); setFinished(false); } };
 
   return (
     <div className="app" data-pane={pane}>
@@ -245,8 +259,8 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
         </div>
         <Canvas
           board={lesson.board} start={lesson.solution.parts[0] ? firstLeg(lesson.solution.parts[0]) : `${lesson.board}.${ui.lamp}`} pose={pose} bench={bench} onChange={change} onUndo={undo} tool={tool} setTool={setTool} carrying={carrying} setCarrying={setCarrying}
-          running={running} controls={controls} setControl={setControl} angles={sim.angles} sounding={sim.sounding} sound={sound} wheels={sim.car?.speed ?? STILL}
-          track={lesson.track && { track: lesson.track, car: sim.car ?? atStart(lesson.track), trail: sim.trail, running, passed: sim.car ? seen.stage : 0 }} scene={scene} setScene={setScene}
+          running={running} controls={controls} setControl={setControl} angles={sim.angles} sounding={sim.sounding} sound={sound} wheels={sim.car?.speed ?? STILL} gap={car?.gap ?? null}
+          track={lesson.track && car && { track: lesson.track, car, trail: sim.trail, running, passed: !sim.car ? 0 : lesson.track.boxes ? Math.floor(seen.stage / 2) : seen.stage, boxes, onBox: moveTo }} scene={scene} setScene={setScene}
           lit={lit} lamps={{ on: pinIsHigh(sim.levels, ui.lamp), tx: sim.tx }}
           theme={theme} isHigh={(pin) => running && pinIsHigh(sim.levels, pin)} onReset={() => { if (running) run(); }}
           danger={blocked ? danger?.part ?? null : null} guide={guideItem}
@@ -277,5 +291,6 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
 }
 const EMPTY = emptyBench();
 const NOTHING: string[] = [];
+const NO_BOXES: TrackPoint[] = [];
 const STILL: [number, number] = [0, 0];
 const NO_ERRORS: CodeError[] = [];

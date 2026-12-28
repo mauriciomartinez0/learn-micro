@@ -93,7 +93,7 @@ export const slide = (page, value, nth = 0) => page.$$eval('.item-menu input[typ
 }, String(value), nth);
 /** El menú de la pieza elegida se ve entero y no tapa los botones del tapete. */
 export const menuFits = (page) => page.evaluate(() => {
-  const [m, c, ...others] = ['.item-menu', '.canvas', '.view-switch', '.zoom', '.sound'].map((q) => document.querySelector(q)).filter(Boolean).map((e) => e.getBoundingClientRect());
+  const [m, c, ...others] = ['.item-menu', '.canvas', '.view-switch', '.zoom', '.sound'].flatMap((q) => [...document.querySelectorAll(q)]).map((e) => e.getBoundingClientRect());
   return m.left >= c.left && m.right <= c.right && m.top >= c.top && m.bottom <= c.bottom && others.every((s) => !(m.left < s.right && m.right > s.left && m.top < s.bottom && m.bottom > s.top));
 });
 

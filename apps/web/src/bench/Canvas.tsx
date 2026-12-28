@@ -3,7 +3,7 @@ import { humidityKey, type Dht, type Part, type Sonar } from '@learn-micro/core-
 import type { BenchWire } from '../lib/progress';
 import { Icon } from '../art/icons';
 import type { Theme } from '../panels/Settings';
-import { TrackFlat, type TrackProps } from '../track/TrackFlat';
+import { DODGES, TrackFlat, type TrackProps } from '../track/TrackFlat';
 import { Flat } from './Flat';
 import { useBench, type BenchApi, type BenchProps } from './useBench';
 import { useTour, type Tour, type TourProps } from './useTour';
@@ -52,7 +52,7 @@ export function Canvas({ lit, lamps, danger, guide, tour: explore, theme, isHigh
   const view = { b, lit, lamps, danger, guide, tour };
   const onTrack = !!track && scene === 'pista';
   const flat = () => { show('2D'); setFailed(true); };
-  const hint = tour ? tour.ask : onTrack ? TRACK_HINT : b.hint;
+  const hint = tour ? tour.ask : onTrack ? trackHint(track) : b.hint;
   const pointed = tour?.keys && tour.at ? tour.info(tour.at) : undefined;
   return (
     <div className="canvas" data-view={mode} data-board={b.board}>
@@ -134,7 +134,7 @@ function Push({ b, id }: { b: BenchApi; id: string }) {
 export function ItemMenu({ b, style }: { b: BenchApi; style?: CSSProperties }) {
   const { sel } = b;
   return (
-    <div className="item-menu" data-wide={sel?.kind === 'sonar' || sel?.kind === 'dht' || undefined} style={style}>
+    <div className="item-menu" data-wide={(sel?.kind === 'sonar' && b.gap === null) || sel?.kind === 'dht' || undefined} style={style}>
       {(sel?.kind === 'led' || sel?.kind === 'resistor') && <button onClick={() => b.rotate(sel.id)}>Girar</button>}
       {sel?.kind === 'button' && b.running && <Push b={b} id={sel.id} />}
       {sel?.kind === 'pot' && (
@@ -144,27 +144,32 @@ export function ItemMenu({ b, style }: { b: BenchApi; style?: CSSProperties }) {
           <output>{Math.round(b.value(sel) * 100)} %</output>
         </label>
       )}
-      {sel?.kind === 'sonar' && <Distance b={b} part={sel} />}
+      {sel?.kind === 'sonar' && b.gap === null && <Distance b={b} part={sel} />}
       {sel?.kind === 'dht' && <Air b={b} part={sel} />}
       <button onClick={() => b.remove(b.selected!)}>Quitar</button>
     </div>
   );
 }
-const TRACK_HINT = 'Cada cuadro mide 20 cm: un segundo de avance';
+/** Lo que cambia muchas veces por segundo se ve, pero no se lee en voz alta. */
+const trackHint = ({ track, car, running, passed }: TrackProps) => (!track.boxes ? 'Cada cuadro mide 20 cm: un segundo de avance'
+  : !running ? 'Arrastra las cajas para cambiar el recorrido'
+    : <>{`Esquivó ${passed} de ${DODGES}`}<span aria-hidden="true" className="track-read">{` · El sensor mide ${Math.round(car.gap ?? 0)} cm`}</span></>);
 /** ¿Hay algo que suene? Entonces se puede silenciar. */
 const isLoud = (b: BenchApi) => b.bench.parts.some((p) => p.kind === 'buzzer');
 /** Medio ancho del menú. */
-const menuHalf = (p: Part) => (p.kind === 'dht' ? 188 : p.kind === 'sonar' || p.kind === 'pot' ? 172 : 100);
+const menuHalf = (b: BenchApi, p: Part) => (p.kind === 'dht' ? 188 : (p.kind === 'sonar' && b.gap === null) || p.kind === 'pot' ? 172 : 100);
 /** Lo que ocupa hacia arriba. */
 export const menuRoom = (p: Part) => (p.kind === 'dht' ? 84 : 52);
 /** Con menos ancho, los menús con barras van abajo (ver styles.css). */
 export const NARROW = 600;
 /** Dónde va el menú de una pieza cuya parte de arriba está en `x`, `y`: sin salirse ni tapar el interruptor 2D/3D, el del sonido o el zoom. */
 export function menuSpot(b: BenchApi, p: Part, x: number, y: number, w: number) {
-  const half = menuHalf(p);
+  const half = menuHalf(b, p);
+  // Con pista hay otro interruptor al lado.
+  const switches = (isLoud(b) ? 186 : 134) + (b.gap === null ? 0 : 150);
   const top = Math.max(menuRoom(p) + 4, y);
   const wide = w >= NARROW;
   const beside = wide && top - menuRoom(p) < 72;
   // El zoom baja más que el interruptor, y en 3D todavía más: a su lado siempre se deja libre.
-  return { left: Math.min(w - half - (wide ? 64 : 0), Math.max(half + (beside ? (isLoud(b) ? 186 : 134) : 0), x)), top };
+  return { left: Math.min(w - half - (wide ? 64 : 0), Math.max(half + (beside ? switches : 0), x)), top };
 }

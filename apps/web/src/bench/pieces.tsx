@@ -303,7 +303,7 @@ export const wireRole = (w: { from: Point; to: Point; role?: Role }): Role => {
   const ends = [w.from, w.to];
   return ends.some(isGround) ? 'gnd' : ends.some((p) => supplyVolts(p) !== null) ? 'vcc' : 'signal';
 };
-type Dressed = BenchWire & { role?: Role; /** Su agujero está justo debajo de un sensor. */ low?: boolean };
+type Dressed = BenchWire & { role?: Role; /** Su agujero está justo debajo de un sensor. */ low?: boolean; /** Comparte el paso con los cables del controlador. */ packed?: boolean };
 /**
  * Un cable entre dos agujeros toma el color de lo que lleva: negro si está unido a GND, rojo si está unido a la corriente.
  * El que llega a la pata de un sensor sale hacia abajo: por arriba quedaría escondido detrás de él.
@@ -313,7 +313,9 @@ export function dressed(bench: Bench): Dressed[] {
   const sensors = bench.parts.filter((p) => p.kind === 'sonar' || p.kind === 'dht').map(partBox);
   const under = (p: Point) => { const { x, y } = spot(p); return !parsePin(p) && sensors.some((s) => x >= s.x && x <= s.x + s.w && y > s.y); };
   const joined = (p: Point, is: (q: Point) => boolean) => [...nets.points].some((q) => is(q) && nets.same(p, q));
-  return bench.wires.map((w) => {
+  const car = bench.parts.some((p) => p.kind === 'driver');
+  return bench.wires.map((wire) => {
+    const w: Dressed = car && ![wire.from, wire.to].some(onDriver) ? { ...wire, packed: true } : wire;
     if (parsePin(w.from) || parsePin(w.to)) return under(w.from) || under(w.to) ? { ...w, low: true } : w;
     const role = joined(w.from, isGround) ? 'gnd' : joined(w.from, (q) => supplyVolts(q) !== null) ? 'vcc' : null;
     return role ? { ...w, role } : w;
@@ -322,6 +324,8 @@ export function dressed(bench: Bench): Dressed[] {
 const LANES = [317, 309, 325, 293, 333];
 /** Los cables del controlador van cada uno por su carril, sin cruzarse. */
 const DRIVER_LANES: Record<string, number> = { GND: 291, IN1: 299, IN2: 307, IN3: 315, IN4: 323 };
+/** Los demás, cuando hay controlador: las señales, entre GND y la corriente. */
+const packedLane = (role: Role, tone: number) => (role === 'gnd' ? 301 : role === 'vcc' ? 327 : 310 + (tone % 2) * 7);
 
 /** Por dónde pasan los cables de cada placa: entre ella y el protoboard, por fuera, por debajo de la placa y del protoboard. */
 const PATHS = {
@@ -380,7 +384,7 @@ export function wirePoints(w: Dressed): XY[] {
   const leg = [w.from, w.to].find(onDriver)?.slice(6);
   const auto = () => (leg ? autoBends(a, b, DRIVER_LANES[leg]) : [a, b].some((s) => sideOf(s.id))
     ? sideBends(a, b, role === 'gnd' ? 0 : role === 'vcc' ? 1 : 2 + (w.tone % 4), w.low)
-    : autoBends(a, b, role === 'gnd' ? 301 : LANES[w.tone % LANES.length]));
+    : autoBends(a, b, w.packed ? packedLane(role, w.tone) : role === 'gnd' ? 301 : LANES[w.tone % LANES.length]));
   return [a, ...(w.bends ?? auto()), b].map(({ x, y }) => ({ x, y }));
 }
 function toSegment(p: XY, a: XY, b: XY) {
@@ -417,7 +421,7 @@ function longestRun(points: XY[]): XY {
 
 const wireColor = (wire: BenchWire, role: ReturnType<typeof wireRole>) => (role === 'gnd' ? 'var(--cable-gnd)' : role === 'vcc' ? 'var(--cable-vcc)' : `var(${SIGNALS[wire.tone % SIGNALS.length]})`);
 /** Texto y sitio del nombre de un cable. */
-function tagBox(wire: BenchWire) {
+function tagBox(wire: Dressed) {
   const a = spot(wire.from);
   const b = spot(wire.to);
   const role = wireRole(wire);
@@ -434,8 +438,10 @@ function tagBox(wire: BenchWire) {
   const tagY = run ? run.y + (role === 'gnd' ? -33 : 11) : wire.bends?.length ? far.y - 11 : 292;
   // La del controlador, bajo sus cables: a la derecha del Uno hay sitio, también en el móvil.
   const free = role === 'signal' && [wire.from, wire.to].some(onDriver) && !wire.bends?.length;
-  const tagX = !pin ? 0 : free ? 572 : run ? run.x - w / 2 : wire.bends?.length ? far.x + (role === 'gnd' ? -11 - w : 11) : role === 'gnd' ? Math.min(hole.x, pin.x) - 21 - w : Math.max(hole.x + 11, pin.x + 22);
-  return { x: tagX, y: free ? 333 : tagY, w, text, role } as const;
+  // Con controlador, el nombre de la corriente va sobre la placa, junto a su cable: entre los demás no cabe.
+  const inside = role === 'vcc' && wire.packed && !wire.bends?.length && !!pin && pin.y > 400;
+  const tagX = !pin ? 0 : free ? 572 : inside ? pin.x - 9 - w : run ? run.x - w / 2 : wire.bends?.length ? far.x + (role === 'gnd' ? -11 - w : 11) : role === 'gnd' ? Math.min(hole.x, pin.x) - 21 - w : Math.max(hole.x + 11, pin.x + 22);
+  return { x: tagX, y: free ? 333 : inside ? 462 : tagY, w, text, role } as const;
 }
 /** Cuánto se corre cada nombre a la derecha para no quedar encima de otro. */
 export function tagShifts(wires: BenchWire[]) {

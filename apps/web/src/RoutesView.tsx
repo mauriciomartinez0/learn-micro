@@ -17,9 +17,10 @@ const BOARD_ART: Record<string, { box: string; Art: () => React.JSX.Element }> =
 const Led = () => <g transform="translate(56 0) scale(-1 1)"><LedThumb /></g>;
 const Three = () => <>{(['red', 'yellow', 'green'] as const).map((c, i) => <g key={c} transform={`translate(${(i - 1) * 25})`}><LedThumb fill={LED_ART[c].thumb} /></g>)}</>;
 const Car = () => <g transform="translate(7 0) scale(.54)"><RobotArt /></g>;
+const Dodger = () => <><g transform="translate(-4 3) scale(.54)"><RobotArt /></g><g transform="translate(37 4)"><rect y="1.5" width="16" height="16" rx="1.5" fill="#8a5a2b" /><rect width="16" height="16" rx="1.5" fill="#c98f4e" /><path d="M8 0V16" stroke="#e3bd87" strokeWidth="3" /></g></>;
 const LESSON_ART: Record<string, () => React.JSX.Element> = {
   'uno-02': Led, 'uno-03': Three, 'uno-04': ButtonThumb, 'uno-05': PotThumb, 'uno-06': SonarThumb, 'uno-07': ServoThumb, 'uno-08': DhtThumb, 'esp32-02': Led, 'esp32-03': ButtonThumb, 'esp32-04': PotThumb, 'esp32-05': SonarThumb, 'esp32-06': DhtThumb, 'pico-02': () => <LedThumb />,
-  'pico-03': ButtonThumb, 'pico-04': PotThumb, 'pico-05': ServoThumb, 'pico-06': DhtThumb, 'robot-01': BuzzerThumb, 'robot-02': ServoThumb, 'robot-03': Car,
+  'pico-03': ButtonThumb, 'pico-04': PotThumb, 'pico-05': ServoThumb, 'pico-06': DhtThumb, 'robot-01': BuzzerThumb, 'robot-02': ServoThumb, 'robot-03': Car, 'robot-04': Dodger,
 };
 const BoardArt = ({ id }: { id: string }) => { const { box, Art } = BOARD_ART[id]; return <svg viewBox={box} aria-hidden="true"><Art /></svg>; };
 

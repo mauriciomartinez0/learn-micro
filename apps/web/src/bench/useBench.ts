@@ -40,6 +40,8 @@ export type BenchProps = {
   sounding: string[];
   /** Fuerza de cada rueda del carro, de -1 a 1. */
   wheels: [number, number];
+  /** Centímetros libres delante del carro, si lleva el sensor. Entonces la distancia no se cambia con la mano. */
+  gap: number | null;
 };
 /** Partes de una pieza que hacen algo distinto: la perilla del potenciómetro y el cuerpo del servo. */
 export type Zone = 'perilla' | 'cuerpo' | 'enchufe';
@@ -77,7 +79,7 @@ const usedPoints = (b: Bench, except?: string) => new Set([
 ]);
 
 /** Armar el circuito: poner, mover, cablear, doblar y quitar. Lo comparten las vistas 2D y 3D. */
-export function useBench({ board, start, pose, bench, onChange, onUndo, tool, setTool, carrying, setCarrying, running, controls, setControl, angles, sounding, wheels }: BenchProps) {
+export function useBench({ board, start, pose, bench, onChange, onUndo, tool, setTool, carrying, setCarrying, running, controls, setControl, angles, sounding, wheels, gap }: BenchProps) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const [wireFrom, setWireFrom] = useState<Point | null>(null);
   const [hover, setHover] = useState<XY | null>(null);
@@ -92,7 +94,7 @@ export function useBench({ board, start, pose, bench, onChange, onUndo, tool, se
   const wires = useMemo(() => dressed(bench), [bench]);
 
   const say = (m: string) => setMessage(m);
-  const value = (p: Part) => (p.kind === 'buzzer' ? Number(sounding.includes(p.id)) : controls[p.id] ?? FIRST_CONTROL[p.kind] ?? 0);
+  const value = (p: Part) => (p.kind === 'buzzer' ? Number(sounding.includes(p.id)) : p.kind === 'sonar' && gap !== null ? Math.round(gap) : controls[p.id] ?? FIRST_CONTROL[p.kind] ?? 0);
   /** La otra medida de un DHT11. */
   const humidity = (p: Part) => humidityOf(controls, p.id);
   useEffect(() => {
@@ -334,13 +336,14 @@ export function useBench({ board, start, pose, bench, onChange, onUndo, tool, se
     || (tool ? HOLD[toolKind(tool)]
         : wireFrom ? 'Toca el otro extremo del cable'
           : selWire ? 'Arrastra el cable para doblarlo, o un extremo para cambiarlo de sitio'
+          : sel?.kind === 'sonar' && gap !== null ? 'Mide lo que el carro tiene delante en la pista. Arrástralo para moverlo'
           : sel && !isGiven(sel) ? CHOSEN[sel.kind]
           : bench.parts.every(isGiven) && !bench.wires.length ? (bench.parts.length ? 'Para un cable, arrastra de un pin del Uno a uno del controlador' : 'Toca una pieza del cajón, o arrástrala hasta aquí')
             : bench.parts.length >= 2 && !bench.wires.length ? 'Para un cable, arrastra de un punto a otro' : '');
   const cursorText = keys ? `${spot(cursor).name}, ${used.has(cursor) ? 'ocupado' : 'libre'}` : '';
   return {
     board, bench, wires, tool, carrying, drag, wireFrom, selected, cursor, keys, ghost, pending, moving, sel, selWire, hint, cursorText, surface,
-    running, value, humidity, wheels, setControl, angle: (id: string) => angles[id] ?? 0, livePart,
+    running, value, humidity, wheels, gap, setControl, angle: (id: string) => angles[id] ?? 0, livePart,
     setHover, setKeys, cancel, deselect: () => setSelected(null),
     free, press, dragTo, release, key, live, remove, rotate, straighten: (id: string) => setWire(id, { bends: undefined }),
   };

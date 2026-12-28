@@ -21,12 +21,12 @@ const listen = (page) => page.evaluate(() => {
 const rhythm = (page) => page.evaluate(() => { const at = window.heard.filter(([v]) => v === 1).map(([, t]) => t * 1000).slice(-5); return at.slice(1).map((t, i) => t - at[i]).sort((a, b) => a - b); });
 const touchSensor = async ({ page, at }) => { const s = spot('bb.a8'); const p = await at(s.x + 21, 30); await page.mouse.click(p.x, p.y); };
 
-test('la ruta de Robótica se abre, con tres lecciones listas y dos por venir', async (t) => {
+test('la ruta de Robótica se abre, con cuatro lecciones listas y una por venir', async (t) => {
   const { page, shot, waitText } = await open(t, 'rutas/uno', 1440, 900);
   await page.click('a[href="#/rutas/robot"]');
   await waitText('Sensores y motores que trabajan juntos');
-  assert.deepEqual(await page.$$eval('a.lesson-card', (a) => a.map((x) => x.getAttribute('href'))), ['#/robot-01', '#/robot-02', '#/robot-03']);
-  assert.equal(await page.$$eval('.lesson-card[data-state=soon]', (e) => e.length), 2);
+  assert.deepEqual(await page.$$eval('a.lesson-card', (a) => a.map((x) => x.getAttribute('href'))), ['#/robot-01', '#/robot-02', '#/robot-03', '#/robot-04']);
+  assert.equal(await page.$$eval('.lesson-card[data-state=soon]', (e) => e.length), 1);
   await shot('r-ruta');
 });
 test('01: pita más rápido al acercar el objeto, y se puede silenciar', async (t) => {

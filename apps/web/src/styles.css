@@ -228,6 +228,17 @@ button:disabled { cursor: not-allowed; }
 /* El carro llega 30 veces por segundo: así no avanza a saltos. */
 .track-car[data-running] { transition: transform 40ms linear; }
 .view-switch, .canvas .zoom, .toast { box-shadow: 0 1px 5px #10201c40; }
+.track-beam path { fill: #2f9bff40; stroke: #1b6fbf; stroke-width: .4; stroke-dasharray: 1.6 1.2; }
+.track-beam[data-running] { transition: transform 40ms linear; }
+.track-box { cursor: grab; outline: none; }
+/* Para arrastrar con el dedo. En una parte del dibujo no basta: hay que decirlo en todo el SVG. */
+.track svg:has(.track-box) { touch-action: none; }
+.track-box:active { cursor: grabbing; }
+.track-box .side { fill: #c98f4e; stroke: #10201c; stroke-width: .5; }
+.track-box .tape { fill: none; stroke: #e8c795; stroke-width: 2.6; }
+.track-box:focus-visible .side { stroke: #1b6fbf; stroke-width: 1.6; }
+.track-car[data-hit] { filter: drop-shadow(0 0 1.6px #e5352b) drop-shadow(0 0 1.6px #e5352b); }
+.track-read { font-variant-numeric: tabular-nums; }
 .driver text { font-size: 10px; fill: #fff; }
 .spin circle { fill: #10201c; stroke: #fff; stroke-width: 1.5; }
 .spin path { fill: var(--accion); }

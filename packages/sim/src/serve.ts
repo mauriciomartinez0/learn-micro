@@ -1,4 +1,4 @@
-import type { BoardId, Circuit, Controls, Track } from '@learn-micro/core-circuit';
+import type { BoardId, Circuit, Controls, Track, TrackPoint } from '@learn-micro/core-circuit';
 import { Harness } from './harness.ts';
 import type { Command, Program, SimEvent } from './index.ts';
 import type { Machine, SerialLine } from './machine.ts';
@@ -27,6 +27,8 @@ export function serve<P extends Program = string>(board: BoardId, make: (program
   let harness: Harness | null = null;
   let circuit: Circuit = { parts: [], wires: [] };
   let controls: Controls = {};
+  /** Dónde están las cajas, si el estudiante las movió mientras la placa se prepara. */
+  let boxes: TrackPoint[] | null = null;
   let run = 0;
   let id = 0;
   let lines: SerialLine[] = [];
@@ -75,6 +77,7 @@ export function serve<P extends Program = string>(board: BoardId, make: (program
       machine = m;
       harness = new Harness(m, board, track);
       harness.adopt(circuit, controls);
+      if (boxes) harness.place(boxes);
       if (early) m.send(early);
       pace(m, harness, mine);
     } catch (e) {
@@ -88,7 +91,8 @@ export function serve<P extends Program = string>(board: BoardId, make: (program
     if (data.type === 'send') { if (machine) machine.send(data.text); else early += data.text; return; }
     if (data.type === 'wire') { ({ circuit, controls } = data); harness?.adopt(circuit, controls); return; }
     if (data.type === 'control') { controls = { ...controls, [data.part]: data.value }; harness?.control(data.part, data.value); return; }
-    id = data.id; lines = []; dropped = 0; early = '';
+    if (data.type === 'boxes') { boxes = data.boxes; harness?.place(boxes); return; }
+    id = data.id; lines = []; dropped = 0; early = ''; boxes = null;
     void start(data.program as P, data.track);
   };
 }

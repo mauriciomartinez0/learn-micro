@@ -1,11 +1,11 @@
 import { BufferAttribute, BufferGeometry, CircleGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, SphereGeometry, Vector3 } from 'three';
-import { CAR, SQUARE, type CarPose, type Track, type TrackPoint } from '@learn-micro/core-circuit';
+import { BEAM, BOX, CAR, SQUARE, type CarPose, type Track, type TrackPoint } from '@learn-micro/core-circuit';
 import { box, cover, lambert, noRay, place, Prints, roundRect, slab, solid, TEXT, TITLE, tube, type Board } from '../space/models';
 
 /** Unidades de la escena por centímetro. La pista mide así lo mismo que el tapete, y sirven la misma cámara y las mismas luces. */
-const CM = 4;
+export const CM = 4;
 /** Altura del piso de la pista. */
-const FLOOR = 4;
+export const FLOOR = 4;
 const INK = '#10201c';
 const over = (p: TrackPoint, y: number) => new Vector3(p.x * CM, y, p.y * CM);
 
@@ -25,12 +25,14 @@ export const buildTrack = ({ w, h, start, end }: Track) => (prints: Prints): Boa
     c.strokeStyle = '#1b554c'; c.lineWidth = 0.9; c.setLineDash([2.4, 1.6]);
     c.beginPath(); c.roundRect(-CAR.w / 2 - 1.5, -CAR.l / 2 - 1.5, CAR.w + 3, CAR.l + 3, 3); c.stroke();
     c.restore();
+    c.fillStyle = INK; c.font = `700 6px ${TITLE}`;
+    c.fillText('Salida', start.x, start.y + CAR.l / 2 + 7);
+    if (!end) return;
     const cell = SQUARE / 5;
     c.fillStyle = '#fff'; c.fillRect(end.x - SQUARE / 2, end.y - SQUARE / 2, SQUARE, SQUARE);
     c.fillStyle = INK;
     for (let i = 0; i < 25; i += 2) c.fillRect(end.x - SQUARE / 2 + (i % 5) * cell, end.y - SQUARE / 2 + Math.floor(i / 5) * cell, cell, cell);
-    c.font = `700 6px ${TITLE}`;
-    c.fillText('Salida', start.x, start.y + CAR.l / 2 + 7); c.fillText('Meta', end.x, end.y + SQUARE / 2 + 6);
+    c.fillText('Meta', end.x, end.y + SQUARE / 2 + 6);
   });
   const wall = (x: number, z: number, dx: number, dz: number) => box(x, z, dx, dz, 0, 16, lambert('#1b554c'));
   const group = new Group().add(
@@ -55,6 +57,23 @@ export function buildMark(p: TrackPoint, n: number, passed: boolean) {
   const { x, y, z } = over(p, FLOOR);
   return place(g, x, y, z);
 }
+/** Una caja de cartón, cerrada con cinta. */
+export function buildBox(p: TrackPoint, i: number) {
+  const g = new Group();
+  const size = BOX * CM;
+  const [half, tall] = [size / 2, 44];
+  g.add(box(-half, -half, size, size, 0, tall, lambert('#c98f4e')), box(-5, -half - 0.4, 10, size + 0.8, tall, 0.8, lambert('#e8c795'), 0), ...[-1, 1].map((s) => box(-5, s * half + (s < 0 ? -0.6 : 0), 10, 0.6, tall - 14, 14, lambert('#e8c795'), 0)));
+  g.userData.item = `caja${i}`;
+  const { x, y, z } = over(p, FLOOR);
+  return place(g, x, y, z);
+}
+/** Lo que abarca el sensor: un abanico de un centímetro, que se estira hasta lo que encuentra. */
+function buildBeam() {
+  const a = (BEAM.half * Math.PI) / 180;
+  const fan = new Mesh(new CircleGeometry(CM, 20, Math.PI / 2 - a, 2 * a), new MeshBasicMaterial({ color: '#2f9bff', transparent: true, opacity: 0.3, side: DoubleSide, depthWrite: false }));
+  fan.rotation.x = -Math.PI / 2;
+  return noRay(place(fan, 0, 2.6, (-CAR.l / 2) * CM));
+}
 /** La huella: una cinta plana sobre el piso. */
 export function buildTrail(points: TrackPoint[]) {
   const half = 0.8 * CM;
@@ -73,8 +92,8 @@ export function buildTrail(points: TrackPoint[]) {
   return noRay(new Mesh(g, new MeshBasicMaterial({ color: '#2f86d6', side: DoubleSide })));
 }
 
-/** El carro: chasis, dos ruedas con motor, una rueda loca, la batería, el controlador y el Uno. Mira hacia arriba de la pista. */
-export function buildCar() {
+/** El carro: chasis, dos ruedas con motor, una rueda loca, la batería, el controlador y el Uno. Mira hacia arriba de la pista. `sensor`: lleva el HC-SR04 delante. */
+export function buildCar(sensor: boolean) {
   const g = new Group();
   const wheel = CAR.wheel * CM;
   const gauge = CAR.axle * CM * 0.5;
@@ -95,7 +114,13 @@ export function buildCar() {
     box(-9, -33, 18, 17, deck + 7, 2.4, lambert('#b3261e')), box(-5, -31, 10, 6, deck + 9, 13, lambert('#22282b')),
     ...[-1, 1].map((s) => box(s * 12 - 3.5, -42, 7, 4, deck - 5, 6, lambert('#fff'))),
   );
+  const beam = buildBeam();
+  if (sensor) {
+    const eye = (side: number) => { const m = solid(new CylinderGeometry(4.6, 4.6, 5, 24), lambert('#d5dbdd'), 0.2); m.rotation.x = Math.PI / 2; const dark = solid(new CylinderGeometry(3.2, 3.2, 0.6, 24), lambert('#2a3033'), 0); dark.rotation.x = Math.PI / 2; return [place(m, side * 6, deck + 11, -40), place(dark, side * 6, deck + 11, -42.7)]; };
+    g.add(beam, box(-12, -38, 24, 2.4, deck + 4, 13, lambert('#1f5fa8')), ...eye(-1), ...eye(1));
+  }
   g.userData.pose = (p: CarPose) => {
+    if (p.gap !== null) beam.scale.setScalar(Math.max(0.1, p.gap));
     g.position.copy(over(p, FLOOR));
     g.rotation.y = (-p.angle * Math.PI) / 180;
     spin.forEach((w, i) => { w.rotation.x = -p.roll[i] / CAR.wheel; });

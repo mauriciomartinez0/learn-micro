@@ -31,6 +31,8 @@ type State = {
 const idle: State = { running: false, loading: false, ended: false, tenths: 0, levels: 0, lines: [], tx: false, error: null, fault: null, duties: {}, angles: {}, sounding: [], beats: {}, car: null, trail: [], floating: [] };
 /** Cada cuántos centímetros se anota por dónde va el carro. */
 const TRAIL_CM = 1;
+/** El carro que esquiva no para nunca: se borra lo más viejo. */
+const MAX_TRAIL = 600;
 /** Con pitidos más seguidos que esto, el dibujo se queda fijo en vez de parpadear. */
 const STEADY_MS = 250;
 
@@ -73,7 +75,7 @@ export function useSim(board: BoardId, beeper: Beeper) {
         const sounding = e.buzzers.filter(([, on, every]) => on || (every !== null && every < STEADY_MS)).map(([id]) => id);
         const car = e.car && p.car && alike(e.car, p.car) ? p.car : e.car;
         const before = p.trail.at(-1);
-        const trail = car && (!before || Math.hypot(car.x - before.x, car.y - before.y) >= TRAIL_CM) ? [...p.trail, { x: car.x, y: car.y }] : p.trail;
+        const trail = car && (!before || Math.hypot(car.x - before.x, car.y - before.y) >= TRAIL_CM) ? [...p.trail, { x: car.x, y: car.y }].slice(-MAX_TRAIL) : p.trail;
         const same = car === p.car && alike(duties, p.duties) && alike(angles, p.angles) && alike(e.floating, p.floating) && alike(beats, p.beats) && alike(sounding, p.sounding);
         if (same && !p.loading && tenths === p.tenths && e.levels === p.levels && tx === p.tx && !e.lines.length) return p;
         const lines = e.lines.length ? [...p.lines, ...e.lines.map((l) => ({ ...l, key: key.current++ }))].slice(-MAX_LINES) : p.lines;
@@ -92,7 +94,8 @@ export function useSim(board: BoardId, beeper: Beeper) {
   }, []);
   const wire = useCallback((circuit: Circuit, controls: Controls) => sim.current?.wire(circuit, controls), []);
   const control = useCallback((part: string, value: number) => sim.current?.control(part, value), []);
-  return { ...state, start, stop, clear, send, wire, control };
+  const place = useCallback((boxes: TrackPoint[]) => sim.current?.place(boxes), []);
+  return { ...state, start, stop, clear, send, wire, control, place };
 }
 
 export const clock = (ms: number) => {
