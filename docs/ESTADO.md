@@ -1,6 +1,6 @@
 # Learn Micro: estado y próximos pasos
 
-Actualizado: 2026-12-27. Leer primero este archivo; luego `docs/PLAN.md` y `docs/adr/`.
+Actualizado: 2026-12-28. Leer primero este archivo; luego `docs/PLAN.md` y `docs/adr/`.
 
 ## Qué es
 Simulador web de circuitos y lecciones (Arduino, ESP32, Pico, Robótica) para estudiantes de 10 y 11, y pieza de portafolio.
@@ -34,7 +34,14 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 - Para probar la página publicada: `SITE=https://learn-micro.up.railway.app node --test tests/e2e/uno-lecciones.test.mjs`. Fallan solo las que necesitan compilador o cortar el servidor.
 - `node tools/licencias.mjs` junta las licencias en `apps/web/public/licencias.txt` (enlace en Ajustes). Repetirlo al cambiar dependencias.
 
-**Robótica, lección 05 (2026-12-27):** «Sigue la línea», en 2D y 3D. Con ella está la ruta completa de Robótica.
+**Inicio y biblioteca de componentes (2026-12-28), en `fase-2`:** salen de las imágenes de Penpot exportadas antes (Penpot no estaba conectado). Con ellas, la fase 3 de `PLAN.md` está completa.
+- Direcciones: `#/` es el inicio, `#/rutas/<ruta>` las lecciones y `#/componentes/<pieza>` una ficha. Las tres comparten cabecera (`Site.tsx`); en el celular los enlaces van abajo.
+- Inicio (`HomeView.tsx`): portada con las cuatro placas y sus cables, y «Sigue donde quedaste» con el paso que falta y tres lecciones más. El orden lo da `upNext` (`lessons/src/resume.ts`): lo que queda de la ruta y luego las demás. El progreso guarda ahora la última lección abierta (`last`, opcional: los archivos de antes siguen valiendo).
+- Componentes (`LibraryView.tsx`): diez piezas, con buscador sin tildes, dibujo con el nombre de cada pata, tabla de pines, datos, programa de ejemplo que se copia y lecciones donde se usa. Los datos están en `lessons/src/parts.ts`; cinco programas propios, en `lessons/src/partes`. Una prueba arma cada tabla tal cual y corre su programa.
+- Distinto de Penpot: los pines son los de las lecciones (no los de ejemplo), hay diez piezas en vez de ocho, y se añadió «Practica en una lección». El celular de Componentes lo propuso Claude: en Penpot no está. La portada del celular se dedujo de una imagen medio tapada por un aviso.
+- Datos de las piezas cotejados en la web (HC-SR04, SG90, DHT11, TCRT5000, L298N y zumbador). Donde las fuentes no coinciden se usó lo más prudente: DHT11 cada 2 s y L298N de 5 a 35 V.
+
+**Robótica, lección 05 (2026-12-27), en `fase-2`:** «Sigue la línea», en 2D y 3D. Con ella está la ruta completa de Robótica.
 - Pieza nueva: sensor de línea TCRT5000 (VCC, GND, DO y AO, que no se usa), en 2D y 3D y en el cajón de todas las placas. DO da alto sobre negro y bajo sobre blanco, y responde con el voltaje que recibe: a 5 V, en el ESP32 y la Pico se avisa. Caben dos. Fuera de la pista, un botón cambia el piso de blanco a negro.
 - El de la izquierda del protoboard va en el lado izquierdo del carro (`lineSensors` en `core-circuit`). DO al pin 12 (izquierdo) y al 11 (derecho). VCC y GND pasan de un sensor al otro con dos cables en el protoboard. Avisos: cruzados, en otro pin, al revés, sin corriente y sin señal.
 - La línea mide 2 cm de ancho y los sensores van a 2 cm del centro, bajo la punta del carro (`LINE`, `bend` y `darkBelow` en `track.ts`). La pista muestra qué parte lleva y qué ve cada sensor.
@@ -131,7 +138,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 **Lección 02 del Uno (fase 1):** `apps/web`, con `packages/{core-circuit,sim,lessons}`. `npm install`, `npm run dev`.
 - Cablear con ratón, dedo o teclado; ejecutar; monitor serial en los dos sentidos; error sin resistencia y otros ocho.
 - Escritorio, 1366x640, móvil y tema oscuro. El circuito y el avance se guardan en `localStorage`.
-- `npm test`: reglas eléctricas, motor y lección. `npm run test:e2e`: 7 recorridos de la lección 01 del Uno, 16 de la 02, 12 de las 03 a 08, 7 de la 02 del ESP32, 9 de sus demás lecciones, 7 de la 02 de la Pico, 10 de sus demás lecciones, 24 de Robótica (7 en `robot-04.test.mjs` y 6 en `robot-05.test.mjs`) y 5 de las piezas en Chrome, y 15 pruebas de los dos compiladores (antes, `npm run compiler` y `npm run compiler -- esp32`). Van de dos en dos archivos: con más, el equipo se satura y fallan por tiempo.
+- `npm test`: reglas eléctricas, motor y lección. `npm run test:e2e`: 7 recorridos de la lección 01 del Uno, 16 de la 02, 12 de las 03 a 08, 7 de la 02 del ESP32, 9 de sus demás lecciones, 7 de la 02 de la Pico, 10 de sus demás lecciones, 24 de Robótica (7 en `robot-04.test.mjs` y 6 en `robot-05.test.mjs`), 6 del inicio y los componentes y 5 de las piezas en Chrome, y 15 pruebas de los dos compiladores (antes, `npm run compiler` y `npm run compiler -- esp32`). Van de dos en dos archivos: con más, el equipo se satura y fallan por tiempo.
 - `tools/compile-sketches.sh` recompila los `.ino` (usa las imágenes de los dos compiladores).
 - Se usan workspaces de npm, no pnpm: pnpm no está instalado.
 - Falta la prueba de aceptación de la fase 1: que un estudiante la termine sin ayuda.
@@ -158,12 +165,12 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 
 **Falta para desplegar el compilador:** decidir dónde. El proxy que se ponga delante debe mantener abiertas las conexiones (`keepAlive`, como en `apps/web/vite.config.ts`): si no, con el equipo cargado falla parte de las peticiones. Necesita un sitio con Docker donde el proxy y los dos compiladores compartan una carpeta (los sockets); el del ESP32 pide 1,5 GB de memoria y 3 procesadores para ir a este ritmo.
 
-**Limitaciones a propósito:** están las ocho lecciones del Uno, las seis del ESP32, las seis de la Pico y las cinco de Robótica. No hay página de inicio ni biblioteca de componentes, así que no se enlazan. En la Pico no se probó guardar archivos, `machine.Timer` ni el segundo núcleo.
+**Limitaciones a propósito:** están las ocho lecciones del Uno, las seis del ESP32, las seis de la Pico y las cinco de Robótica. En la Pico no se probó guardar archivos, `machine.Timer` ni el segundo núcleo.
 
 **Repositorio:** github.com/mauriciomartinez0/learn-micro (ramas `main` y `fase-2`; esta última tiene lo más reciente). **GitHub lo muestra como público** (visto el 2026-12-25), aunque aquí constaba como privado: el usuario debe decidir.
 
 ## Próximos pasos
-1. Seguir con las fases 3 a 5 de `PLAN.md` (de la 3 ya están las rutas, las piezas y las 25 lecciones): faltan la página de inicio y la biblioteca de componentes.
+1. Fase 5 de `PLAN.md`: que funcione sin conexión, README con demostración y piloto con un grupo.
 2. Decidir dónde desplegar los compiladores (el del ESP32 necesita más disco y procesador).
 
 No hacer público el repositorio sin que el usuario lo pida.

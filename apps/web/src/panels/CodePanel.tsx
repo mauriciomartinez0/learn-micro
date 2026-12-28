@@ -18,7 +18,7 @@ function paint(line: string, token: RegExp) {
   return [...out, line.slice(last)];
 }
 
-const ReadOnly = ({ code, file }: Pick<EditorProps, 'code' | 'file'>) => (
+export const ReadOnly = ({ code, file }: Pick<EditorProps, 'code' | 'file'>) => (
   <pre tabIndex={0}><code>{code.trimEnd().split('\n').map((l, i) => <span className="line" key={i}>{paint(l, file.endsWith('.py') ? PY_TOKEN : TOKEN)}{'\n'}</span>)}</code></pre>
 );
 // El editor pesa; mientras llega (o si no llega) se ve el código igual.

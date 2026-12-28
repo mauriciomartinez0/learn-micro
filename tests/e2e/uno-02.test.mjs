@@ -255,7 +255,7 @@ test('exportar, importar con confirmación y rechazar archivos malos', async (t)
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const cdp = await page.createCDPSession();
   await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dir, browserContextId: page.browserContext().id });
-  const mine = { ...READY, done: ['uno-02'], code: { 'uno-02': BLINK('  delay(9);') }, found: { 'uno-01': ['usb', 'uno.5V'] } };
+  const mine = { ...READY, done: ['uno-02'], code: { 'uno-02': BLINK('  delay(9);') }, found: { 'uno-01': ['usb', 'uno.5V'] }, last: 'uno-02' };
   await seed(page, mine);
   await page.click('[aria-label="Ajustes"]');
   await shot('18-ajustes');
@@ -268,7 +268,7 @@ test('exportar, importar con confirmación y rechazar archivos malos', async (t)
   const bad = join(dir, 'tarea.json');
   const before = await stored(page);
   const evil = structuredClone(mine); evil.benches['uno-02'].wires[0].to = 'bb.zz99';
-  for (const content of ['no es json', '[]', '{"version":2,"done":[],"benches":{}}', JSON.stringify(evil), JSON.stringify({ ...mine, code: { 'uno-02': 'x'.repeat(30000) } }), JSON.stringify({ ...mine, found: { 'uno-01': ['nada'] } })]) {
+  for (const content of ['no es json', '[]', '{"version":2,"done":[],"benches":{}}', JSON.stringify(evil), JSON.stringify({ ...mine, code: { 'uno-02': 'x'.repeat(30000) } }), JSON.stringify({ ...mine, found: { 'uno-01': ['nada'] } }), JSON.stringify({ ...mine, last: 'nada' })]) {
     writeFileSync(bad, content);
     await upload(bad);
     await waitText('No pudimos leer ese archivo');
@@ -291,8 +291,8 @@ test('exportar, importar con confirmación y rechazar archivos malos', async (t)
   await waitText('¿Reemplazar tu progreso?');
   await button('Reemplazar');
   assert.deepEqual(await stored(page), mine);
-  // Los archivos de antes de la lección 01 no traen lo explorado, y siguen valiendo.
-  const { found: _, ...old } = mine;
+  // Los archivos de antes no traen lo explorado ni la última lección, y siguen valiendo.
+  const { found: _, last: __, ...old } = mine;
   writeFileSync(file, JSON.stringify(old));
   await upload(file);
   await waitText('¿Reemplazar tu progreso?');

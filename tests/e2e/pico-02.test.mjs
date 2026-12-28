@@ -18,7 +18,7 @@ const output = (page) => page.$$eval('.output p:not(.empty)', (ps) => ps.map((p)
 
 describe('Pico', { concurrency: 2 }, () => {
 test('escritorio: de las rutas a la lección, armarla y terminarla sin servidor', async (t) => {
-  const { page, shot, at, col, drag, tile, text, button, waitText, done } = await visit(t, '', 1440, 900);
+  const { page, shot, at, col, drag, tile, text, button, waitText, done } = await visit(t, 'rutas', 1440, 900);
   const requests = [];
   page.on('request', (r) => requests.push(r.url()));
   await shot('p1-rutas');

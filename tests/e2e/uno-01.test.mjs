@@ -76,7 +76,7 @@ test('lo explorado se guarda, y lo que no es una parte se descarta', async (t) =
   const { page, done } = await visit(t, 'uno-01', 1440, 900);
   await seed(page, explored(['usb', 'chip', 'uno.5V', 'nada', 'pico.GP0', 7]));
   assert.equal(await done(), 3);
-  await page.evaluate(() => { location.hash = '#/uno'; });
+  await page.evaluate(() => { location.hash = '#/rutas/uno'; });
   await page.waitForSelector('.lesson-card[data-state=doing]');
 });
 

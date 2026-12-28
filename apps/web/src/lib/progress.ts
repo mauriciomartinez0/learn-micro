@@ -9,7 +9,7 @@ export type XY = { x: number; y: number };
 export type BenchWire = Wire & { tone: number; bends?: XY[] };
 export const MAX_BENDS = 12;
 export type Bench = { parts: Part[]; wires: BenchWire[] };
-export type Progress = { version: 1; done: string[]; benches: Record<string, Bench>; /** Programas cambiados por el estudiante. */ code: Record<string, string>; /** Partes de la placa que ya encontró, en las lecciones que lo piden. */ found: Record<string, string[]> };
+export type Progress = { version: 1; done: string[]; benches: Record<string, Bench>; /** Programas cambiados por el estudiante. */ code: Record<string, string>; /** Partes de la placa que ya encontró, en las lecciones que lo piden. */ found: Record<string, string[]>; /** La última lección que abrió. */ last?: string };
 
 const KEY = 'learn-micro';
 export const emptyBench = (): Bench => ({ parts: [], wires: [] });
@@ -65,6 +65,7 @@ export function readProgress(raw: unknown): { progress: Progress; clean: boolean
     progress.found[id] = [...new Set(f)].filter((x) => typeof x === 'string' && board && placeOf(board, x));
     if (progress.found[id].length !== f.length) clean = false;
   }
+  if (r.last !== undefined) { if (typeof r.last === 'string' && LESSON.test(r.last)) progress.last = r.last; else clean = false; }
   return { progress, clean };
 }
 /** Lee el progreso guardado. Lo que no sea válido se descarta en vez de romper la página. */

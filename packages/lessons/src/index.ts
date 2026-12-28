@@ -152,3 +152,5 @@ export { robot05 } from './robot-05/lesson.ts';
 export { floatingHelp } from './parts-help.ts';
 export { goalText, observe, reached, UNSEEN, watch, type Goal, type Now, type Seen } from './goal.ts';
 export { ROUTES, type Route } from './routes.ts';
+export { PART_PAGES, type Leg, type PartPage } from './parts.ts';
+export { upNext } from './resume.ts';
