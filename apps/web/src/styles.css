@@ -79,7 +79,7 @@ button:disabled { cursor: not-allowed; }
 .dialog dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; }
 .dialog dt { color: var(--tinta-2); overflow-wrap: anywhere; min-width: 0; } .dialog dd { font-weight: 600; }
 .dialog .actions { display: flex; justify-content: flex-end; gap: 12px; }
-.menu-row { display: flex; justify-content: space-between; align-items: center; }
+.menu-row { display: flex; justify-content: space-between; align-items: center; } .menu-row strong { padding: 0 4px; font-weight: 600; }
 .link { font-weight: 600; color: var(--primario); min-height: 44px; min-width: 44px; padding: 0 4px; border-radius: 6px; }
 .menu > .link { min-height: 0; justify-self: start; padding: 4px; margin: -4px 0 -6px; }
 .link:hover { text-decoration: underline; }

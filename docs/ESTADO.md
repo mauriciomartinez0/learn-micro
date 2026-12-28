@@ -34,6 +34,15 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 - Para probar la página publicada: `SITE=https://learn-micro.up.railway.app node --test tests/e2e/uno-lecciones.test.mjs`. Fallan solo las que necesitan compilador o cortar el servidor.
 - `node tools/licencias.mjs` junta las licencias en `apps/web/public/licencias.txt` (enlace en Ajustes). Repetirlo al cambiar dependencias.
 
+**Sin internet e instalable (2026-12-28), en `fase-2`:** después de la primera visita, la página abre y simula sin red. En Ajustes dice «Sin internet: Lista para usar».
+- Al compilar, `apps/web/offline.ts` escribe `dist/sw.js` a partir de `apps/web/sw.js`, con la lista de archivos y una versión que sale de su contenido. En `npm run dev` no se activa.
+- Primera visita: guarda todo menos el ESP32 (cerca de 1 MB por la red). El ESP32 (unos 3 MB) se guarda al abrir una de sus lecciones, salvo que el navegador pida ahorrar datos.
+- Con red, la página se pide siempre al servidor: una versión nueva se ve al recargar. Si la red tarda más de 4 s, abre lo guardado. Lo que no cambió no se vuelve a descargar.
+- Sin red no se puede compilar código cambiado de Arduino ni ESP32: se avisa y el código queda guardado.
+- Iconos e instalación: `manifest.webmanifest` e `icono-*.png`, hechos desde `logo.svg`. Comprobado también con Caddy, con sus cabeceras de seguridad y el servidor apagado.
+- En las pruebas de navegador va apagado (`open(..., offline)` en `helpers.mjs`), porque taparía los fallos del servidor. Se prueba en `sin-internet.test.mjs`.
+- `README.md` con imágenes en `docs/img`.
+
 **Inicio y biblioteca de componentes (2026-12-28), en `fase-2`:** salen de las imágenes de Penpot exportadas antes (Penpot no estaba conectado). Con ellas, la fase 3 de `PLAN.md` está completa.
 - Direcciones: `#/` es el inicio, `#/rutas/<ruta>` las lecciones y `#/componentes/<pieza>` una ficha. Las tres comparten cabecera (`Site.tsx`); en el celular los enlaces van abajo.
 - Inicio (`HomeView.tsx`): portada con las cuatro placas y sus cables, y «Sigue donde quedaste» con el paso que falta y tres lecciones más. El orden lo da `upNext` (`lessons/src/resume.ts`): lo que queda de la ruta y luego las demás. El progreso guarda ahora la última lección abierta (`last`, opcional: los archivos de antes siguen valiendo).
@@ -138,7 +147,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 **Lección 02 del Uno (fase 1):** `apps/web`, con `packages/{core-circuit,sim,lessons}`. `npm install`, `npm run dev`.
 - Cablear con ratón, dedo o teclado; ejecutar; monitor serial en los dos sentidos; error sin resistencia y otros ocho.
 - Escritorio, 1366x640, móvil y tema oscuro. El circuito y el avance se guardan en `localStorage`.
-- `npm test`: reglas eléctricas, motor y lección. `npm run test:e2e`: 7 recorridos de la lección 01 del Uno, 16 de la 02, 12 de las 03 a 08, 7 de la 02 del ESP32, 9 de sus demás lecciones, 7 de la 02 de la Pico, 10 de sus demás lecciones, 24 de Robótica (7 en `robot-04.test.mjs` y 6 en `robot-05.test.mjs`), 6 del inicio y los componentes y 5 de las piezas en Chrome, y 15 pruebas de los dos compiladores (antes, `npm run compiler` y `npm run compiler -- esp32`). Van de dos en dos archivos: con más, el equipo se satura y fallan por tiempo.
+- `npm test`: reglas eléctricas, motor y lección. `npm run test:e2e`: 7 recorridos de la lección 01 del Uno, 16 de la 02, 12 de las 03 a 08, 7 de la 02 del ESP32, 9 de sus demás lecciones, 7 de la 02 de la Pico, 10 de sus demás lecciones, 24 de Robótica (7 en `robot-04.test.mjs` y 6 en `robot-05.test.mjs`), 6 del inicio y los componentes, 4 sin internet y 5 de las piezas en Chrome, y 15 pruebas de los dos compiladores (antes, `npm run compiler` y `npm run compiler -- esp32`). Van de dos en dos archivos: con más, el equipo se satura y fallan por tiempo.
 - `tools/compile-sketches.sh` recompila los `.ino` (usa las imágenes de los dos compiladores).
 - Se usan workspaces de npm, no pnpm: pnpm no está instalado.
 - Falta la prueba de aceptación de la fase 1: que un estudiante la termine sin ayuda.
@@ -170,7 +179,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 **Repositorio:** github.com/mauriciomartinez0/learn-micro (ramas `main` y `fase-2`; esta última tiene lo más reciente). **GitHub lo muestra como público** (visto el 2026-12-25), aunque aquí constaba como privado: el usuario debe decidir.
 
 ## Próximos pasos
-1. Fase 5 de `PLAN.md`: que funcione sin conexión, README con demostración y piloto con un grupo.
+1. De la fase 5 de `PLAN.md` solo queda el piloto con un grupo, que organiza el usuario.
 2. Decidir dónde desplegar los compiladores (el del ESP32 necesita más disco y procesador).
 
 No hacer público el repositorio sin que el usuario lo pida.

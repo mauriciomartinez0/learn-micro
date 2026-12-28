@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../art/icons';
+import { useOffline } from '../lib/offline';
 import { exportProgress, readFile, type Progress } from '../lib/progress';
 import { ImportDialog, type Picked } from './ImportDialog';
 
@@ -9,6 +10,7 @@ export type SettingsProps = { progress: Progress; theme: Theme; setTheme: (t: Th
 /** Botón de Ajustes con su menú: tema, exportar, importar y borrar. `wide` muestra también el nombre. */
 export function Settings({ progress, theme, setTheme, onErase, onImport, wide }: SettingsProps & { wide?: boolean }) {
   const file = useRef<HTMLInputElement>(null);
+  const offline = useOffline();
   const [picked, setPicked] = useState<Picked | null>(null);
   const pick = () => file.current?.click();
   const closeDialog = () => { setPicked(null); menu.current?.querySelector('button')?.focus(); };
@@ -33,6 +35,7 @@ export function Settings({ progress, theme, setTheme, onErase, onImport, wide }:
         <div className="menu">
           <h2>Ajustes</h2>
           <div className="menu-row"><span>Tema</span><button className="link" onClick={() => setTheme(theme === 'claro' ? 'oscuro' : 'claro')} aria-label={`Tema: ${theme}. Cambiar`}>{theme === 'claro' ? 'Claro' : 'Oscuro'}</button></div>
+          {offline && <div className="menu-row"><span>Sin internet</span><strong>{offline === 'listo' ? 'Lista para usar' : 'Guardando…'}</strong></div>}
           <p>Tu progreso se guarda solo en este navegador. Exporta un archivo para llevarlo a otro computador.</p>
           {sure ? (
             <div className="confirm">

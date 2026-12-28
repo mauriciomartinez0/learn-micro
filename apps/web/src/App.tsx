@@ -4,6 +4,7 @@ import { HomeView } from './HomeView';
 import { LessonView } from './LessonView';
 import { LibraryView } from './LibraryView';
 import { LESSONS } from './lib/lessons';
+import { saveEsp32 } from './lib/offline';
 import { empty, loadProgress, saveProgress } from './lib/progress';
 import type { Theme } from './panels/Settings';
 import { RoutesView } from './RoutesView';
@@ -37,6 +38,8 @@ export function App() {
     try { localStorage.setItem('learn-micro:tema', theme); } catch { /* sin almacenamiento */ }
   }, [theme]);
   // Al pasar de una pantalla a otra, el foco va al título: el lector de pantalla lo anuncia y Tab sigue desde ahí.
+  const heavy = entry?.lesson.board === 'esp32';
+  useEffect(() => { if (heavy) saveEsp32(); }, [heavy]);
   const screen = open ?? (section === 'rutas' || section === 'componentes' ? section : 'inicio');
   const part = PART_PAGES.find((p) => p.slug === item);
   const title = entry ? entry.lesson.title : screen === 'rutas' ? 'Rutas de lecciones' : screen === 'componentes' ? (part ? `${part.name} · Componentes` : 'Componentes') : null;

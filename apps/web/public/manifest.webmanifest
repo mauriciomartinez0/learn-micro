@@ -1,0 +1,19 @@
+{
+  "name": "Learn Micro",
+  "short_name": "Learn Micro",
+  "description": "Arma circuitos con Arduino Uno, ESP32 y Raspberry Pi Pico, escribe el código y mira cómo responde la placa, sin quemar nada.",
+  "lang": "es",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F3F6F4",
+  "theme_color": "#1D4B47",
+  "categories": ["education"],
+  "icons": [
+    { "src": "/logo.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/icono-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icono-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icono-borde-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

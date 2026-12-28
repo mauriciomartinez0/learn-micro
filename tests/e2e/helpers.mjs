@@ -14,6 +14,9 @@ let server, browser, url;
 let broken = null;
 /** El servidor responde con error a lo que coincida, también a lo que pide un Worker. Con `null` vuelve a la normalidad. */
 export const breakRequests = (pattern) => { broken = pattern; };
+let answer = null;
+/** Contesta en lugar del servidor: `f(req, res)` devuelve si ya se ocupó. Con `null` vuelve a la normalidad. */
+export const answerWith = (f) => { answer = f; };
 const launch = () => puppeteer.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', headless: true, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 export function useBrowser() {
   before(async () => {
@@ -22,20 +25,21 @@ export function useBrowser() {
     server = await preview({ root: 'apps/web', logLevel: 'error', preview: { port: 0, host: '127.0.0.1' } });
     const [serve] = server.httpServer.listeners('request');
     server.httpServer.removeListener('request', serve);
-    server.httpServer.on('request', (req, res) => { if (broken?.test(req.url)) { res.statusCode = 503; res.end(); } else serve(req, res); });
+    server.httpServer.on('request', (req, res) => { if (answer?.(req, res)) return; if (broken?.test(req.url)) { res.statusCode = 503; res.end(); } else serve(req, res); });
     url = server.resolvedUrls.local[0];
     browser = await launch();
   });
   after(async () => { await browser?.close(); await server?.close(); });
 }
 
-/** Abre la página en `path` con un perfil nuevo. Al terminar, no debe haber errores en la consola. */
-export async function open(t, path, width, height, touch = false) {
+/** Abre la página en `path` con un perfil nuevo. Al terminar, no debe haber errores en la consola. Solo con `offline` se guarda para usarla sin internet: en las demás pruebas taparía los fallos del servidor. */
+export async function open(t, path, width, height, touch = false, offline = false) {
   const ctx = await browser.createBrowserContext();
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  if (!offline) await page.evaluateOnNewDocument(() => Object.defineProperty(Navigator.prototype, 'serviceWorker', { get: () => undefined }));
   await page.setViewport({ width, height, hasTouch: touch, isMobile: touch });
   await page.goto(`${url}#/${path}`, { waitUntil: 'networkidle0' });
   t.after(async () => {

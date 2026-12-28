@@ -2,6 +2,7 @@ import { Agent } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type ProxyOptions } from 'vite';
 import react from '@vitejs/plugin-react';
+import { offline } from './offline.ts';
 
 // El compilador va detrás de la misma dirección que la página: sin CORS. Ver tools/compiler.sh.
 const compiler = (name: string) => ({ host: '127.0.0.1', port: 8787, socketPath: fileURLToPath(new URL(`../../.run/${name}.sock`, import.meta.url)) });
@@ -11,4 +12,4 @@ const proxy: Record<string, ProxyOptions> = {
   '/api/esp32': { target: process.env.COMPILER_ESP32 ?? compiler('compilador-esp32'), agent, xfwd: true, rewrite: (path) => path.replace('/esp32', '') },
   '/api': { target: process.env.COMPILER ?? compiler('compilador'), agent, xfwd: true },
 };
-export default defineConfig({ plugins: [react()], worker: { format: 'es' }, server: { proxy }, preview: { proxy } });
+export default defineConfig({ plugins: [react(), offline()], worker: { format: 'es' }, server: { proxy }, preview: { proxy } });
