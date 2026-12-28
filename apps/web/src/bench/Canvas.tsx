@@ -146,18 +146,22 @@ export function ItemMenu({ b, style }: { b: BenchApi; style?: CSSProperties }) {
       )}
       {sel?.kind === 'sonar' && b.gap === null && <Distance b={b} part={sel} />}
       {sel?.kind === 'dht' && <Air b={b} part={sel} />}
+      {sel?.kind === 'line' && !b.side(sel) && <button onClick={() => b.setControl(sel.id, b.value(sel) ? 0 : 1)}>{b.value(sel) ? 'Ponerlo en blanco' : 'Ponerlo en negro'}</button>}
       <button onClick={() => b.remove(b.selected!)}>Quitar</button>
     </div>
   );
 }
 /** Lo que cambia muchas veces por segundo se ve, pero no se lee en voz alta. */
-const trackHint = ({ track, car, running, passed }: TrackProps) => (!track.boxes ? 'Cada cuadro mide 20 cm: un segundo de avance'
+const trackHint = ({ track, car, running, passed, lost }: TrackProps) => (track.line ? (!running ? 'El carro sigue la línea negra, de la salida a la meta'
+  : lost ? 'El carro perdió la línea'
+    : <><span className="sr-only">{`Lleva el ${Math.floor(passed / 25) * 25} por ciento de la línea.`}</span><span aria-hidden="true" className="track-read">{`Recorrió ${passed} % · Izquierdo `}<i data-dark={car.dark?.[0] || undefined} />{' Derecho '}<i data-dark={car.dark?.[1] || undefined} /></span></>)
+  : !track.boxes ? 'Cada cuadro mide 20 cm: un segundo de avance'
   : !running ? 'Arrastra las cajas para cambiar el recorrido'
     : <>{`Esquivó ${passed} de ${DODGES}`}<span aria-hidden="true" className="track-read">{` · El sensor mide ${Math.round(car.gap ?? 0)} cm`}</span></>);
 /** ¿Hay algo que suene? Entonces se puede silenciar. */
 const isLoud = (b: BenchApi) => b.bench.parts.some((p) => p.kind === 'buzzer');
 /** Medio ancho del menú. */
-const menuHalf = (b: BenchApi, p: Part) => (p.kind === 'dht' ? 188 : (p.kind === 'sonar' && b.gap === null) || p.kind === 'pot' ? 172 : 100);
+const menuHalf = (b: BenchApi, p: Part) => (p.kind === 'dht' ? 188 : (p.kind === 'sonar' && b.gap === null) || p.kind === 'pot' ? 172 : p.kind === 'line' ? 130 : 100);
 /** Lo que ocupa hacia arriba. */
 export const menuRoom = (p: Part) => (p.kind === 'dht' ? 84 : 52);
 /** Con menos ancho, los menús con barras van abajo (ver styles.css). */
@@ -166,7 +170,7 @@ export const NARROW = 600;
 export function menuSpot(b: BenchApi, p: Part, x: number, y: number, w: number) {
   const half = menuHalf(b, p);
   // Con pista hay otro interruptor al lado.
-  const switches = (isLoud(b) ? 186 : 134) + (b.gap === null ? 0 : 150);
+  const switches = (isLoud(b) ? 186 : 134) + (b.tracked ? 150 : 0);
   const top = Math.max(menuRoom(p) + 4, y);
   const wide = w >= NARROW;
   const beside = wide && top - menuRoom(p) < 72;

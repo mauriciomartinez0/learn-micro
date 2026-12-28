@@ -5,7 +5,7 @@ import type { Bench, BenchWire, XY } from '../lib/progress';
 import { InfoCard } from './InfoCard';
 import { placeAt, placeOf, type Place } from './places';
 import { DRIVER, ESP32, PICO, spot } from './points';
-import { BoardView, PartView, PinTags, Protoboard, WireTag, WireView, partBox, tagShifts, pendingPath, plugBox, wirePoints, wireRole, type Now } from './pieces';
+import { BoardView, PartView, PinTags, Protoboard, WireTag, WireView, partBox, stands, tagShifts, pendingPath, plugBox, wirePoints, wireRole, type Now } from './pieces';
 import type { Drag, Zone } from './useBench';
 import { ItemMenu, menuRoom, menuSpot, NARROW, type ViewProps } from './Canvas';
 
@@ -37,7 +37,7 @@ export function Flat({ b, lit, lamps, danger, guide, tour }: ViewProps) {
   const { bench, wires, drag, selected, sel, selWire, tool, wireFrom } = b;
   const alone = !!tour;
   const frame = useMemo(() => (alone ? ALONE[b.board] : frameFor(b.board, { parts: bench.parts, wires })), [b.board, bench, wires, alone]);
-  const tall = Math.max(0, ...bench.parts.filter((p) => p.kind === 'sonar' || p.kind === 'dht').map((p) => menuRoom(p) + 4));
+  const tall = Math.max(0, ...bench.parts.filter(stands).map((p) => menuRoom(p) + 4));
   const driver = bench.parts.some(isGiven);
   const peeks = bench.parts.some((p) => p.kind === 'led' && partBox(p).y < 60);
   const Board = BoardView[b.board];
@@ -160,7 +160,7 @@ export function Flat({ b, lit, lamps, danger, guide, tour }: ViewProps) {
   const dangerPart = bench.parts.find((p) => p.id === danger);
   const anchor = sel && partBox(sel);
   const item = (p: Part) => (
-    <Item key={p.id} part={b.livePart(p)} drag={drag} selected={selected} now={{ value: p.kind === 'led' ? lit(p.id) : p.kind === 'servo' ? b.angle(p.id) : b.value(p), running: b.running, humidity: p.kind === 'dht' ? b.humidity(p) : undefined, wheels: p.kind === 'driver' && b.running ? b.wheels : undefined }} />
+    <Item key={p.id} part={b.livePart(p)} drag={drag} selected={selected} now={{ value: p.kind === 'led' ? lit(p.id) : p.kind === 'servo' ? b.angle(p.id) : b.value(p), running: b.running, humidity: p.kind === 'dht' ? b.humidity(p) : undefined, side: b.side(p), wheels: p.kind === 'driver' && b.running ? b.wheels : undefined }} />
   );
   const at = spot(b.cursor);
   const away = (w: BenchWire) => (drag?.kind === 'end' && drag.moved && drag.id === w.id ? 0.3 : 1);
@@ -206,7 +206,7 @@ export function Flat({ b, lit, lamps, danger, guide, tour }: ViewProps) {
           {place && place.id !== 'pcb' && <rect className="place" {...framed(place)} />}
           {guide?.places.map((id) => placeOf(b.board, id)).map((p) => p && <g key={p.id} className="guide" pointerEvents="none"><rect className="place ring" {...framed(p)} /></g>)}
           {guide && <Guide {...guide} shifts={shifts} />}
-          {dangerPart && (() => { const p = partBox(dangerPart); return <circle className="danger-ring" cx={p.x + p.w / 2} cy={p.y + Math.min(47, p.h / 2)} r={dangerPart.kind === 'sonar' ? 84 : dangerPart.kind === 'dht' ? 62 : 44} />; })()}
+          {dangerPart && (() => { const p = partBox(dangerPart); return <circle className="danger-ring" cx={p.x + p.w / 2} cy={p.y + Math.min(47, p.h / 2)} r={dangerPart.kind === 'sonar' ? 84 : dangerPart.kind === 'dht' || dangerPart.kind === 'line' ? 62 : 44} />; })()}
           {b.ghost && <g opacity={b.free(b.ghost, b.ghost.id) ? 0.65 : 0.25} pointerEvents="none"><PartView part={b.ghost} />{terminals(b.ghost).map((t) => <Ring key={t} at={t} />)}</g>}
           {[b.pending, b.moving].map((w, i) => w && <path key={i} className="pending" d={pendingPath(b.board, spot(w.from), w)} />)}
           {wireFrom && <Ring at={wireFrom} />}

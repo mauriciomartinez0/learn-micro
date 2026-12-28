@@ -58,7 +58,7 @@ export default function TrackSpace({ theme, onFail, ...props }: TrackProps & { t
       track.marks.forEach((m, i) => slot(`marca${i}`, i < passed, () => buildMark(m, i + 1, i < passed)));
       if (trail.length > 1) slot('huella', trail.length, () => buildTrail(trail));
       boxes.forEach((p, i) => slot(`caja${i}`, p, () => buildBox(p, i)));
-      slot('carro', 0, () => buildCar(!!track.boxes));
+      slot('carro', 0, () => buildCar(track));
     });
     stage.current?.setPart('carro', shown.current);
   }, [track, trail, passed, boxes]);

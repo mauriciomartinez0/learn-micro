@@ -148,6 +148,25 @@ test('Pico: botón, perilla, PWM, HC-SR04 con dos resistencias y servo', () => {
   check(r, { max: 65535, pwm: 13 });
 });
 
+test('Uno: el sensor de línea da alto sobre negro y bajo sobre blanco, y sin corriente queda en bajo', () => {
+  const part: Part = { id: 'l', kind: 'line', at: 'bb.a2' };
+  const circuit: Circuit = { parts: [part], wires: wires([['uno.5V', 'bb.b2'], ['uno.GND1', 'bb.b3'], ['uno.12', 'bb.b4']]) };
+  const reads: boolean[] = [];
+  const uno = new Uno(read('../../lessons/src/robot-05/linea.hex').toString());
+  const set = uno.setPin.bind(uno);
+  uno.setPin = (n, v, high) => { if (n === 12) reads.push(high); set(n, v, high); };
+  const h = new Harness(uno, 'uno');
+  h.adopt(circuit, {});
+  const now = () => { for (const end = uno.clock + 40; uno.clock < end - 0.01;) { h.before(); uno.runTo(Math.min(end, uno.clock + 8)); h.after(); } return reads.at(-1); };
+  assert.equal(now(), false);
+  h.control('l', 1); assert.equal(now(), true);
+  h.control('l', 0); assert.equal(now(), false);
+  h.control('l', 1); now();
+  reads.length = 0;
+  h.adopt({ ...circuit, wires: circuit.wires.slice(1) }, { l: 1 });
+  assert.notEqual(now(), true);
+});
+
 /** El DHT11 con la librería de cada placa: responde con lo que se le ponga, y calla si le falta la corriente. */
 const dht: Part = { id: 'd', kind: 'dht', at: 'bb.a8' };
 function climate(machine: Machine, board: BoardId, [five, data, gnd]: string[], start?: () => void) {

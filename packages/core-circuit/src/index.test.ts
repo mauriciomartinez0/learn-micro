@@ -161,6 +161,25 @@ test('DHT11 en una placa de 3,3 V: con 5 V, DATA la dañaría', () => {
   assert.deepEqual(on(c('pico.3V3'), 'pico'), []);
   assert.deepEqual(analyze(c('pico.VBUS'), {}, 'pico').issues, [{ code: 'over-voltage', pin: 'GP15', part: 'd' }], 'y se culpa al sensor que es');
 });
+test('sensor de línea: corriente, señal, polaridad, y cada lado en su pin', () => {
+  const line = (id: string, col: number): Part => ({ id, kind: 'line', at: `bb.a${col}` });
+  const feed = (col: number, five: string, gnd: string, pin: string) => [w(five, `bb.b${col}`), w(gnd, `bb.b${col + 1}`), w(pin, `bb.b${col + 2}`)];
+  const [l, r] = [line('izq', 2), line('der', 10)];
+  const good = [...feed(2, 'uno.5V', 'uno.GND1', 'uno.12'), ...feed(10, 'uno.IOREF', 'uno.GND2', 'uno.11')];
+  const uses = { lines: { left: '12', right: '11' } };
+  // El orden en que se pusieron no importa: manda el sitio.
+  const both = analyze({ parts: [r, l], wires: good }, uses);
+  assert.deepEqual([both.issues, both.complete], [[], true]);
+  assert.deepEqual(analyze({ parts: [l, r], wires: good }, { lines: { left: '11', right: '12' } }).issues, [{ code: 'lines-swapped', part: 'izq', pin: '12', expectedPin: '11' }]);
+  assert.deepEqual(analyze({ parts: [l, r], wires: good }, { lines: { left: '12', right: '10' } }).issues, [{ code: 'part-wrong-pin', part: 'der', pin: '11', expectedPin: '10', side: 'right' }]);
+  assert.equal(analyze({ parts: [l], wires: good.slice(0, 3) }, uses).complete, false, 'hacen falta los dos');
+  assert.deepEqual(on({ parts: [l], wires: good.slice(1, 3) }), ['no-power']);
+  assert.deepEqual(on({ parts: [l], wires: good.slice(0, 2) }), ['no-signal']);
+  assert.deepEqual(on({ parts: [l], wires: feed(2, 'uno.GND1', 'uno.5V', 'uno.12') }), ['power-reversed']);
+  // Responde con el voltaje que recibe.
+  assert.deepEqual(on({ parts: [l], wires: feed(2, 'pico.3V3', 'pico.GND3', 'pico.GP15') }, 'pico'), []);
+  assert.deepEqual(analyze({ parts: [l], wires: feed(2, 'pico.VBUS', 'pico.GND3', 'pico.GP15') }, {}, 'pico').issues, [{ code: 'over-voltage', pin: 'GP15', part: 'izq' }]);
+});
 test('una pieza a medio conectar no tapa los avisos del LED', () => {
   assert.deepEqual(on({ parts: [led, servo], wires: [w('uno.13', 'bb.a10'), w('uno.6', 'bb.b15')] }), ['led-no-ground', 'no-power']);
 });

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { analyze, isGiven, moveBox, type Circuit, type TrackPoint, type Wire } from '@learn-micro/core-circuit';
 import { Harness } from '../../sim/src/harness.ts';
 import { Uno } from '../../sim/src/uno.ts';
-import { helpFor, observe, reached, robot03, robot04, UNSEEN, watch, type Lesson } from './index.ts';
+import { helpFor, observe, reached, robot03, robot04, robot05, UNSEEN, watch, type Lesson } from './index.ts';
 
 // Las lecciones con carro, con su programa ya compilado y su pista.
 const rewire = (l: Lesson, change: Record<string, Partial<Wire>>): Circuit => ({ ...l.solution, wires: l.solution.wires.map((w) => ({ ...w, ...change[w.id] })) });
@@ -112,4 +112,42 @@ test('04: los errores de cableado se explican', () => {
   assert.match(says(rewire(robot04, { gnd: { from: 'uno.8' } })), /Falta unir los GND/);
   assert.match(says(rewire(robot04, { in2: { to: 'bb.a1' } })), /Faltan cables de los motores/);
   assert.equal(robot04.solution.parts.filter(isGiven).length, 1);
+});
+
+test('05: el carro sigue la línea hasta la meta y se queda ahí', () => {
+  const { ok, stages, hits, car } = drive(robot05.solution, 17_000, robot05);
+  assert.ok(ok);
+  assert.equal(hits, 0);
+  assert.equal(stages.length, 4);
+  assert.deepEqual([car.dark, car.speed], [[true, true], [0, 0]]);
+  // La punta del carro, sobre la franja.
+  reach(car.x, 130, 2); reach(car.y, 35 + 9, 2); reach(car.angle, 0, 5);
+});
+test('05: con los sensores cruzados pierde la línea, y sin uno de ellos también', () => {
+  const lost = (c: Circuit) => { const { seen, ok } = drive(c, 9000, robot05); assert.ok(!ok); assert.deepEqual([seen.stage, seen.hit], [0, true]); };
+  lost(rewire(robot05, { 've-izquierdo': { from: 'uno.11' }, 've-derecho': { from: 'uno.12' } }));
+  lost(without(robot05, 've-derecho'));
+});
+test('05: la meta no cuenta sin haber recorrido la línea, ni sin detenerse', () => {
+  const now = { along: 0, off: 0.5, still: false, dark: false };
+  const see = (...steps: Partial<typeof now>[]) => steps.reduce((s, x) => watch('follow', s, { ...now, ...x } as See), UNSEEN);
+  const whole = [{ along: 0.3 }, { along: 0.55 }, { along: 0.8 }];
+  assert.equal(see({ along: 1, dark: true, still: true }).stage, 0);
+  assert.equal(see(...whole, { along: 1, dark: true }).stage, 3);
+  assert.equal(see(...whole, { along: 1, dark: true, still: true }).stage, 4);
+  const lost = see(...whole, { along: 0.85, off: 9 });
+  assert.deepEqual([lost.stage, lost.hit], [0, true]);
+});
+test('05: los errores de los sensores se explican', () => {
+  const says = (c: Circuit) => { const [i] = analyze(c, robot05.uses, 'uno').issues; const h = i && helpFor(robot05, i, c); return `${h?.title} ${h?.body} ${h?.fix}`; };
+  assert.equal(says(robot05.solution), 'undefined undefined undefined');
+  assert.match(says(rewire(robot05, { 've-izquierdo': { from: 'uno.11' }, 've-derecho': { from: 'uno.12' } })), /cruzados.*izquierdo en el pin 12 y el derecho en el 11/);
+  assert.match(says(rewire(robot05, { 've-derecho': { from: 'uno.10' } })), /sensor derecho está en otro pin.*pin 10.*11/);
+  assert.match(says(without(robot05, 've-izquierdo')), /le falta la señal/);
+  assert.match(says(without(robot05, 'corriente-2')), /le falta corriente/);
+  assert.match(says(rewire(robot05, { corriente: { to: 'bb.e3' }, 'corriente-2': { from: 'bb.d3', to: 'bb.d11' }, 'gnd-sensor': { to: 'bb.e2' }, 'gnd-sensor-2': { from: 'bb.b2', to: 'bb.b10' } })), /al revés.*segunda va a GND/);
+  // Con un solo sensor no está completa, aunque esté bien puesto.
+  const one = { parts: robot05.solution.parts.filter((p) => p.id !== 'derecho'), wires: robot05.solution.wires.filter((w) => !['corriente-2', 'gnd-sensor-2', 've-derecho'].includes(w.id)) };
+  const a = analyze(one, robot05.uses, 'uno');
+  assert.deepEqual([a.issues, a.complete], [[], false]);
 });

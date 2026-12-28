@@ -110,7 +110,7 @@ export default function Space({ b, lit, lamps, danger, guide, tour, theme, isHig
       if (b.keys) slot('cursor', b.cursor, () => buildCursor(b.cursor));
     });
     s.include(bench.parts.flatMap(partCorners));
-    for (const p of bench.parts) s.setPart(p.id, p.kind === 'servo' ? b.angle(p.id) : b.value(p));
+    for (const p of bench.parts) s.setPart(p.id, p.kind === 'servo' ? b.angle(p.id) : p.kind === 'line' && !b.running ? 1 : b.value(p));
     if (b.ghost) s.setPart('fantasma', b.value(b.ghost));
   });
   const litLed = bench.parts.find((p) => p.kind === 'led' && lit(p.id) > 0);
@@ -121,7 +121,7 @@ export default function Space({ b, lit, lamps, danger, guide, tour, theme, isHig
   useEffect(() => { stage.current?.tint(busy || b.keys ? null : walked?.key ?? tip?.key ?? null); }, [walked?.key, tip?.key, busy, b.keys]);
 
   function high(p: Point) { return isGpio(p) && isHigh(parsePin(p)!.pin); }
-  function about(part: Part) { return partInfo(part, part.kind === 'led' ? lit(part.id) : part.kind === 'servo' ? b.angle(part.id) : b.value(part), b.running, b.humidity(part)); }
+  function about(part: Part) { return partInfo(part, part.kind === 'led' ? lit(part.id) : part.kind === 'servo' ? b.angle(part.id) : b.value(part), b.running, b.humidity(part), b.side(part)); }
   function describe(hit: Hit | null): Tip | null {
     if (!hit || hit.handle) return null;
     if (hit.item) {

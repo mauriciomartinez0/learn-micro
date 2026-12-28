@@ -34,6 +34,13 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 - Para probar la página publicada: `SITE=https://learn-micro.up.railway.app node --test tests/e2e/uno-lecciones.test.mjs`. Fallan solo las que necesitan compilador o cortar el servidor.
 - `node tools/licencias.mjs` junta las licencias en `apps/web/public/licencias.txt` (enlace en Ajustes). Repetirlo al cambiar dependencias.
 
+**Robótica, lección 05 (2026-12-27):** «Sigue la línea», en 2D y 3D. Con ella está la ruta completa de Robótica.
+- Pieza nueva: sensor de línea TCRT5000 (VCC, GND, DO y AO, que no se usa), en 2D y 3D y en el cajón de todas las placas. DO da alto sobre negro y bajo sobre blanco, y responde con el voltaje que recibe: a 5 V, en el ESP32 y la Pico se avisa. Caben dos. Fuera de la pista, un botón cambia el piso de blanco a negro.
+- El de la izquierda del protoboard va en el lado izquierdo del carro (`lineSensors` en `core-circuit`). DO al pin 12 (izquierdo) y al 11 (derecho). VCC y GND pasan de un sensor al otro con dos cables en el protoboard. Avisos: cruzados, en otro pin, al revés, sin corriente y sin señal.
+- La línea mide 2 cm de ancho y los sensores van a 2 cm del centro, bajo la punta del carro (`LINE`, `bend` y `darkBelow` en `track.ts`). La pista muestra qué parte lleva y qué ve cada sensor.
+- Se completa al recorrer la línea en orden y parar en la franja de la meta (objetivo `follow`): 14,6 s, sin separarse más de 1,1 cm. Si se aleja 8 cm, avisa que la perdió.
+- Simplificaciones: el sensor ve blanco o negro justo en un punto y no hay que ajustar su tornillo.
+
 **Robótica, lección 04 (2026-12-27), en `fase-2`:** «Robot que esquiva», en 2D y 3D: el carro de la 03 con el HC-SR04 delante. Si algo está a menos de 25 cm, para y gira 90° a la derecha.
 - TRIG en el pin 12 y ECHO en el 11. La pista mide 160 × 120 cm y tiene tres cajas de 15 cm, que se arrastran con el ratón, el dedo o las flechas, también con el carro andando. «Reiniciar» las devuelve a su sitio.
 - El sensor mide de verdad lo que tiene delante, hasta 15° a cada lado (`gapAhead` en `core-circuit/src/track.ts`); en la pista se ve como un abanico azul. Las cajas y las paredes detienen el carro (`settle`).
@@ -50,7 +57,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 - Simplificaciones: el carro frena casi en seco, no patina, sus dos motores son iguales y la batería no se gasta. Uno real se desvía un poco y hay que ajustar los tiempos.
 - Avisos: GND sin unir, corriente en el GND del controlador, cable en otro pin y cables que faltan.
 
-**Robótica, lecciones 01 y 02 (2026-12-27), en `fase-2`:** la ruta ya se abre. Usa el Arduino Uno. El usuario aprobó los cinco temas: 01 sensor de reversa, 02 barrera que se abre sola, 03 un carro que avanza y gira, 04 robot que esquiva y 05 sigue la línea. La 05 dice «Próximamente».
+**Robótica, lecciones 01 y 02 (2026-12-27), en `fase-2`:** la ruta ya se abre. Usa el Arduino Uno. El usuario aprobó los cinco temas: 01 sensor de reversa, 02 barrera que se abre sola, 03 un carro que avanza y gira, 04 robot que esquiva y 05 sigue la línea.
 - 01: HC-SR04 y zumbador; pita más rápido cuanto más cerca está el objeto. Se completa al oír dos ritmos a dos distancias (objetivo `rhythm`). 02: HC-SR04 y servo; se abre a menos de 20 cm y se cierra al alejar el objeto (objetivo `gate`). La 02 sale de Penpot; el montaje de las dos y la 01 los propuso Claude.
 - Pieza nueva: zumbador activo de 5 V, en 2D y 3D, solo en el cajón del Uno. **Suena de verdad** (`apps/web/src/lib/sound.ts`), con un botón para silenciarlo que se recuerda. Mientras pita se ven ondas a su alrededor. Avisos: al revés, en otro pin, sin GND y a medio conectar.
 - Simplificación: siempre suena con el mismo tono, también con `tone()`.
@@ -124,7 +131,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 **Lección 02 del Uno (fase 1):** `apps/web`, con `packages/{core-circuit,sim,lessons}`. `npm install`, `npm run dev`.
 - Cablear con ratón, dedo o teclado; ejecutar; monitor serial en los dos sentidos; error sin resistencia y otros ocho.
 - Escritorio, 1366x640, móvil y tema oscuro. El circuito y el avance se guardan en `localStorage`.
-- `npm test`: reglas eléctricas, motor y lección. `npm run test:e2e`: 7 recorridos de la lección 01 del Uno, 16 de la 02, 12 de las 03 a 08, 7 de la 02 del ESP32, 9 de sus demás lecciones, 7 de la 02 de la Pico, 10 de sus demás lecciones, 18 de Robótica (7 de ellos en `robot-04.test.mjs`) y 5 de las piezas en Chrome, y 15 pruebas de los dos compiladores (antes, `npm run compiler` y `npm run compiler -- esp32`). Van de dos en dos archivos: con más, el equipo se satura y fallan por tiempo.
+- `npm test`: reglas eléctricas, motor y lección. `npm run test:e2e`: 7 recorridos de la lección 01 del Uno, 16 de la 02, 12 de las 03 a 08, 7 de la 02 del ESP32, 9 de sus demás lecciones, 7 de la 02 de la Pico, 10 de sus demás lecciones, 24 de Robótica (7 en `robot-04.test.mjs` y 6 en `robot-05.test.mjs`) y 5 de las piezas en Chrome, y 15 pruebas de los dos compiladores (antes, `npm run compiler` y `npm run compiler -- esp32`). Van de dos en dos archivos: con más, el equipo se satura y fallan por tiempo.
 - `tools/compile-sketches.sh` recompila los `.ino` (usa las imágenes de los dos compiladores).
 - Se usan workspaces de npm, no pnpm: pnpm no está instalado.
 - Falta la prueba de aceptación de la fase 1: que un estudiante la termine sin ayuda.
@@ -151,12 +158,12 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 
 **Falta para desplegar el compilador:** decidir dónde. El proxy que se ponga delante debe mantener abiertas las conexiones (`keepAlive`, como en `apps/web/vite.config.ts`): si no, con el equipo cargado falla parte de las peticiones. Necesita un sitio con Docker donde el proxy y los dos compiladores compartan una carpeta (los sockets); el del ESP32 pide 1,5 GB de memoria y 3 procesadores para ir a este ritmo.
 
-**Limitaciones a propósito:** están las ocho lecciones del Uno, las seis del ESP32, las seis de la Pico y cuatro de Robótica; falta la 05. No hay página de inicio ni biblioteca de componentes, así que no se enlazan. En la Pico no se probó guardar archivos, `machine.Timer` ni el segundo núcleo.
+**Limitaciones a propósito:** están las ocho lecciones del Uno, las seis del ESP32, las seis de la Pico y las cinco de Robótica. No hay página de inicio ni biblioteca de componentes, así que no se enlazan. En la Pico no se probó guardar archivos, `machine.Timer` ni el segundo núcleo.
 
 **Repositorio:** github.com/mauriciomartinez0/learn-micro (ramas `main` y `fase-2`; esta última tiene lo más reciente). **GitHub lo muestra como público** (visto el 2026-12-25), aunque aquí constaba como privado: el usuario debe decidir.
 
 ## Próximos pasos
-1. Seguir con las fases 3 a 5 de `PLAN.md` (de la 3 ya están las rutas, las piezas y 24 lecciones): faltan la 05 de Robótica, la página de inicio y la biblioteca de componentes.
+1. Seguir con las fases 3 a 5 de `PLAN.md` (de la 3 ya están las rutas, las piezas y las 25 lecciones): faltan la página de inicio y la biblioteca de componentes.
 2. Decidir dónde desplegar los compiladores (el del ESP32 necesita más disco y procesador).
 
 No hacer público el repositorio sin que el usuario lo pida.

@@ -1,11 +1,13 @@
 import { useId, useRef, type KeyboardEvent, type PointerEvent } from 'react';
-import { BEAM, BOX, CAR, SQUARE, type CarPose, type Track, type TrackPoint } from '@learn-micro/core-circuit';
+import { BEAM, BOX, CAR, LINE, SQUARE, stripeOf, type CarPose, type Track, type TrackPoint } from '@learn-micro/core-circuit';
 import { CarArt } from '../art/art';
 
 export type TrackProps = {
   track: Track; car: CarPose; trail: TrackPoint[]; running: boolean;
-  /** Cuántas marcas lleva, contando la meta. Con cajas, cuántas veces ha esquivado. */
+  /** Cuántas marcas lleva, contando la meta. Con cajas, cuántas veces ha esquivado. Con línea, qué parte ha recorrido, en %. */
   passed: number;
+  /** Se alejó de la línea. */
+  lost: boolean;
   /** Dónde están ahora las cajas. */
   boxes: TrackPoint[];
   onBox: (i: number, to: TrackPoint) => void;
@@ -20,7 +22,7 @@ export const DODGES = 3;
 /** Dónde está el carro, para quien no ve la pista. */
 export const spoken = ({ track, car, passed }: Pick<TrackProps, 'track' | 'car' | 'passed'>) => {
   const n = track.marks.length;
-  const where = track.boxes ? `El carro ha esquivado ${passed} de ${DODGES} veces.`
+  const where = track.line ? `El carro lleva el ${passed} por ciento de la línea negra.` : track.boxes ? `El carro ha esquivado ${passed} de ${DODGES} veces.`
     : passed > n ? 'El carro llegó a la meta.' : passed ? `El carro pasó por ${passed} de ${n} marcas.` : 'El carro aún no pasa por ninguna marca.';
   return `Pista de ${track.w} por ${track.h} centímetros. ${where} Está a ${Math.round(car.x)} centímetros de la izquierda y a ${Math.round(car.y)} de arriba.`;
 };
@@ -33,6 +35,13 @@ export const boxKey = (e: KeyboardEvent, p: TrackPoint, move: (to: TrackPoint) =
   move({ x: p.x + by[0] * NUDGE, y: p.y + by[1] * NUDGE });
 };
 
+/** La línea y la franja donde termina, como trazos. La meta se nombra un poco más allá. */
+export function lineArt(line: TrackPoint[]) {
+  const { dx, dy, ends: [a, b] } = stripeOf(line);
+  const end = line[line.length - 1];
+  return { path: `M${line.map((p) => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join('L')}`, stripe: `M${a.x} ${a.y}L${b.x} ${b.y}`, name: { x: end.x + dx * 9, y: end.y + dy * 9 + 2 } };
+}
+
 /** Lo que abarca el sensor hasta lo primero que encuentra. */
 function beam(gap: number) {
   const a = (BEAM.half * Math.PI) / 180;
@@ -43,6 +52,7 @@ function beam(gap: number) {
 /** La pista vista desde arriba. Las medidas del dibujo son centímetros. */
 export function TrackFlat({ track, car, trail, running, passed, boxes, onBox }: TrackProps) {
   const { w, h, start, marks, end } = track;
+  const line = track.line && lineArt(track.line);
   const id = useId();
   const svg = useRef<SVGSVGElement>(null);
   /** La caja que se lleva, y dónde se agarró. */
@@ -60,6 +70,7 @@ export function TrackFlat({ track, car, trail, running, passed, boxes, onBox }: 
         <rect x={-2} y={-2} width={w + 4} height={h + 4} rx={3} className="track-wall" />
         <rect width={w} height={h} rx={1} className="track-floor" />
         <rect width={w} height={h} rx={1} fill={`url(#${id})`} />
+        {line && <><path d={line.path} className="track-line" strokeWidth={LINE.width} /><path d={line.stripe} className="track-line" strokeWidth={LINE.depth} /><text {...line.name} textAnchor="middle" className="track-name">Meta</text></>}
         <g className="track-scale"><path d={`M${w - 2 * SQUARE} ${h - 4}V${h - 2}H${w - SQUARE}V${h - 4}`} /><text x={w - 1.5 * SQUARE} y={h - 4.5} textAnchor="middle">20 cm</text></g>
         <g transform={`translate(${start.x} ${start.y}) rotate(${start.angle})`}><rect x={-CAR.w / 2 - 1.5} y={-CAR.l / 2 - 1.5} width={CAR.w + 3} height={CAR.l + 3} rx={3} className="track-start" /></g>
         <text x={start.x} y={start.y + CAR.l / 2 + 7} textAnchor="middle" className="track-name">Salida</text>
@@ -78,7 +89,7 @@ export function TrackFlat({ track, car, trail, running, passed, boxes, onBox }: 
             <path d={`M0 ${-BOX / 2}V${BOX / 2}`} className="tape" />
           </g>
         ))}
-        <g className="track-car" data-running={running || undefined} data-hit={car.hit || undefined} style={place}><CarArt roll={car.roll} sensor={car.gap !== null} /></g>
+        <g className="track-car" data-running={running || undefined} data-hit={car.hit || undefined} style={place}><CarArt roll={car.roll} sensor={car.gap !== null} dark={car.dark} /></g>
       </svg>
     </div>
   );

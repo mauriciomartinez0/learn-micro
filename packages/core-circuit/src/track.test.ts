@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { atStart, BEAM, BOX, CAR, gapAhead, moveBox, settle, type Track } from './track.ts';
+import { atStart, BEAM, bend, BOX, CAR, darkBelow, gapAhead, LINE, moveBox, onLine, settle, type Track } from './track.ts';
 
 const track = (...boxes: [number, number][]): Track => ({ w: 160, h: 120, start: { x: 80, y: 100, angle: 0 }, marks: [], boxes: boxes.map(([x, y]) => ({ x, y })) });
 const near = (a: number, b: number, by = 0.01) => assert.ok(Math.abs(a - b) <= by, `${a} no está cerca de ${b}`);
@@ -45,4 +45,29 @@ test('una caja no cabe sobre el carro, la salida u otra caja, ni sale de la pist
 });
 test('en la salida, el carro ya sabe lo que tiene delante', () => {
   near(atStart(track([80, 40])).gap!, 100 - CAR.l / 2 - 40 - BOX / 2);
+});
+
+const path = bend([{ x: 20, y: 100 }, { x: 20, y: 20 }, { x: 80, y: 20 }], 20);
+const lined: Track = { w: 160, h: 120, start: { x: 20, y: 90, angle: 0 }, marks: [], line: path };
+test('una esquina se redondea con su radio', () => {
+  assert.deepEqual([path[0], path.at(-1)], [{ x: 20, y: 100 }, { x: 80, y: 20 }]);
+  for (const p of path.slice(1, -1)) near(Math.hypot(p.x - 40, p.y - 40), 20);
+  near(path[1].x, 20); near(path[1].y, 40); near(path.at(-2)!.x, 40); near(path.at(-2)!.y, 20);
+  // También hacia el otro lado.
+  const left = bend([{ x: 80, y: 100 }, { x: 80, y: 20 }, { x: 20, y: 20 }], 10);
+  for (const p of left.slice(1, -1)) near(Math.hypot(p.x - 70, p.y - 30), 10);
+});
+test('cada sensor de línea ve lo que tiene debajo', () => {
+  const see = (x: number, y: number, angle = 0) => darkBelow(lined, { x, y, angle });
+  assert.deepEqual(see(20, 80), [false, false], 'la línea cabe entre los dos');
+  assert.deepEqual(see(22, 80), [true, false]); assert.deepEqual(see(18, 80), [false, true]);
+  assert.deepEqual(see(80 - LINE.ahead, 20, 90), [true, true], 'en la franja de la meta');
+  assert.deepEqual(see(120, 80), [false, false]);
+  assert.equal(darkBelow(track(), track().start), null, 'sin línea no hay sensores');
+  assert.equal(onLine(track(), track().start), null);
+});
+test('sabe por dónde de la línea va el carro', () => {
+  near(onLine(lined, { x: 20, y: 100 + LINE.ahead, angle: 0 })!.along, 0);
+  near(onLine(lined, { x: 80 - LINE.ahead, y: 20, angle: 90 })!.along, 1);
+  near(onLine(lined, { x: 32, y: 90, angle: 0 })!.off, 12);
 });

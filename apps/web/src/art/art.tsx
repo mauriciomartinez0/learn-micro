@@ -138,6 +138,18 @@ export const DhtThumb = () => (
   </>
 );
 
+export const LineThumb = () => (
+  <>
+    {[20.07, 24.74, 29.4, 34.07].map((x) => <rect key={x} x={x} y="31" width="1.87" height="12.5" fill="#aeb8bb"/>)}
+    <rect x="16" y="4.2" width="24" height="29.4" rx="2" fill="#101a38"/>
+    <rect x="16" y="2.4" width="24" height="29.4" rx="2" fill="#24387a"/>
+    <rect x="18" y="4.4" width="12.6" height="7.6" rx="1.4" fill="#0c1012"/>
+    <circle cx="21.2" cy="8.2" r="2.4" fill="#9fb4ff"/><circle cx="27.4" cy="8.2" r="2.4" fill="#3a4347"/>
+    <rect x="32.6" y="5" width="5.6" height="5.6" rx=".6" fill="#3ba0db"/><path d="M33.8 7.8H37M35.4 6.2V9.4" stroke="#fff" strokeWidth=".9"/>
+    <rect x="18.6" y="15.4" width="8.6" height="6.4" rx=".6" fill="#0c1012"/><rect x="32.6" y="17" width="3.4" height="2.4" rx=".4" fill="#7be08a"/>
+  </>
+);
+
 export const ServoThumb = () => (
   <>
     <path d="M6.53 28.93L14 28.93" fill="none" stroke="#7a4a21" strokeWidth="5"/>
@@ -247,7 +259,8 @@ export const DriverArt = () => (
 
 /** El carro visto desde arriba, mirando hacia arriba. En centímetros, con el centro entre las ruedas. `roll`: lo que ha rodado cada una. */
 /** `sensor`: lleva el HC-SR04 delante. */
-export const CarArt = ({ roll = [0, 0], sensor = false }: { roll?: [number, number]; sensor?: boolean }) => (
+/** `sensor`: lleva el HC-SR04 delante. `dark`: lleva dos sensores de línea bajo la punta, y si cada uno ve negro. */
+export const CarArt = ({ roll = [0, 0], sensor = false, dark = null }: { roll?: [number, number]; sensor?: boolean; dark?: [boolean, boolean] | null }) => (
   <>
     {([[-1, roll[0]], [1, roll[1]]] as const).map(([side, r]) => (
       <g key={side}>
@@ -266,6 +279,7 @@ export const CarArt = ({ roll = [0, 0], sensor = false }: { roll?: [number, numb
     <rect x="-3.7" y="4.9" width="7.4" height="4.1" rx=".5" fill="#15191b"/>
     <rect x="-3.2" y="5.3" width="3" height="3.3" rx=".4" fill="#3a4347"/><rect x=".2" y="5.3" width="3" height="3.3" rx=".4" fill="#3a4347"/>
     {sensor && <><rect x="-2.6" y="-9.5" width="5.2" height="1.1" rx=".2" fill="#1f5fa8" stroke="#10201c" strokeWidth=".2"/>{[-1, 1].map((side) => <rect key={side} x={side * 1.4 - 0.9} y="-10.7" width="1.8" height="1.4" rx=".3" fill="#d5dbdd" stroke="#10201c" strokeWidth=".25"/>)}</>}
+    {dark?.map((d, i) => <g key={i} className="track-eye" data-dark={d || undefined} transform={`translate(${i ? 2 : -2} -9)`}><rect x="-1.6" y="-1.9" width="3.2" height="3.4" rx=".4" fill="#24387a" stroke="#10201c" strokeWidth=".25"/><circle r="1"/></g>)}
   </>
 );
 

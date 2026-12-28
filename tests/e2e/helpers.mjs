@@ -79,7 +79,7 @@ export const still = (page) => page.waitForFunction(() => document.querySelector
 export const on = (page, p) => page.evaluate((p) => document.querySelector('.space').toScreen(p), p);
 export const card = (page, text) => page.waitForFunction((t) => document.querySelector('.info-card')?.innerText.includes(t), { timeout: 5000 }, text);
 
-const NAME = { led: 'LED', resistor: 'Resistencia', button: 'Botón', pot: 'Potenciómetro', sonar: 'HC-SR04', servo: 'Servo SG90', dht: 'DHT11', buzzer: 'Zumbador' };
+const NAME = { led: 'LED', resistor: 'Resistencia', button: 'Botón', pot: 'Potenciómetro', sonar: 'HC-SR04', servo: 'Servo SG90', dht: 'DHT11', line: 'Sensor de línea', buzzer: 'Zumbador' };
 /** Un progreso con la lección ya armada. `change` cambia algunos cables. */
 export const seeded = (lesson, change = {}, code) => ({
   version: 1, done: [], code: code ? { [lesson.id]: code } : {},

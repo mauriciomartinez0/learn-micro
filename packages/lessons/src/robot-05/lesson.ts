@@ -1,0 +1,61 @@
+import { bend } from '@learn-micro/core-circuit';
+import type { Lesson } from '../index.ts';
+
+export const robot05: Lesson = {
+  id: 'robot-05',
+  number: '05',
+  board: 'uno',
+  title: 'Sigue la línea',
+  intro: 'El carro lleva dos sensores que miran el piso. Con ellos sigue una línea negra hasta la meta.',
+  uses: { motors: { IN1: '7', IN2: '6', IN3: '5', IN4: '4' }, lines: { left: '12', right: '11' } },
+  goal: 'follow',
+  track: { w: 160, h: 120, start: { x: 25, y: 95, angle: 0 }, marks: [], line: bend([{ x: 25, y: 95 }, { x: 25, y: 30 }, { x: 75, y: 30 }, { x: 75, y: 85 }, { x: 130, y: 85 }, { x: 130, y: 35 }], 20) },
+  file: 'linea.ino',
+  steps: [
+    { text: 'Cable negro: del GND del Uno al GND del controlador.', adds: 'gnd' },
+    { text: 'Motores: del pin 7 a IN1, del 6 a IN2, del 5 a IN3 y del 4 a IN4.', adds: ['in1', 'in2', 'in3', 'in4'] },
+    { text: 'Dos sensores de línea: uno con VCC en la columna 2 y otro con VCC en la 10.', adds: ['izquierdo', 'derecho'] },
+    { text: 'Cables rojos: de 5V a la columna 2, y de la 2 a la 10. Así los dos VCC reciben corriente.', adds: ['corriente', 'corriente-2'] },
+    { text: 'Cables negros: de otro GND a la columna 3, y de la 3 a la 11.', adds: ['gnd-sensor', 'gnd-sensor-2'] },
+    { text: 'Cables de señal, desde DO: de la columna 4 al pin 12, y de la 12 al pin 11.', adds: ['ve-izquierdo', 've-derecho'] },
+    { text: 'Ejecuta y mira la pista: el carro sigue la línea y para en la meta.' },
+  ],
+  solution: {
+    parts: [{ id: 'carro', kind: 'driver' }, { id: 'izquierdo', kind: 'line', at: 'bb.a2' }, { id: 'derecho', kind: 'line', at: 'bb.a10' }],
+    wires: [
+      { id: 'gnd', from: 'uno.GND1', to: 'l298n.GND' },
+      { id: 'in1', from: 'uno.7', to: 'l298n.IN1' },
+      { id: 'in2', from: 'uno.6', to: 'l298n.IN2' },
+      { id: 'in3', from: 'uno.5', to: 'l298n.IN3' },
+      { id: 'in4', from: 'uno.4', to: 'l298n.IN4' },
+      { id: 'corriente', from: 'uno.5V', to: 'bb.e2' },
+      { id: 'corriente-2', from: 'bb.b2', to: 'bb.b10' },
+      { id: 'gnd-sensor', from: 'uno.GND2', to: 'bb.e3' },
+      { id: 'gnd-sensor-2', from: 'bb.d3', to: 'bb.d11' },
+      { id: 've-izquierdo', from: 'uno.12', to: 'bb.e4' },
+      { id: 've-derecho', from: 'uno.11', to: 'bb.e12' },
+    ],
+  },
+  success: {
+    running: 'El carro siguió la línea y paró en la meta. Toca Comprobar para terminar la lección.',
+    done: 'Tu robot encuentra el camino solo, con dos sensores y un programa corto. Era la última lección de Robótica.',
+  },
+  tip: { title: 'Izquierdo y derecho', body: 'El sensor de la izquierda del protoboard va en el lado izquierdo del carro.' },
+  theory: [
+    { title: 'Cómo ve la línea', body: 'El sensor alumbra el piso con luz infrarroja, que no vemos. El blanco la devuelve y DO queda en LOW. El negro se la queda y DO pasa a HIGH. En uno real, gira su tornillo hasta que distinga bien los dos.' },
+    { title: 'Dos sensores, cuatro casos', body: 'La línea cabe entre los dos sensores. Si uno ve negro, el carro se desvió hacia el otro lado y hay que girar hacia ese sensor.', formula: ['blanco y blanco → avanzar', 'negro y blanco → girar a la izquierda', 'blanco y negro → girar a la derecha', 'negro y negro → parar'] },
+    { title: 'Elegir entre varios casos', body: 'Con else if, el programa revisa los casos en orden y hace solo el primero que se cumple. El signo && quiere decir «y»: deben cumplirse las dos cosas.' },
+    { title: 'Corregir todo el tiempo', body: 'El carro no conoce el camino. Mira, corrige un poco y vuelve a mirar, miles de veces por segundo. Por eso avanza en un zigzag muy pequeño.' },
+    { title: 'Reto', body: 'Haz que el LED «L» de la placa encienda al llegar a la meta. Pista: está en el pin 13, y el carro llega cuando los dos sensores ven negro.' },
+  ],
+  pins: [
+    { pin: '12', use: 'Entrada digital: DO del sensor izquierdo.' },
+    { pin: '~11', use: 'Entrada digital: DO del sensor derecho.' },
+    { pin: '7', use: 'Salida digital: IN1, motor izquierdo hacia adelante.' },
+    { pin: '~6', use: 'Salida digital: IN2, motor izquierdo hacia atrás.' },
+    { pin: '~5', use: 'Salida digital: IN3, motor derecho hacia adelante.' },
+    { pin: '4', use: 'Salida digital: IN4, motor derecho hacia atrás.' },
+    { pin: '5V', use: 'Corriente fija para los dos sensores.' },
+    { pin: 'GND', use: 'Tierra, 0 V. El Uno, los sensores y el controlador la comparten.' },
+  ],
+};

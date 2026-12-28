@@ -1,5 +1,5 @@
 import type { BoardId } from '@learn-micro/core-circuit';
-import { esp3201, esp3202, esp3203, esp3204, esp3205, esp3206, pico01, pico02, pico03, pico04, pico05, pico06, robot01, robot02, robot03, robot04, uno01, uno02, uno03, uno04, uno05, uno06, uno07, uno08, type Lesson } from '@learn-micro/lessons';
+import { esp3201, esp3202, esp3203, esp3204, esp3205, esp3206, pico01, pico02, pico03, pico04, pico05, pico06, robot01, robot02, robot03, robot04, robot05, uno01, uno02, uno03, uno04, uno05, uno06, uno07, uno08, type Lesson } from '@learn-micro/lessons';
 import type { Program } from '@learn-micro/sim';
 import holaCode from '@learn-micro/lessons/uno-01/hola.ino?raw';
 import unoCode from '@learn-micro/lessons/uno-02/parpadeo.ino?raw';
@@ -39,10 +39,12 @@ import reversaCode from '@learn-micro/lessons/robot-01/reversa.ino?raw';
 import barreraCode from '@learn-micro/lessons/robot-02/barrera.ino?raw';
 import carroCode from '@learn-micro/lessons/robot-03/carro.ino?raw';
 import esquivaCode from '@learn-micro/lessons/robot-04/esquiva.ino?raw';
+import lineaCode from '@learn-micro/lessons/robot-05/linea.ino?raw';
 import reversaHex from '@learn-micro/lessons/robot-01/reversa.hex?url';
 import barreraHex from '@learn-micro/lessons/robot-02/barrera.hex?url';
 import carroHex from '@learn-micro/lessons/robot-03/carro.hex?url';
 import esquivaHex from '@learn-micro/lessons/robot-04/esquiva.hex?url';
+import lineaHex from '@learn-micro/lessons/robot-05/linea.hex?url';
 
 /** Lección con su programa inicial. `ready` lo da ya compilado; la Pico no lo necesita: ejecuta el código tal cual. */
 export type Entry = { lesson: Lesson; original: string; ready?: () => Promise<Program> };
@@ -78,6 +80,7 @@ export const LESSONS: Record<string, Entry> = {
   'robot-02': { lesson: robot02, original: barreraCode, ready: text(barreraHex) },
   'robot-03': { lesson: robot03, original: carroCode, ready: text(carroHex) },
   'robot-04': { lesson: robot04, original: esquivaCode, ready: text(esquivaHex) },
+  'robot-05': { lesson: robot05, original: lineaCode, ready: text(lineaHex) },
 };
 
 /** Dirección de la lección que sigue en la misma ruta, si ya existe. */

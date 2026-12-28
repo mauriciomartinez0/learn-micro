@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { analyze, atStart, gapAhead, glow, isDangerous, isGiven, isUnfinished, moveBox, type Controls, type TrackPoint } from '@learn-micro/core-circuit';
+import { analyze, atStart, gapAhead, glow, isDangerous, isGiven, isUnfinished, LINE, moveBox, onLine, type Controls, type TrackPoint } from '@learn-micro/core-circuit';
 import { doneSteps, floatingHelp, goalText, handsOn, helpFor, isWired, itemsOf, missing, observe, reached, ROUTES, UNSEEN, watch, withGiven } from '@learn-micro/lessons';
 import { Icon, type IconName } from './art/icons';
 import { Canvas, type Scene } from './bench/Canvas';
@@ -62,6 +62,8 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   const rest = track && (sim.car ?? atStart(track));
   // Al mover una caja, la distancia cambia enseguida, también con el programa detenido.
   const car = track && rest && { ...rest, gap: gapAhead(track, rest) };
+  /** Por dónde de la línea va. */
+  const spot = track && car ? onLine(track, car) : null;
   const moveTo = (i: number, to: TrackPoint) => {
     const next = track && car ? moveBox(track, i, to, car) : boxes;
     if (next !== boxes) { setBoxes(next); sim.place(next); }
@@ -189,6 +191,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   else if (finished) notice = { tone: 'ok', title: `¡Lección ${lesson.number} completada!`, body: lesson.success.done, next: nextLesson(lesson.id) };
   else if (floating && wired) notice = { tone: 'hint', ...floatingHelp(lesson.board, floating) };
   else if (running && wired && achieved) notice = { tone: 'ok', title: tour ? '¡Tu programa funciona!' : '¡Circuito correcto!', body: lesson.success.running };
+  else if (running && wired && seen.hit && lesson.track?.line) notice = { tone: 'hint', title: 'El carro perdió la línea', body: 'Cuando un sensor ve negro, el carro debe girar hacia ese lado. Revisa el código y vuelve a ejecutar.' };
   else if (running && wired && seen.hit) notice = { tone: 'hint', title: 'El carro chocó', body: 'El sensor solo ve lo que tiene delante, no lo que roza por los lados. La cuenta vuelve a empezar.' };
   else if (running && wired && sim.ended && (checked || goal.hands)) notice = { tone: 'hint', title: 'El programa ya terminó', body: 'Hizo sus órdenes una vez y paró. Revisa que lo que debe repetirse esté dentro de «while True:».' };
   else if (checked && wired) {
@@ -259,8 +262,8 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
         </div>
         <Canvas
           board={lesson.board} start={lesson.solution.parts[0] ? firstLeg(lesson.solution.parts[0]) : `${lesson.board}.${ui.lamp}`} pose={pose} bench={bench} onChange={change} onUndo={undo} tool={tool} setTool={setTool} carrying={carrying} setCarrying={setCarrying}
-          running={running} controls={controls} setControl={setControl} angles={sim.angles} sounding={sim.sounding} sound={sound} wheels={sim.car?.speed ?? STILL} gap={car?.gap ?? null}
-          track={lesson.track && car && { track: lesson.track, car, trail: sim.trail, running, passed: !sim.car ? 0 : lesson.track.boxes ? Math.floor(seen.stage / 2) : seen.stage, boxes, onBox: moveTo }} scene={scene} setScene={setScene}
+          running={running} controls={controls} setControl={setControl} angles={sim.angles} sounding={sim.sounding} sound={sound} wheels={sim.car?.speed ?? STILL} car={car ?? null}
+          track={lesson.track && car && { track: lesson.track, car, trail: sim.trail, running, lost: !!spot && spot.off > LINE.lost, passed: !sim.car ? 0 : spot ? Math.round(spot.along * 100) : lesson.track.boxes ? Math.floor(seen.stage / 2) : seen.stage, boxes, onBox: moveTo }} scene={scene} setScene={setScene}
           lit={lit} lamps={{ on: pinIsHigh(sim.levels, ui.lamp), tx: sim.tx }}
           theme={theme} isHigh={(pin) => running && pinIsHigh(sim.levels, pin)} onReset={() => { if (running) run(); }}
           danger={blocked ? danger?.part ?? null : null} guide={guideItem}

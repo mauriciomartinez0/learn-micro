@@ -1,4 +1,4 @@
-import { BOARDS, BUZZER_MIN_V, ECHO, FIRST_CONTROL, gpioNumber, Grid, humidityOf, isGpio, isModule, isPowered, Nets, parsePin, READS_HIGH, terminals, type BoardId, type Buzzer, type Circuit, type Controls, type Dht, type Drive, type Point, type Servo, type Sonar, type Track, type TrackPoint } from '@learn-micro/core-circuit';
+import { BOARDS, BUZZER_MIN_V, ECHO, FIRST_CONTROL, gpioNumber, Grid, humidityOf, isGpio, isModule, isPowered, lineSensors, Nets, parsePin, READS_HIGH, terminals, type BoardId, type Buzzer, type Circuit, type Controls, type Dht, type Drive, type Point, type Servo, type Sonar, type Track, type TrackPoint } from '@learn-micro/core-circuit';
 import type { Machine } from './machine.ts';
 import { Rover } from './rover.ts';
 
@@ -38,6 +38,8 @@ export class Harness {
   private pins: Pin[] = [];
   private sonar: { id: string; trig: number; echo: number } | null = null;
   private dht: { id: string; pin: number } | null = null;
+  /** Los sensores de línea con corriente: por dónde responden y en qué lado del carro van. */
+  private lines: { id: string; out: Point; side: number; volts: number }[] = [];
   private servos: { id: string; pin: number | null; angle: number }[] = [];
   private sounders: Sounder[] = [];
   private loud = false;
@@ -84,6 +86,7 @@ export class Harness {
     const dht = circuit.parts.find((p): p is Dht => p.kind === 'dht' && isPowered(circuit, p, board));
     const dataPin = dht && this.pinDriving(terminals(dht)[1]);
     this.dht = dht && dataPin !== undefined ? { id: dht.id, pin: dataPin } : null;
+    this.lines = lineSensors(circuit.parts).flatMap((p, side) => (isPowered(circuit, p, board) ? [{ id: p.id, out: terminals(p)[2], side, volts: this.grid.solve({})(terminals(p)[0]) ?? 0 }] : []));
     this.aim();
 
     const old = this.servos;
@@ -146,11 +149,13 @@ export class Harness {
       if (this.controls[id] === -1) this.controls = { ...this.controls, [id]: 0 };
     }
     const outs = this.pins.map((p) => machine.output(p.n));
-    const now = `${outs.join()} ${JSON.stringify(this.controls)}`;
+    // En la pista, cada sensor de línea ve lo que tiene debajo el carro.
+    const dark = this.lines.map((l) => this.rover?.pose.dark?.[l.side] ?? !!this.controls[l.id]);
+    const now = `${outs.join()} ${dark.join()} ${JSON.stringify(this.controls)}`;
     const same = now === this.last;
     this.last = now;
     const volts = BOARDS[board].volts;
-    const at = same ? null : this.grid.solve(this.controls, this.pins.flatMap((p, i) => (outs[i] === null ? [] : [{ at: p.at, volts: outs[i] ? volts : 0, ohms: OUT_OHMS }])));
+    const at = same ? null : this.grid.solve(this.controls, [...this.pins.flatMap((p, i) => (outs[i] === null ? [] : [{ at: p.at, volts: outs[i] ? volts : 0, ohms: OUT_OHMS }])), ...this.lines.map((l, i) => ({ at: l.out, volts: dark[i] ? l.volts : 0, ohms: ECHO.ohms }))]);
     if (at) for (const s of this.sounders) { const [plus, minus] = s.legs.map(at); s.back = minus !== null && minus < 0.5; s.fed = plus !== null && minus !== null && plus - minus >= BUZZER_MIN_V; }
     this.listen();
     this.pins.forEach(({ n, at: point, quiet }, i) => {

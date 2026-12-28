@@ -3,7 +3,7 @@ import {
   ExtrudeGeometry, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, Path, PlaneGeometry, Quaternion, RepeatWrapping,
   RingGeometry, Shape, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry, TubeGeometry, Vector3, type Material, type Texture,
 } from 'three';
-import { ledColor, parsePin, terminals, type BoardId, type Button, type Buzzer, type Dht, type Part, type Point, type Pot, type Servo, type Sonar } from '@learn-micro/core-circuit';
+import { ledColor, parsePin, terminals, type BoardId, type Button, type Buzzer, type Dht, type LineSensor, type Part, type Point, type Pot, type Servo, type Sonar } from '@learn-micro/core-circuit';
 import { LED_ART } from '../art/led';
 import type { BenchWire } from '../lib/progress';
 import { bands } from '../art/resistor';
@@ -464,6 +464,24 @@ function buildDht(part: Dht) {
   g.add(...terminals(part).map((t) => pin(t, base + 4)), box(x, z, DHT.w, DHT.d, base, DHT.h, lambert('#3ba0db')), ...slots);
   return g;
 }
+/** De pie sobre sus patas. Su luz verde enciende cuando ve blanco: `pose` recibe 1 si ve negro. */
+const LINE_SENSOR = { w: 66, h: 80, lift: 18 };
+function buildLine(part: LineSensor) {
+  const g = new Group();
+  const l = terminals(part).map(spot);
+  const x = (l[0].x + l[3].x) / 2 - LINE_SENSOR.w / 2;
+  const z = l[0].y;
+  const base = Y.proto + LINE_SENSOR.lift;
+  const eye = (dx: number, color: string) => { const m = solid(new SphereGeometry(5.6, 18, 12), lambert(color), 0); return place(m, x + dx, base + 67, z + 8); };
+  const lamp = box(x + 57, z - 1, 5, 3, base + 63, 7, lambert('#3f6b4a'), 0);
+  g.add(...terminals(part).map((t) => pin(t, base + 6)), box(l[0].x - 7, z - 7, 3 * PITCH + 14, 9, base - 8, 9, lambert('#17191a')), box(x, z - 6, LINE_SENSOR.w, 5, base, LINE_SENSOR.h, lambert('#24387a')),
+    box(x + 4, z - 1, 32, 8, base + 58, 18, lambert('#0c1012')), eye(12.5, '#9fb4ff'), eye(27.5, '#3a4347'),
+    box(x + 41, z - 1, 13, 8, base + 60, 13, lambert('#3ba0db')), box(x + 44, z + 7, 7, 0.6, base + 65.5, 2, lambert('#fff'), 0), box(x + 46.5, z + 7, 2, 0.6, base + 63, 7, lambert('#fff'), 0),
+    box(x + 10, z - 1, 20, 4, base + 30, 13, lambert('#0c1012')), lamp);
+  const [on, off] = [new MeshBasicMaterial({ color: '#7bf08a' }), lambert('#3f6b4a')];
+  g.userData.pose = ((v) => { lamp.material = v ? off : on; }) satisfies Pose;
+  return g;
+}
 /** Un cilindro con un agujero arriba, por donde sale el sonido. Deja sitio a los cables de sus patas. */
 const BUZZER = { r: 26, h: 42, lift: 4 };
 function buildBuzzer(part: Buzzer) {
@@ -561,6 +579,7 @@ export function buildPart(p: Part, level = 0): Group {
     case 'sonar': return buildSonar(p);
     case 'servo': return buildServo(p);
     case 'dht': return buildDht(p);
+    case 'line': return buildLine(p);
     case 'buzzer': return buildBuzzer(p);
     case 'driver': return buildDriver();
   }
@@ -568,10 +587,11 @@ export function buildPart(p: Part, level = 0): Group {
 /** Esquinas de lo que sobresale del protoboard, para que la cámara no lo deje fuera. */
 export function partCorners(p: Part): Vector3[] {
   if (p.kind === 'driver') return [DRIVER.x, DRIVER.x + DRIVER.w].flatMap((x) => [DRIVER.y, DRIVER.y + DRIVER.h].flatMap((z) => [new Vector3(x, 0, z), new Vector3(x, z === DRIVER.y ? 138 : 60, z)]));
-  if (p.kind !== 'sonar' && p.kind !== 'servo' && p.kind !== 'dht') return [];
+  if (p.kind !== 'sonar' && p.kind !== 'servo' && p.kind !== 'dht' && p.kind !== 'line') return [];
   const [a] = terminals(p).map(spot);
   const [x, z, w, d, top] = p.kind === 'servo' ? [p.x, p.y, 62, SERVO.d / 2, SERVO.h + 34]
-    : p.kind === 'dht' ? [a.x + 1.5 * PITCH, a.y, DHT.w / 2, DHT.d / 2, Y.proto + DHT.lift + DHT.h] : [a.x + 1.5 * PITCH, a.y, SONAR.w / 2, 8, Y.proto + SONAR.lift + SONAR.h];
+    : p.kind === 'dht' ? [a.x + 1.5 * PITCH, a.y, DHT.w / 2, DHT.d / 2, Y.proto + DHT.lift + DHT.h]
+      : p.kind === 'line' ? [a.x + 1.5 * PITCH, a.y, LINE_SENSOR.w / 2, 8, Y.proto + LINE_SENSOR.lift + LINE_SENSOR.h] : [a.x + 1.5 * PITCH, a.y, SONAR.w / 2, 8, Y.proto + SONAR.lift + SONAR.h];
   return [-w, w].flatMap((dx) => [-d, d].flatMap((dz) => [0, top].map((y) => new Vector3(x + dx, y, z + dz))));
 }
 /** Punto alto de la pieza, para colgarle el menú y el nombre. */
@@ -587,6 +607,7 @@ export function partTop(p: Part) {
     case 'sonar': return mid(Y.proto + SONAR.lift + SONAR.h + 4);
     case 'servo': return new Vector3(p.x, SERVO.h + 36, p.y);
     case 'dht': return mid(Y.proto + DHT.lift + DHT.h + 4);
+    case 'line': return mid(Y.proto + LINE_SENSOR.lift + LINE_SENSOR.h + 4);
     case 'buzzer': return mid(Y.proto + BUZZER.lift + BUZZER.h + 4);
     case 'driver': return new Vector3(DRIVER.x + DRIVER.w / 2, 140, DRIVER.y + 40);
   }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { BOARDS, LED_COLORS, ohmsText, type BoardId, type LedColor } from '@learn-micro/core-circuit';
-import { ButtonThumb, BuzzerThumb, DhtThumb, LedThumb, PotThumb, ResistorThumb, ServoThumb, SonarThumb } from '../art/art';
+import { ButtonThumb, BuzzerThumb, DhtThumb, LedThumb, LineThumb, PotThumb, ResistorThumb, ServoThumb, SonarThumb } from '../art/art';
 import { Icon } from '../art/icons';
 import { LED_ART } from '../art/led';
 import { MORE_OHMS, toolKind, type Tool } from '../bench/points';
@@ -13,6 +13,7 @@ const PARTS: { name: string; what: string; tool: Tool; Art: () => React.JSX.Elem
   { name: 'HC-SR04', what: 'Sensor de distancia por ultrasonido', tool: 'sonar', Art: SonarThumb },
   { name: 'Servo SG90', what: 'Motor que gira de 0 a 180 grados', tool: 'servo', Art: ServoThumb },
   { name: 'DHT11', what: 'Sensor de temperatura y humedad', tool: 'dht', Art: DhtThumb },
+  { name: 'Sensor de línea', what: 'Sensor de línea TCRT5000: distingue el negro del blanco', tool: 'line', Art: LineThumb },
   { name: 'Zumbador', what: 'Zumbador activo de 5 V', tool: 'buzzer', Art: BuzzerThumb },
 ];
 const LEDS = (Object.keys(LED_COLORS) as LedColor[]).map((c): (typeof PARTS)[number] => ({ name: `LED ${LED_COLORS[c]}`, what: `LED ${LED_COLORS[c]}`, tool: `led-${c}`, Art: () => <LedThumb fill={LED_ART[c].thumb} /> }));

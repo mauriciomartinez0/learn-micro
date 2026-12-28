@@ -4,9 +4,9 @@ import { readFileSync } from 'node:fs';
 import { analyze, gpioNumber, isDangerous, isGiven, parsePin, type Circuit, type Controls, type Part, type Wire } from '@learn-micro/core-circuit';
 import { Harness } from '../../sim/src/harness.ts';
 import { Uno } from '../../sim/src/uno.ts';
-import { doneSteps, handsOn, helpFor, isWired, itemsOf, missing, observe, reached, robot01, robot02, robot03, robot04, ROUTES, UNSEEN, watch, withGiven, type Lesson } from './index.ts';
+import { doneSteps, handsOn, helpFor, isWired, itemsOf, missing, observe, reached, robot01, robot02, robot03, robot04, robot05, ROUTES, UNSEEN, watch, withGiven, type Lesson } from './index.ts';
 
-const LESSONS = [robot01, robot02, robot03, robot04];
+const LESSONS = [robot01, robot02, robot03, robot04, robot05];
 const ticks = (l: Lesson, c: Circuit) => doneSteps(l, c).map(Number).join('');
 /** La solución con algunos cables cambiados. */
 const rewire = (l: Lesson, change: Record<string, Partial<Wire>>): Circuit => ({ ...l.solution, wires: l.solution.wires.map((w) => ({ ...w, ...change[w.id] })) });
@@ -70,8 +70,8 @@ for (const l of LESSONS) {
       const p = l.solution.parts.find((x) => x.id === id);
       for (const c of w ? [col(w.from), col(w.to)] : [col((p as { at: string }).at)]) if (c) assert.match(s.text, new RegExp(`\\b${c}\\b`), `${id}: ${s.text}`);
     }
-    const { motors, ...others } = l.uses;
-    for (const pin of Object.values({ ...others, ...motors }) as string[]) assert.ok(l.pins.some((x) => x.pin.replace('~', '') === pin), `falta explicar el pin ${pin}`);
+    const { motors, lines, ...others } = l.uses;
+    for (const pin of Object.values({ ...others, ...motors, ...lines }) as string[]) assert.ok(l.pins.some((x) => x.pin.replace('~', '') === pin), `falta explicar el pin ${pin}`);
   });
 }
 

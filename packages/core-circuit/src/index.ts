@@ -32,6 +32,8 @@ export type Sonar = { id: string; kind: 'sonar'; at: Point };
 export type Servo = { id: string; kind: 'servo'; at: Point; x: number; y: number };
 /** DHT11: VCC, DATA, una pata que no se usa y GND, en cuatro agujeros seguidos. */
 export type Dht = { id: string; kind: 'dht'; at: Point };
+/** Sensor de línea TCRT5000: VCC, GND, DO y AO, en cuatro agujeros seguidos. DO está en alto sobre negro y en bajo sobre blanco. AO no se usa. */
+export type LineSensor = { id: string; kind: 'line'; at: Point };
 /** Zumbador activo de 5 V: pita mientras recibe corriente. La pata larga (+) va en `at`, y la corta, tres columnas a la derecha. */
 export type Buzzer = { id: string; kind: 'buzzer'; at: Point };
 /**
@@ -41,16 +43,16 @@ export type Buzzer = { id: string; kind: 'buzzer'; at: Point };
 export type Driver = { id: string; kind: 'driver' };
 export const DRIVER_LEGS = ['GND', 'IN1', 'IN2', 'IN3', 'IN4'] as const;
 export type MotorLeg = Exclude<(typeof DRIVER_LEGS)[number], 'GND'>;
-export type Part = Led | Resistor | Button | Pot | Sonar | Servo | Dht | Buzzer | Driver;
+export type Part = Led | Resistor | Button | Pot | Sonar | Servo | Dht | LineSensor | Buzzer | Driver;
 /** Viene puesta con la lección: no se mueve ni se quita. */
 export const isGiven = (p: Part): p is Driver => p.kind === 'driver';
 export type Circuit = { parts: Part[]; wires: Wire[] };
 /**
  * Lo que el estudiante mueve con la mano, por pieza: el botón (1 pulsado), la perilla (de 0 a 1), los centímetros que
- * hay delante del HC-SR04 y los grados alrededor del DHT11. No es parte del circuito.
+ * hay delante del HC-SR04, los grados alrededor del DHT11 y lo que hay bajo un sensor de línea (1 negro). No es parte del circuito.
  */
 export type Controls = Record<string, number>;
-export const FIRST_CONTROL: Partial<Record<Part['kind'], number>> = { button: 0, pot: 0.5, sonar: 20, dht: 24 };
+export const FIRST_CONTROL: Partial<Record<Part['kind'], number>> = { button: 0, pot: 0.5, sonar: 20, dht: 24, line: 0 };
 /** El DHT11 mide también la humedad, en %: va aparte, con esta clave. */
 export const humidityKey = (id: string) => `${id}/humedad`;
 export const humidityOf = (controls: Controls, id: string) => controls[humidityKey(id)] ?? 60;
@@ -62,11 +64,16 @@ export type LedIssueCode =
 /** De las demás piezas: se explican igual en todas las lecciones. */
 export type PartIssueCode =
   | 'button-short' | 'pot-short' | 'over-voltage' | 'power-reversed' | 'no-power' | 'no-signal'
-  | 'part-wrong-pin' | 'button-no-ground' | 'sonar-swapped' | 'weak-echo' | 'buzzer-reversed';
+  | 'part-wrong-pin' | 'button-no-ground' | 'sonar-swapped' | 'lines-swapped' | 'weak-echo' | 'buzzer-reversed';
 export type IssueCode = LedIssueCode | PartIssueCode;
-export type Issue = { code: IssueCode; part?: string; pin?: string; expectedPin?: string; /** De un sensor o del controlador, qué pata. */ leg?: 'TRIG' | 'ECHO' | 'DATA' | MotorLeg };
+export type Issue = { code: IssueCode; part?: string; pin?: string; expectedPin?: string; /** De un sensor o del controlador, qué pata. */ leg?: 'TRIG' | 'ECHO' | 'DATA' | MotorLeg; /** De dos sensores de línea, cuál. */ side?: Side };
 /** En qué pin espera el programa a cada pieza. */
-export type Uses = { led?: string; /** Varios LED, cada color en su pin. */ lights?: Partial<Record<LedColor, string>>; button?: string; pot?: string; servo?: string; buzzer?: string; trig?: string; echo?: string; /** DATA de un DHT11. */ data?: string; motors?: Record<MotorLeg, string> };
+export type Uses = { led?: string; /** Varios LED, cada color en su pin. */ lights?: Partial<Record<LedColor, string>>; button?: string; pot?: string; servo?: string; buzzer?: string; trig?: string; echo?: string; /** DATA de un DHT11. */ data?: string; motors?: Record<MotorLeg, string>; /** DO de cada sensor de línea del carro. */ lines?: Record<Side, string> };
+/** El lado del carro. */
+export type Side = 'left' | 'right';
+const columnOf = (p: Point) => Number(/\d+$/.exec(p)?.[0] ?? 0);
+/** Los sensores de línea: el que está más a la izquierda en el protoboard va en el lado izquierdo del carro. */
+export const lineSensors = (parts: Part[]) => parts.filter((p): p is LineSensor => p.kind === 'line').sort((a, b) => columnOf(a.at) - columnOf(b.at));
 
 /** Camino que enciende un LED: desde `source` hasta GND. `ohms` es la resistencia que tiene siempre, aunque se gire una perilla. */
 export type LedPath = {
@@ -181,7 +188,7 @@ export function terminals(p: Part): Point[] {
     case 'resistor': return [p.a, p.b];
     case 'button': return ['e', 'f'].flatMap((row) => [beside(p.at, 0, row), beside(p.at, 2, row)]);
     case 'pot': case 'servo': return [0, 1, 2].map((n) => beside(p.at, n));
-    case 'sonar': case 'dht': return [0, 1, 2, 3].map((n) => beside(p.at, n));
+    case 'sonar': case 'dht': case 'line': return [0, 1, 2, 3].map((n) => beside(p.at, n));
     case 'buzzer': return [p.at, beside(p.at, 3)];
     case 'driver': return DRIVER_LEGS.map((leg) => `l298n.${leg}`);
   }
@@ -279,8 +286,8 @@ function fixedVolts(nets: Nets, board: BoardId, p: Point): number | null {
   return Object.entries(BOARDS[board].supplies).find(([pin]) => nets.same(p, `${board}.${pin}`))?.[1] ?? null;
 }
 /** Lleva su propia electrónica: necesita corriente y GND para funcionar. */
-export type Module = Sonar | Servo | Dht;
-export const isModule = (p: Part): p is Module => p.kind === 'sonar' || p.kind === 'servo' || p.kind === 'dht';
+export type Module = Sonar | Servo | Dht | LineSensor;
+export const isModule = (p: Part): p is Module => p.kind === 'sonar' || p.kind === 'servo' || p.kind === 'dht' || p.kind === 'line';
 /** `least`: con cuántos voltios funciona. */
 function supplyOf(p: Module) {
   const t = terminals(p);
@@ -288,6 +295,7 @@ function supplyOf(p: Module) {
     case 'sonar': return { plus: t[0], minus: t[3], signals: [t[1], t[2]], least: 5 };
     case 'servo': return { plus: t[1], minus: t[0], signals: [t[2]], least: 5 };
     case 'dht': return { plus: t[0], minus: t[3], signals: [t[1]], least: 3 };
+    case 'line': return { plus: t[0], minus: t[1], signals: [t[2]], least: 3 };
   }
 }
 /** ¿Tiene GND y el voltaje que necesita? */
@@ -295,9 +303,9 @@ export function isPowered(c: Circuit, p: Module, board: BoardId, nets = new Nets
   const { plus, minus, least } = supplyOf(p);
   return (fixedVolts(nets, board, plus) ?? 0) >= least && fixedVolts(nets, board, minus) === 0;
 }
-/** Con qué responde un sensor alimentado a 5 V: el HC-SR04 por ECHO y el DHT11 por DATA. */
+/** Con qué responde un sensor alimentado a 5 V: el HC-SR04 por ECHO, el DHT11 por DATA y el de línea por DO. */
 export const ECHO: Pick<Drive, 'volts' | 'ohms'> = { volts: 5, ohms: 50 };
-const ANSWERS: Partial<Record<Part['kind'], number>> = { sonar: 2, dht: 1 };
+const ANSWERS: Partial<Record<Part['kind'], number>> = { sonar: 2, dht: 1, line: 2 };
 
 /** Lo que está mal en botones, perillas, sensores y servos. */
 function partIssues(c: Circuit, board: BoardId, nets: Nets, closed: Nets): Issue[] {
@@ -412,6 +420,16 @@ function placement(c: Circuit, uses: Uses, board: BoardId, nets: Nets, paths: Le
     if (p.kind === 'servo' && uses.servo) return isPowered(c, p, board, nets) && wired(t[2]) ? wrong(p.id, t[2], uses.servo) : null;
     return null;
   };
+  /** Los del carro van en pareja: cada lado, en su pin. */
+  const lineProblems = (floor: LineSensor[], pins: Record<Side, string>): Issue[] => {
+    const [left, right] = floor.map((p) => terminals(p)[2]);
+    if (left && right && on(left, pins.right) && on(right, pins.left)) return [{ code: 'lines-swapped', part: floor[0].id, pin: pins.right, expectedPin: pins.left }];
+    return floor.slice(0, 2).flatMap((p, i) => {
+      const side: Side = i || (floor.length < 2 && on(left, pins.right)) ? 'right' : 'left';
+      const t = terminals(p);
+      return isPowered(c, p, board, nets) && wired(t[2]) ? wrong(p.id, t[2], pins[side]).map((x) => ({ ...x, side })) : [];
+    });
+  };
   const lit = uses.led && paths.find((p) => p.source === `${board}.${uses.led}`);
   if (lit) used.led = lit.led;
   const lights: Analysis['lights'] = {};
@@ -427,7 +445,9 @@ function placement(c: Circuit, uses: Uses, board: BoardId, nets: Nets, paths: Le
     const good = all.find((p) => p.wrong?.length === 0);
     if (good) used[kind] = good.id; else issues.push(...all.flatMap((p) => p.wrong ?? []));
   }
-  const complete = (['led', 'button', 'pot', 'servo', 'buzzer'] as const).every((k) => !uses[k] || used[k]) && (!uses.trig || !!used.sonar) && (!uses.data || !!used.dht) && (!uses.motors || !!used.driver) && wanted.every(([color]) => lights[color]);
+  const floor = lineSensors(c.parts);
+  if (uses.lines) issues.push(...lineProblems(floor, uses.lines));
+  const complete = (!uses.lines || (floor.length >= 2 && floor.every((p) => isPowered(c, p, board, nets) && wired(terminals(p)[2])) && !lineProblems(floor, uses.lines).length)) && (['led', 'button', 'pot', 'servo', 'buzzer'] as const).every((k) => !uses[k] || used[k]) && (!uses.trig || !!used.sonar) && (!uses.data || !!used.dht) && (!uses.motors || !!used.driver) && wanted.every(([color]) => lights[color]);
   return { issues, used, lights, complete };
 }
 

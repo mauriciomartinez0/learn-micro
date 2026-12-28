@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, CircleGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, SphereGeometry, Vector3 } from 'three';
-import { BEAM, BOX, CAR, SQUARE, type CarPose, type Track, type TrackPoint } from '@learn-micro/core-circuit';
+import { BEAM, BOX, CAR, LINE, SQUARE, type CarPose, type Track, type TrackPoint } from '@learn-micro/core-circuit';
 import { box, cover, lambert, noRay, place, Prints, roundRect, slab, solid, TEXT, TITLE, tube, type Board } from '../space/models';
+import { lineArt } from './TrackFlat';
 
 /** Unidades de la escena por centímetro. La pista mide así lo mismo que el tapete, y sirven la misma cámara y las mismas luces. */
 export const CM = 4;
@@ -9,7 +10,7 @@ export const FLOOR = 4;
 const INK = '#10201c';
 const over = (p: TrackPoint, y: number) => new Vector3(p.x * CM, y, p.y * CM);
 
-export const buildTrack = ({ w, h, start, end }: Track) => (prints: Prints): Board => {
+export const buildTrack = ({ w, h, start, end, line }: Track) => (prints: Prints): Board => {
   const [W, H] = [w * CM, h * CM];
   const face = prints.make(w, h, 14, (c) => {
     c.fillStyle = '#f7f5ef'; c.fillRect(0, 0, w, h);
@@ -27,6 +28,13 @@ export const buildTrack = ({ w, h, start, end }: Track) => (prints: Prints): Boa
     c.restore();
     c.fillStyle = INK; c.font = `700 6px ${TITLE}`;
     c.fillText('Salida', start.x, start.y + CAR.l / 2 + 7);
+    if (line) {
+      const { path, stripe, name } = lineArt(line);
+      c.setLineDash([]); c.lineJoin = 'round'; c.strokeStyle = INK;
+      c.lineWidth = LINE.width; c.stroke(new Path2D(path));
+      c.lineWidth = LINE.depth; c.stroke(new Path2D(stripe));
+      c.fillText('Meta', name.x, name.y);
+    }
     if (!end) return;
     const cell = SQUARE / 5;
     c.fillStyle = '#fff'; c.fillRect(end.x - SQUARE / 2, end.y - SQUARE / 2, SQUARE, SQUARE);
@@ -92,8 +100,8 @@ export function buildTrail(points: TrackPoint[]) {
   return noRay(new Mesh(g, new MeshBasicMaterial({ color: '#2f86d6', side: DoubleSide })));
 }
 
-/** El carro: chasis, dos ruedas con motor, una rueda loca, la batería, el controlador y el Uno. Mira hacia arriba de la pista. `sensor`: lleva el HC-SR04 delante. */
-export function buildCar(sensor: boolean) {
+/** El carro: chasis, dos ruedas con motor, una rueda loca, la batería, el controlador y el Uno. Mira hacia arriba de la pista. Con cajas lleva el HC-SR04 delante; con línea, sus dos sensores bajo la punta. */
+export function buildCar({ boxes, line }: Track) {
   const g = new Group();
   const wheel = CAR.wheel * CM;
   const gauge = CAR.axle * CM * 0.5;
@@ -115,11 +123,19 @@ export function buildCar(sensor: boolean) {
     ...[-1, 1].map((s) => box(s * 12 - 3.5, -42, 7, 4, deck - 5, 6, lambert('#fff'))),
   );
   const beam = buildBeam();
-  if (sensor) {
+  // Cada uno alumbra en rojo mientras ve negro.
+  const [red, dim] = [new MeshBasicMaterial({ color: '#ff3b2f' }), lambert('#e7ecee')];
+  const eyes = !line ? [] : [-1, 1].map((side) => {
+    const lamp = tube(side * LINE.eye * CM, -LINE.ahead * CM, 3.4, deck + 7, 2.4, '#e7ecee', 20);
+    g.add(box(side * LINE.eye * CM - 6.5, -43, 13, 13, deck + 4, 3, lambert('#24387a')), box(side * LINE.eye * CM - 4, -43, 8, 9, 4, deck - 4, lambert('#0c1012')), lamp);
+    return lamp;
+  });
+  if (boxes) {
     const eye = (side: number) => { const m = solid(new CylinderGeometry(4.6, 4.6, 5, 24), lambert('#d5dbdd'), 0.2); m.rotation.x = Math.PI / 2; const dark = solid(new CylinderGeometry(3.2, 3.2, 0.6, 24), lambert('#2a3033'), 0); dark.rotation.x = Math.PI / 2; return [place(m, side * 6, deck + 11, -40), place(dark, side * 6, deck + 11, -42.7)]; };
     g.add(beam, box(-12, -38, 24, 2.4, deck + 4, 13, lambert('#1f5fa8')), ...eye(-1), ...eye(1));
   }
   g.userData.pose = (p: CarPose) => {
+    eyes.forEach((m, i) => { m.material = p.dark?.[i] ? red : dim; });
     if (p.gap !== null) beam.scale.setScalar(Math.max(0.1, p.gap));
     g.position.copy(over(p, FLOOR));
     g.rotation.y = (-p.angle * Math.PI) / 180;

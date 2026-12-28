@@ -9,12 +9,15 @@ export type Track = {
   end?: TrackPoint;
   /** El centro de cada caja. Con cajas, el carro lleva un sensor de distancia delante, y el estudiante las puede mover. */
   boxes?: TrackPoint[];
+  /** La línea negra, de la salida a la meta, con sus curvas ya en puntos (ver `bend`). Termina en una franja atravesada. */
+  line?: TrackPoint[];
 };
 /** `x` y `y` son el centro del carro, justo entre las dos ruedas. De cada rueda, primero la izquierda. */
 export type CarPose = Heading & {
   /** De -1, hacia atrás, a 1, hacia adelante. */ speed: [number, number]; /** Centímetros rodados. */ roll: [number, number];
   /** Centímetros libres delante del sensor. Nulo si no lleva. */ gap: number | null;
   /** Está tocando una caja o una pared. */ hit: boolean;
+  /** Si cada sensor de línea, el izquierdo y el derecho, tiene negro debajo. Nulo si no hay línea. */ dark: [boolean, boolean] | null;
 };
 /** Lado de cada cuadro de la pista. A toda fuerza, el carro lo recorre en un segundo. */
 export const SQUARE = 20;
@@ -98,4 +101,72 @@ export function moveBox(track: Track, i: number, to: TrackPoint, car: Heading): 
   return taken || (boxes[i].x === p.x && boxes[i].y === p.y) ? boxes : boxes.map((b, k) => (k === i ? p : b));
 }
 
-export const atStart = (track: Track): CarPose => ({ ...track.start, speed: [0, 0], roll: [0, 0], gap: gapAhead(track, track.start), hit: false });
+/** La línea y sus sensores: van bajo la punta del carro, a 2 cm del centro, así que la línea cabe entre los dos. */
+export const LINE = { width: 2, eye: 2, ahead: 9, stripe: 14, depth: 4, /** Más lejos que esto, el carro ya la perdió. */ lost: 8 };
+/** Cada cuántos grados se pone un punto en las curvas. */
+const FINE = 5;
+/** Une las esquinas con rectas y redondea cada una con ese radio. */
+export function bend(corners: TrackPoint[], radius: number): TrackPoint[] {
+  return corners.flatMap((p, i) => {
+    const [a, b] = [corners[i - 1], corners[i + 1]];
+    if (!a || !b) return [p];
+    const unit = (q: TrackPoint) => { const l = Math.hypot(q.x - p.x, q.y - p.y); return { x: (q.x - p.x) / l, y: (q.y - p.y) / l }; };
+    const [u, v] = [unit(a), unit(b)];
+    const half = Math.acos(clamp(u.x * v.x + u.y * v.y, -1, 1)) / 2;
+    // El centro del arco, sobre la mitad de la esquina.
+    const mid = unit({ x: p.x + u.x + v.x, y: p.y + u.y + v.y });
+    const c = { x: p.x + (mid.x * radius) / Math.sin(half), y: p.y + (mid.y * radius) / Math.sin(half) };
+    const cut = radius / Math.tan(half);
+    const from = Math.atan2(p.y + u.y * cut - c.y, p.x + u.x * cut - c.x);
+    const sweep = (Math.PI - 2 * half) * Math.sign(u.y * v.x - u.x * v.y);
+    const n = Math.ceil((Math.abs(sweep) * 180) / Math.PI / FINE);
+    return Array.from({ length: n + 1 }, (_, k) => { const t = from + (sweep * k) / n; return { x: c.x + radius * Math.cos(t), y: c.y + radius * Math.sin(t) }; });
+  });
+}
+/** La franja atravesada donde termina la línea: hacia dónde llega la línea y sus dos puntas. */
+export function stripeOf(line: TrackPoint[]) {
+  const [a, b] = line.slice(-2);
+  const l = Math.hypot(b.x - a.x, b.y - a.y);
+  const [dx, dy] = [(b.x - a.x) / l, (b.y - a.y) / l];
+  const side = LINE.stripe / 2;
+  return { dx, dy, ends: [{ x: b.x + dy * side, y: b.y - dx * side }, { x: b.x - dy * side, y: b.y + dx * side }] as const };
+}
+/** Lo que hay en un punto del carro, contado desde su centro. */
+const onCar = (car: Heading, side: number, ahead: number): TrackPoint => {
+  const [s, c] = [Math.sin(rad(car.angle)), Math.cos(rad(car.angle))];
+  return { x: car.x + s * ahead + c * side, y: car.y - c * ahead + s * side };
+};
+/** El punto de la línea más cercano: a cuántos centímetros está y qué parte de la línea queda atrás, de 0 a 1. */
+export function nearLine(line: TrackPoint[], p: TrackPoint) {
+  let best = { off: Infinity, along: 0 };
+  let done = 0;
+  for (let i = 1; i < line.length; i++) {
+    const [a, b] = [line[i - 1], line[i]];
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const l = Math.hypot(dx, dy);
+    const t = clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / (l * l), 0, 1);
+    const off = Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+    if (off < best.off) best = { off, along: done + t * l };
+    done += l;
+  }
+  return { off: best.off, along: best.along / done };
+}
+/** Lo que ve cada sensor de línea. */
+export function darkBelow(track: Track, car: Heading): [boolean, boolean] | null {
+  const { line } = track;
+  if (!line) return null;
+  const { dx, dy } = stripeOf(line);
+  const end = line[line.length - 1];
+  const see = (side: number) => {
+    const p = onCar(car, side * LINE.eye, LINE.ahead);
+    const [x, y] = [p.x - end.x, p.y - end.y];
+    return nearLine(line, p).off <= LINE.width / 2 || (Math.abs(x * dx + y * dy) <= LINE.depth / 2 && Math.abs(y * dx - x * dy) <= LINE.stripe / 2);
+  };
+  return [see(-1), see(1)];
+}
+/** Por dónde de la línea va la punta del carro. */
+export const onLine = (track: Track, car: Heading) => (track.line ? nearLine(track.line, onCar(car, 0, LINE.ahead)) : null);
+
+/** Lo que miden los sensores del carro ahí. */
+export const sense = (track: Track, car: Heading): Pick<CarPose, 'gap' | 'dark'> => ({ gap: gapAhead(track, car), dark: darkBelow(track, car) });
+export const atStart = (track: Track): CarPose => ({ ...track.start, speed: [0, 0], roll: [0, 0], hit: false, ...sense(track, track.start) });

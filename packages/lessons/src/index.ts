@@ -148,6 +148,7 @@ export { robot01 } from './robot-01/lesson.ts';
 export { robot02 } from './robot-02/lesson.ts';
 export { robot03 } from './robot-03/lesson.ts';
 export { robot04 } from './robot-04/lesson.ts';
+export { robot05 } from './robot-05/lesson.ts';
 export { floatingHelp } from './parts-help.ts';
 export { goalText, observe, reached, UNSEEN, watch, type Goal, type Now, type Seen } from './goal.ts';
 export { ROUTES, type Route } from './routes.ts';

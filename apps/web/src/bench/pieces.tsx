@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { isGround, ledColor, Nets, parsePin, supplyVolts, terminals, type BoardId, type Button, type Buzzer, type Dht, type Part, type Point, type Pot, type Servo, type Sonar } from '@learn-micro/core-circuit';
+import { isGround, ledColor, Nets, parsePin, supplyVolts, terminals, type BoardId, type Button, type Buzzer, type Dht, type LineSensor, type Part, type Point, type Pot, type Servo, type Sonar } from '@learn-micro/core-circuit';
 import { ButtonArt, DriverArt, Esp32BoardArt, PicoArt, ProtoArt, UnoArt } from '../art/art';
 import { LED_ART } from '../art/led';
 import type { Bench, BenchWire, XY } from '../lib/progress';
@@ -186,6 +186,29 @@ function DhtView({ part, now }: { part: Dht; now: Now }) {
     </g>
   );
 }
+/** El sensor de línea, de frente: arriba, el ojo que alumbra y el que recibe la luz, y el tornillo que lo ajusta. */
+const LINE_ART = { w: 66, h: 84, gap: 22 };
+function LineView({ part, now }: { part: LineSensor; now: Now }) {
+  const l = legs(part);
+  const x = (l[0].x + l[3].x) / 2;
+  const left = x - LINE_ART.w / 2;
+  const top = l[0].y - LINE_ART.gap - LINE_ART.h;
+  const dark = now.value > 0;
+  return (
+    <g>
+      {l.map((s) => <rect key={s.id} x={s.x - 2.8} y={s.y - LINE_ART.gap - 2} width={5.6} height={LINE_ART.gap + 3} fill="#aeb8bb" />)}
+      <rect x={left} y={top + 5} width={LINE_ART.w} height={LINE_ART.h} rx={4} fill="#101a38" />
+      <rect x={left} y={top} width={LINE_ART.w} height={LINE_ART.h} rx={4} fill="#24387a" />
+      <rect x={left + 5} y={top + 5} width={32} height={17} rx={3} fill="#0c1012" />
+      <circle cx={left + 13} cy={top + 13.5} r={5.4} fill="#9fb4ff" /><circle cx={left + 29} cy={top + 13.5} r={5.4} fill="#3a4347" />
+      <rect x={left + 42} y={top + 6} width={13} height={13} rx={1.5} fill="#3ba0db" /><path d={`M${left + 45} ${top + 12.5}h7m-3.500 -3.500v7`} stroke="#fff" strokeWidth={2} />
+      <rect x={left + 58} y={top + 9} width={5} height={7} rx={1} fill={now.running && !dark ? '#7bf08a' : '#3f6b4a'} />
+      <text x={x} y={top + 33} textAnchor="middle" className="line-side">{now.side ?? 'TCRT5000'}</text>
+      <g className="sonar-label">{['VCC', 'GND', 'DO', 'AO'].map((n, i) => <text key={n} transform={`translate(${l[i].x + 2.6} ${top + LINE_ART.h - 3}) rotate(-90)`}>{n}</text>)}</g>
+      {now !== STILL && <Chip x={x} y={top + 48} text={dark ? 'negro' : 'blanco'} />}
+    </g>
+  );
+}
 /** El zumbador, de pie sobre sus patas. Las medidas también las usa la vista 3D. */
 const BUZZER = { r: 30, gap: 42 };
 const WAVES = [0, 1].map((n) => { const r = BUZZER.r + 8 + n * 9; const [x, y] = [r * Math.cos(0.6), r * Math.sin(0.6)]; return `M${x} ${-y}A${r} ${r} 0 0 1 ${x} ${y}M${-x} ${-y}A${r} ${r} 0 0 0 ${-x} ${y}`; });
@@ -259,8 +282,8 @@ const DriverView = ({ wheels = [0, 0] }: { wheels?: [number, number] }) => (
   </g>
 );
 
-/** Cómo está una pieza ahora: brillo del LED, botón pulsado, perilla, distancia, temperatura, ángulo, zumbador sonando o ruedas girando. */
-export type Now = { value: number; running: boolean; /** De un DHT11. */ humidity?: number; /** Del controlador: fuerza de cada rueda. */ wheels?: [number, number] };
+/** Cómo está una pieza ahora: brillo del LED, botón pulsado, perilla, distancia, temperatura, ángulo, lo que ve un sensor de línea (1 negro), zumbador sonando o ruedas girando. */
+export type Now = { value: number; running: boolean; /** De un DHT11. */ humidity?: number; /** De un sensor de línea: en qué lado del carro va. */ side?: string; /** Del controlador: fuerza de cada rueda. */ wheels?: [number, number] };
 const STILL: Now = { value: 0, running: false };
 export function PartView({ part, now = STILL }: { part: Part; now?: Now }) {
   switch (part.kind) {
@@ -271,6 +294,7 @@ export function PartView({ part, now = STILL }: { part: Part; now?: Now }) {
     case 'sonar': return <SonarView part={part} cm={now === STILL ? undefined : now.value} />;
     case 'servo': return <ServoView part={part} angle={now.value} busy={now.running} />;
     case 'dht': return <DhtView part={part} now={now} />;
+    case 'line': return <LineView part={part} now={now} />;
     case 'buzzer': return <BuzzerView part={part} on={now.value > 0} />;
     case 'driver': return <DriverView wheels={now.wheels} />;
   }
@@ -284,6 +308,7 @@ export function partBox(part: Part) {
   if (part.kind === 'pot') { const c = knobAt(part); return { x: c.x - 27, y: c.y - 27, w: 54, h: a.y - c.y + 33 }; }
   if (part.kind === 'sonar') return { x: a.x + 1.5 * PITCH - SONAR.w / 2, y: a.y - SONAR.gap - SONAR.h, w: SONAR.w, h: SONAR.gap + SONAR.h + 5 };
   if (part.kind === 'dht') return { x: a.x + 1.5 * PITCH - DHT.w / 2, y: a.y - DHT.gap - DHT.h, w: DHT.w, h: DHT.gap + DHT.h + 5 };
+  if (part.kind === 'line') return { x: a.x + 1.5 * PITCH - LINE_ART.w / 2, y: a.y - LINE_ART.gap - LINE_ART.h, w: LINE_ART.w, h: LINE_ART.gap + LINE_ART.h + 5 };
   if (part.kind === 'buzzer') return { x: a.x + 1.5 * PITCH - BUZZER.r - 3, y: a.y - BUZZER.gap - BUZZER.r - 3, w: 2 * BUZZER.r + 6, h: BUZZER.gap + BUZZER.r + 8 };
   if (part.kind === 'servo') return { x: part.x - 62, y: part.y - 101, w: 124, h: 159 };
   const x = Math.min(a.x, b.x);
@@ -295,6 +320,9 @@ export function partBox(part: Part) {
 
 /** Caja del enchufe del servo, que va aparte de su cuerpo. */
 export const plugBox = (part: Servo) => { const [a] = legs(part); return { x: a.x - 7, y: a.y - 9, w: 2 * PITCH + 14, h: 18 }; };
+
+/** De pie sobre sus patas: tapa lo que tiene detrás. */
+export const stands = (p: Part) => p.kind === 'sonar' || p.kind === 'dht' || p.kind === 'line';
 
 const SIGNALS = ['--cable-senal-1', '--cable-senal-2', '--cable-senal-3', '--cable-senal-4', '--cable-senal-5'];
 type Role = 'gnd' | 'vcc' | 'signal';
@@ -310,7 +338,7 @@ type Dressed = BenchWire & { role?: Role; /** Su agujero está justo debajo de u
  */
 export function dressed(bench: Bench): Dressed[] {
   const nets = new Nets(bench);
-  const sensors = bench.parts.filter((p) => p.kind === 'sonar' || p.kind === 'dht').map(partBox);
+  const sensors = bench.parts.filter(stands).map(partBox);
   const under = (p: Point) => { const { x, y } = spot(p); return !parsePin(p) && sensors.some((s) => x >= s.x && x <= s.x + s.w && y > s.y); };
   const joined = (p: Point, is: (q: Point) => boolean) => [...nets.points].some((q) => is(q) && nets.same(p, q));
   const car = bench.parts.some((p) => p.kind === 'driver');

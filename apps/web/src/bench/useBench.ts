@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { FIRST_CONTROL, humidityOf, isGiven, terminals, type BoardId, type Controls, type Part, type Point } from '@learn-micro/core-circuit';
+import { FIRST_CONTROL, humidityOf, isGiven, lineSensors, terminals, type BoardId, type CarPose, type Controls, type Part, type Point } from '@learn-micro/core-circuit';
 import { MAX_BENDS, type Bench, type BenchWire, type XY } from '../lib/progress';
-import { HOLES, firstLeg, fitsResistor, movePart, nearest, neighbor, nudge, onMat, place, SINGLE, spot, spotsOf, toolKind, turnAt, turned, type Loose, type Pose, type Tool } from './points';
+import { HOLES, firstLeg, fitsResistor, LIMIT, movePart, nearest, neighbor, nudge, onMat, place, spot, spotsOf, toolKind, turnAt, turned, type Loose, type Pose, type Tool } from './points';
 import { dressed, segmentAt, snapBend, tidyBends, wirePoints, wireRole } from './pieces';
 
 export type Drag =
@@ -40,8 +40,8 @@ export type BenchProps = {
   sounding: string[];
   /** Fuerza de cada rueda del carro, de -1 a 1. */
   wheels: [number, number];
-  /** Centímetros libres delante del carro, si lleva el sensor. Entonces la distancia no se cambia con la mano. */
-  gap: number | null;
+  /** El carro, en las lecciones con pista: sus sensores miden ahí, y no se cambian con la mano. */
+  car: Pick<CarPose, 'gap' | 'dark'> | null;
 };
 /** Partes de una pieza que hacen algo distinto: la perilla del potenciómetro y el cuerpo del servo. */
 export type Zone = 'perilla' | 'cuerpo' | 'enchufe';
@@ -59,6 +59,7 @@ const HOLD: Record<Loose['kind'], string> = {
   sonar: 'Toca el agujero donde va VCC, la primera pata',
   servo: 'Toca el agujero donde va GND, el cable café del servo',
   dht: 'Toca el agujero donde va VCC, la primera pata',
+  line: 'Toca el agujero donde va VCC, la primera pata',
   buzzer: 'Toca el agujero donde va la pata larga (+)',
 };
 const CHOSEN: Record<Loose['kind'], string> = {
@@ -69,6 +70,7 @@ const CHOSEN: Record<Loose['kind'], string> = {
   sonar: 'Cambia la distancia del objeto, o arrastra el sensor para moverlo',
   servo: 'Arrastra el cuerpo o el enchufe para moverlos',
   dht: 'Cambia la temperatura y la humedad, o arrastra el sensor para moverlo',
+  line: 'Cambia el piso que tiene debajo, o arrastra el sensor para moverlo',
   buzzer: 'Arrastra el zumbador para moverlo',
 };
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -79,7 +81,7 @@ const usedPoints = (b: Bench, except?: string) => new Set([
 ]);
 
 /** Armar el circuito: poner, mover, cablear, doblar y quitar. Lo comparten las vistas 2D y 3D. */
-export function useBench({ board, start, pose, bench, onChange, onUndo, tool, setTool, carrying, setCarrying, running, controls, setControl, angles, sounding, wheels, gap }: BenchProps) {
+export function useBench({ board, start, pose, bench, onChange, onUndo, tool, setTool, carrying, setCarrying, running, controls, setControl, angles, sounding, wheels, car }: BenchProps) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const [wireFrom, setWireFrom] = useState<Point | null>(null);
   const [hover, setHover] = useState<XY | null>(null);
@@ -94,7 +96,11 @@ export function useBench({ board, start, pose, bench, onChange, onUndo, tool, se
   const wires = useMemo(() => dressed(bench), [bench]);
 
   const say = (m: string) => setMessage(m);
-  const value = (p: Part) => (p.kind === 'buzzer' ? Number(sounding.includes(p.id)) : p.kind === 'sonar' && gap !== null ? Math.round(gap) : controls[p.id] ?? FIRST_CONTROL[p.kind] ?? 0);
+  const gap = car?.gap ?? null;
+  /** De un sensor de línea del carro: 0 si va en el lado izquierdo, 1 en el derecho. */
+  const sideOfCar = (p: Part) => (car?.dark && p.kind === 'line' ? lineSensors(bench.parts).findIndex((q) => q.id === p.id) : -1);
+  const side = (p: Part) => (['Izquierdo', 'Derecho'] as const)[sideOfCar(p)];
+  const value = (p: Part) => (p.kind === 'buzzer' ? Number(sounding.includes(p.id)) : p.kind === 'sonar' && gap !== null ? Math.round(gap) : side(p) ? Number(car!.dark![sideOfCar(p)]) : controls[p.id] ?? FIRST_CONTROL[p.kind] ?? 0);
   /** La otra medida de un DHT11. */
   const humidity = (p: Part) => humidityOf(controls, p.id);
   useEffect(() => {
@@ -119,7 +125,8 @@ export function useBench({ board, start, pose, bench, onChange, onUndo, tool, se
   const putPart = (p: Part | null): boolean => {
     if (!p) { say('Las piezas van en los agujeros del protoboard.'); return false; }
     if (!free(p)) { say('Ese agujero ya está ocupado.'); return false; }
-    if (SINGLE[p.kind] && bench.parts.some((q) => q.kind === p.kind)) { say(`Solo cabe un ${SINGLE[p.kind]}.`); return false; }
+    const limit = LIMIT[p.kind];
+    if (limit && bench.parts.filter((q) => q.kind === p.kind).length >= limit.most) { say(limit.text); return false; }
     const id = `${p.kind}-${uid()}`;
     // Dos servos no van uno encima del otro.
     const crowd = bench.parts.filter((q) => q.kind === 'servo').length;
@@ -337,13 +344,14 @@ export function useBench({ board, start, pose, bench, onChange, onUndo, tool, se
         : wireFrom ? 'Toca el otro extremo del cable'
           : selWire ? 'Arrastra el cable para doblarlo, o un extremo para cambiarlo de sitio'
           : sel?.kind === 'sonar' && gap !== null ? 'Mide lo que el carro tiene delante en la pista. Arrástralo para moverlo'
+          : sel && side(sel) ? `Mira el piso bajo el lado ${side(sel).toLowerCase()} del carro. Arrástralo para moverlo`
           : sel && !isGiven(sel) ? CHOSEN[sel.kind]
           : bench.parts.every(isGiven) && !bench.wires.length ? (bench.parts.length ? 'Para un cable, arrastra de un pin del Uno a uno del controlador' : 'Toca una pieza del cajón, o arrástrala hasta aquí')
             : bench.parts.length >= 2 && !bench.wires.length ? 'Para un cable, arrastra de un punto a otro' : '');
   const cursorText = keys ? `${spot(cursor).name}, ${used.has(cursor) ? 'ocupado' : 'libre'}` : '';
   return {
     board, bench, wires, tool, carrying, drag, wireFrom, selected, cursor, keys, ghost, pending, moving, sel, selWire, hint, cursorText, surface,
-    running, value, humidity, wheels, gap, setControl, angle: (id: string) => angles[id] ?? 0, livePart,
+    running, value, humidity, side, wheels, gap, tracked: !!car, setControl, angle: (id: string) => angles[id] ?? 0, livePart,
     setHover, setKeys, cancel, deselect: () => setSelected(null),
     free, press, dragTo, release, key, live, remove, rotate, straighten: (id: string) => setWire(id, { bends: undefined }),
   };
