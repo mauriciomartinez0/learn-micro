@@ -174,6 +174,12 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 
 **Falta para desplegar el compilador:** decidir dónde. El proxy que se ponga delante debe mantener abiertas las conexiones (`keepAlive`, como en `apps/web/vite.config.ts`): si no, con el equipo cargado falla parte de las peticiones. Necesita un sitio con Docker donde el proxy y los dos compiladores compartan una carpeta (los sockets); el del ESP32 pide 1,5 GB de memoria y 3 procesadores para ir a este ritmo.
 
+**Costo de publicar los compiladores en Railway (calculado el 2026-12-28; sin activar):**
+- Tarifas: memoria US$10 por GB al mes, procesador US$20 por núcleo al mes, tráfico de salida US$0,05 por GB (docs.railway.com/pricing/plans). El plan Hobby cuesta US$5 e incluye US$5 de uso.
+- Medido aquí: el del Uno usa 0,07 a 0,15 GB en reposo y 0,3 s de procesador por programa; el del ESP32, 0,09 a 0,21 GB, 6,2 s por programa y picos de 0,73 GB al arrancar.
+- Siempre encendidos: entre US$1,6 y US$3,7 al mes de memoria, más unos US$0,05 por cada 1.000 programas del ESP32. Dormidos cuando nadie los usa: menos de US$1, pero el primero espera a que arranquen (el del ESP32 tardó 29 s aquí con 3 procesadores).
+- En Railway no hay carpeta compartida entre servicios ni `--network none`: habría que hablarles por la red privada, y no ponerles ninguna variable secreta.
+
 **Limitaciones a propósito:** están las ocho lecciones del Uno, las seis del ESP32, las seis de la Pico y las cinco de Robótica. En la Pico no se probó guardar archivos, `machine.Timer` ni el segundo núcleo.
 
 **Repositorio:** github.com/mauriciomartinez0/learn-micro (ramas `main` y `fase-2`; esta última tiene lo más reciente). **GitHub lo muestra como público** (visto el 2026-12-25), aunque aquí constaba como privado: el usuario debe decidir.

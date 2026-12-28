@@ -16,7 +16,7 @@
 - **Funciona sin internet** después de la primera visita, y se puede instalar como una aplicación.
 - **Teclado, celular y modo oscuro.**
 
-| Un LED, en 3D | El carro que sigue la línea |
+| Tu primer LED, en 3D | El carro que sigue la línea |
 |---|---|
 | ![Circuito de un LED en 3D, encendido](docs/img/led-3d.png) | ![El carro sigue la línea negra hasta la meta](docs/img/carro.gif) |
 
@@ -28,7 +28,27 @@
 | ESP32 | El programa ya compilado, desde la memoria de arranque del chip | [esp32sim](docs/adr/0003-motor-esp32.md), en WebAssembly |
 | Raspberry Pi Pico | MicroPython oficial, sin cambios | [rp2040js](https://github.com/wokwi/rp2040js) |
 
-Cada placa corre en un hilo aparte para no trabar la página. La electricidad se revisa con reglas sobre las conexiones, no con un simulador de voltajes: por eso solo muestra números cuando puede calcularlos bien.
+```mermaid
+flowchart LR
+  subgraph N [Navegador]
+    P[Página y lecciones] --> R[Reglas eléctricas]
+    P <--> M[Placa simulada, en su propio hilo]
+    M <--> C[Piezas, sensores y carro]
+    P --> G[(Progreso y copia sin internet)]
+  end
+  P -. solo si cambias el código de Arduino o ESP32 .-> S[Compilador, aparte y sin red]
+  S -.-> M
+```
+
+### Decisiones
+
+- **Reglas en vez de voltajes.** La electricidad se revisa con reglas sobre las conexiones. Así el aviso dice qué cable cambiar, y solo se muestran números cuando se pueden calcular bien.
+- **Programas ya compilados.** Los de cada lección viajan con la página: una clase puede trabajar aunque el compilador o el internet fallen.
+- **Código ajeno, encerrado.** El compilador corre sin red, sin permisos, sin escribir en el disco y con límites de tiempo y memoria. Si toda una clase pide el mismo programa, lo compila una sola vez.
+- **Sin cuentas.** El progreso se queda en el navegador de cada estudiante, y no se piden datos personales.
+- **Lo pesado, solo si se usa.** La primera visita guarda cerca de 1 MB. El ESP32, que pesa el triple, se guarda al abrir una de sus lecciones.
+
+### Carpetas
 
 ```
 apps/web               La página (React, TypeScript, Vite, three.js)
@@ -62,7 +82,7 @@ npm test           # Reglas eléctricas, placas, lecciones y componentes
 npm run test:e2e   # Recorridos en Chrome; antes, arrancar los dos compiladores
 ```
 
-Cada lección tiene pruebas que arman su circuito y corren su programa, también con los errores más comunes.
+Son 161 pruebas de reglas, placas y lecciones, y 122 recorridos en Chrome. Cada lección se arma y se ejecuta como lo haría un estudiante, también con los errores más comunes: cables cruzados, piezas al revés o una tierra que falta.
 
 ## Límites
 
