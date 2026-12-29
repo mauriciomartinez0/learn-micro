@@ -58,7 +58,7 @@ test('tras la primera visita, todo menos el ESP32 funciona sin red', async (t) =
 
 test('el ESP32 queda guardado al abrir una de sus lecciones', async (t) => {
   t.after(() => answerWith(null));
-  const { page, button, waitText } = await open(t, '');
+  const { page, button, waitText, errors } = await open(t, '');
   await ready(page);
   await seed(page, LESSONS);
   const [before] = Object.values(await caches(page));
@@ -69,6 +69,8 @@ test('el ESP32 queda guardado al abrir una de sus lecciones', async (t) => {
   await go(page, 'esp32-02');
   await button('Ejecutar');
   await waitText('LED encendido', 20_000);
+  // Lo único que no llega es el aviso que despierta al compilador.
+  assert.ok(errors.splice(0).every((e) => /ERR_EMPTY_RESPONSE/.test(e)));
 });
 
 test('una versión nueva se ve al recargar, y al cerrar reemplaza a la guardada', async (t) => {

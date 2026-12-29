@@ -55,7 +55,7 @@ test('escritorio: de las rutas a la lección, armarla y terminarla sin servidor'
   await button('Comprobar');
   await waitText('¡Lección 02 completada!');
   await waitText('1 de 6 completadas');
-  assert.equal(requests.some((u) => u.includes('/api/')), false, 'no usa el compilador');
+  assert.deepEqual([...new Set(requests.filter((u) => u.includes('/api/')).map((u) => new URL(u).pathname))], ['/api/esp32/salud'], 'solo se despierta el compilador: no se usa');
   await page.reload({ waitUntil: 'networkidle0' });
   assert.equal(await done(), 4, 'el circuito se conserva al recargar');
   await waitText('1 de 6 completadas');

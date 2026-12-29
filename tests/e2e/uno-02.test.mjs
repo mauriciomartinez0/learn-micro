@@ -202,11 +202,11 @@ const BLINK = (body) => `void setup() {\n  pinMode(13, OUTPUT);\n  Serial.begin(
 
 test('editor: cambiar el código, compilarlo, ver errores y restaurar', async (t) => {
   const { page, shot, text, button, waitText } = await open(t, 1440, 900);
-  await seed(page, READY);
   const asked = [];
   page.on('request', (r) => { const { pathname } = new URL(r.url()); if (pathname.startsWith('/api/')) asked.push(pathname); });
+  await seed(page, READY);
   await type(page, BLINK('  digitalWrite(13, HIGH);\n  Serial.println("rapido")\n  delay(150);\n  digitalwrite(13, LOW);\n  delay(150);'));
-  assert.deepEqual(asked, ['/api/salud'], 'al empezar a cambiar el código, el compilador se despierta una sola vez');
+  assert.deepEqual(asked, ['/api/salud'], 'el compilador se despierta al abrir la lección, y no con cada tecla');
   await button('Ejecutar');
   await waitText('Hay 2 errores en el código', 15000);
   await waitText('Falta un punto y coma');

@@ -114,7 +114,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   }, [sim.fault]);
   // Se pide al abrir la lección, para que la primera ejecución no espere.
   useEffect(() => { ready?.().catch(() => {}); }, []);
-  useEffect(() => { if (code !== original) wake(lesson.board); }, [code]);
+  useEffect(() => { wake(lesson.board); }, [code]);
   // La guía desaparece cuando su paso queda hecho.
   useEffect(() => { if (guide !== null && steps[guide]) setGuide(null); }, [guide, steps]);
 

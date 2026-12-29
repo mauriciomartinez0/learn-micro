@@ -45,7 +45,7 @@ flowchart LR
 - **Reglas en vez de voltajes.** La electricidad se revisa con reglas sobre las conexiones. Así el aviso dice qué cable cambiar, y solo se muestran números cuando se pueden calcular bien.
 - **Programas ya compilados.** Los de cada lección viajan con la página: una clase puede trabajar aunque el compilador o el internet fallen.
 - **Código ajeno, encerrado.** El código de los estudiantes se compila en el servidor, pero nunca se ejecuta allí: corre en la placa simulada de su navegador. Cada compilador vive en su propio contenedor, sin claves ni dirección pública, con límites de tiempo, memoria y procesador. En local, además, no tiene red ni puede escribir en el disco. Si toda una clase pide el mismo programa, lo compila una sola vez.
-- **Pagar solo cuando se usa.** Los compiladores se duermen a los pocos minutos sin uso y despiertan cuando alguien empieza a cambiar el código. El núcleo de cada placa ya va compilado dentro de la imagen, así que arrancan en un segundo.
+- **Pagar solo cuando se usa.** Los compiladores se duermen a los pocos minutos sin uso y despiertan cuando alguien abre una lección. El núcleo de cada placa ya va compilado dentro de la imagen, para que no haya que esperarlo.
 - **Sin cuentas.** El progreso se queda en el navegador de cada estudiante, y no se piden datos personales.
 - **Lo pesado, solo si se usa.** La primera visita guarda cerca de 1 MB. El ESP32, que pesa el triple, se guarda al abrir una de sus lecciones.
 

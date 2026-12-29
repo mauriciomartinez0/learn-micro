@@ -1,6 +1,7 @@
 import { chmodSync, rmSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { gzipSync } from 'node:zlib';
+import { target } from './boards.ts';
 import { MAX_SOURCE } from './check.ts';
 import { Busy, compile, restore } from './compile.ts';
 
@@ -69,5 +70,10 @@ if (SOCKET) {
   server.listen(SOCKET, () => { chmodSync(SOCKET, 0o666); console.log(`compilador en ${SOCKET}`); });
 } else server.listen(PORT, () => console.log(`compilador en :${PORT}`));
 
-restore().then(() => { ready = true; console.log('listo'); }, (e) => { console.error(e); process.exit(1); });
+restore().then(() => {
+  ready = true;
+  console.log('listo');
+  // Recién despierto, leer el compilador del disco tarda más que compilar (en Railway, unos 14 s en el ESP32). Se hace ya, mientras el estudiante escribe.
+  compile(target.warmUp).then(() => console.log('caliente'), console.error);
+}, (e) => { console.error(e); process.exit(1); });
 for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => process.exit(0));

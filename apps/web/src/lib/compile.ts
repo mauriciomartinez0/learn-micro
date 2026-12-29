@@ -14,7 +14,7 @@ const WHERE: Partial<Record<BoardId, { url: string; read: (s: string) => Program
 const cache = new Map<string, Program>();
 
 const woken = new Map<BoardId, number>();
-/** En la página publicada, el compilador se duerme a los 5 minutos sin uso. Avisarle cuando el código empieza a cambiar evita la espera al ejecutar. */
+/** En la página publicada, el compilador se duerme a los 5 minutos sin uso. Avisarle al abrir la lección, y otra vez cuando cambia el código, evita la espera al ejecutar. */
 export function wake(board: BoardId) {
   const where = WHERE[board];
   if (!where || !navigator.onLine || Date.now() - (woken.get(board) ?? -Infinity) < 4 * 60_000) return;

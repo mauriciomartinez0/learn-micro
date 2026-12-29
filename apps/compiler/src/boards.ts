@@ -10,7 +10,7 @@ export type Target = {
   /** Consejo cuando piden otra librería. */
   hint: string;
   full: string;
-  /** Programa con el que se prepara el núcleo al construir la imagen. */
+  /** Programa con el que se prepara el núcleo al construir la imagen, y el compilador al despertar. */
   warmUp: string;
 };
 const COMMON = ['Arduino.h', 'math.h', 'string.h', 'stdint.h', 'stdlib.h', 'DHT.h', 'DHT_U.h', 'Adafruit_Sensor.h'];
