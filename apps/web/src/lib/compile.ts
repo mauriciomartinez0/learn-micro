@@ -13,6 +13,16 @@ const WHERE: Partial<Record<BoardId, { url: string; read: (s: string) => Program
 };
 const cache = new Map<string, Program>();
 
+const woken = new Map<BoardId, number>();
+/** En la página publicada, el compilador se duerme a los 5 minutos sin uso. Avisarle cuando el código empieza a cambiar evita la espera al ejecutar. */
+export function wake(board: BoardId) {
+  const where = WHERE[board];
+  if (!where || !navigator.onLine || Date.now() - (woken.get(board) ?? -Infinity) < 4 * 60_000) return;
+  woken.set(board, Date.now());
+  // La respuesta se lee entera: si no, el navegador deja la conexión abierta.
+  fetch(where.url.replace(/compilar$/, 'salud')).then((r) => r.text()).catch(() => {});
+}
+
 /** Compila en el servidor. Nunca lanza: los fallos vuelven como un mensaje para el estudiante. */
 export async function compile(source: string, board: BoardId): Promise<Compiled> {
   const { url, read } = WHERE[board]!;

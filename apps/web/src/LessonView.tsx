@@ -5,7 +5,7 @@ import { Icon, type IconName } from './art/icons';
 import { Canvas, type Scene } from './bench/Canvas';
 import { dressed, wireRole } from './bench/pieces';
 import { firstLeg, poseOf, toolOf, type Loose, type Tool } from './bench/points';
-import { compile, type CodeError } from './lib/compile';
+import { compile, wake, type CodeError } from './lib/compile';
 import { BOARD_UI, nextLesson, type Entry } from './lib/lessons';
 import { empty, emptyBench, type Bench, type Progress } from './lib/progress';
 import { useSound } from './lib/sound';
@@ -114,6 +114,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   }, [sim.fault]);
   // Se pide al abrir la lección, para que la primera ejecución no espere.
   useEffect(() => { ready?.().catch(() => {}); }, []);
+  useEffect(() => { if (code !== original) wake(lesson.board); }, [code]);
   // La guía desaparece cuando su paso queda hecho.
   useEffect(() => { if (guide !== null && steps[guide]) setGuide(null); }, [guide, steps]);
 

@@ -36,7 +36,7 @@ flowchart LR
     M <--> C[Piezas, sensores y carro]
     P --> G[(Progreso y copia sin internet)]
   end
-  P -. solo si cambias el código de Arduino o ESP32 .-> S[Compilador, aparte y sin red]
+  P -. solo si cambias el código de Arduino o ESP32 .-> S[Compilador, en su propio servicio]
   S -.-> M
 ```
 
@@ -44,7 +44,8 @@ flowchart LR
 
 - **Reglas en vez de voltajes.** La electricidad se revisa con reglas sobre las conexiones. Así el aviso dice qué cable cambiar, y solo se muestran números cuando se pueden calcular bien.
 - **Programas ya compilados.** Los de cada lección viajan con la página: una clase puede trabajar aunque el compilador o el internet fallen.
-- **Código ajeno, encerrado.** El compilador corre sin red, sin permisos, sin escribir en el disco y con límites de tiempo y memoria. Si toda una clase pide el mismo programa, lo compila una sola vez.
+- **Código ajeno, encerrado.** El código de los estudiantes se compila en el servidor, pero nunca se ejecuta allí: corre en la placa simulada de su navegador. Cada compilador vive en su propio contenedor, sin claves ni dirección pública, con límites de tiempo, memoria y procesador. En local, además, no tiene red ni puede escribir en el disco. Si toda una clase pide el mismo programa, lo compila una sola vez.
+- **Pagar solo cuando se usa.** Los compiladores se duermen a los pocos minutos sin uso y despiertan cuando alguien empieza a cambiar el código. El núcleo de cada placa ya va compilado dentro de la imagen, así que arrancan en un segundo.
 - **Sin cuentas.** El progreso se queda en el navegador de cada estudiante, y no se piden datos personales.
 - **Lo pesado, solo si se usa.** La primera visita guarda cerca de 1 MB. El ESP32, que pesa el triple, se guarda al abrir una de sus lecciones.
 
@@ -52,7 +53,7 @@ flowchart LR
 
 ```
 apps/web               La página (React, TypeScript, Vite, three.js)
-apps/compiler          Compila el código que cambia el estudiante (arduino-cli en Docker, sin red)
+apps/compiler          Compila el código que cambia el estudiante (arduino-cli en Docker)
 packages/core-circuit  Conexiones, reglas eléctricas y pista del carro
 packages/sim           Las tres placas y las piezas simuladas
 packages/lessons       Lecciones, componentes y sus programas
@@ -82,11 +83,11 @@ npm test           # Reglas eléctricas, placas, lecciones y componentes
 npm run test:e2e   # Recorridos en Chrome; antes, arrancar los dos compiladores
 ```
 
-Son 161 pruebas de reglas, placas y lecciones, y 122 recorridos en Chrome. Cada lección se arma y se ejecuta como lo haría un estudiante, también con los errores más comunes: cables cruzados, piezas al revés o una tierra que falta.
+Son 162 pruebas de reglas, placas y lecciones, y 122 recorridos en Chrome. Cada lección se arma y se ejecuta como lo haría un estudiante, también con los errores más comunes: cables cruzados, piezas al revés o una tierra que falta.
 
 ## Límites
 
-- En la página publicada, el código cambiado de Arduino y ESP32 todavía no se puede compilar: ese servicio no está publicado. Las lecciones, sus programas y la Pico sí funcionan completos.
+- Cambiar el código de Arduino o ESP32 necesita internet, y el del ESP32 tarda unos segundos en compilar. Las lecciones, sus programas y la Pico funcionan también sin conexión.
 - El progreso se guarda en el navegador. Para llevarlo a otro equipo se exporta un archivo.
 - Una simulación no reemplaza al montaje real: ayuda a llegar mejor preparado.
 
