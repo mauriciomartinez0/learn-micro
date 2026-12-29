@@ -2,11 +2,13 @@ import { chmodSync, rmSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { gzipSync } from 'node:zlib';
 import { MAX_SOURCE } from './check.ts';
-import { Busy, compile, warmUp } from './compile.ts';
+import { Busy, compile, restore } from './compile.ts';
 
 /** Con SOCKET no hace falta red: solo el proxy de al lado puede hablar con el compilador. */
 const SOCKET = process.env.SOCKET;
 const PORT = Number(process.env.PORT ?? 8787);
+/** Por red, solo si nadie más que la página puede llegar hasta aquí: en Railway, sin dirección pública. */
+const BEHIND_PROXY = !!SOCKET || process.env.BEHIND_PROXY === '1';
 /** Un colegio entero puede salir por una sola IP, por eso el límite es holgado. */
 const PER_MINUTE = Number(process.env.PER_MINUTE ?? 120);
 const MAX_BODY = MAX_SOURCE * 4;
@@ -15,11 +17,11 @@ const hits = new Map<string, number>();
 setInterval(() => hits.clear(), 60_000).unref();
 
 /**
- * Quién pide. Por el socket solo llega el proxy, que anota al final la dirección que él vio;
- * lo anterior lo puede inventar el navegador. Por TCP la cabecera no se cree.
+ * Quién pide. El proxy anota al final la dirección que él vio; lo anterior lo puede inventar el navegador.
+ * Si cualquiera puede llegar sin pasar por el proxy, la cabecera no se cree.
  */
 const client = (req: IncomingMessage) =>
-  SOCKET ? String(req.headers['x-forwarded-for'] ?? '').split(',').at(-1)!.trim() : req.socket.remoteAddress ?? '';
+  BEHIND_PROXY ? String(req.headers['x-forwarded-for'] ?? '').split(',').at(-1)!.trim() : req.socket.remoteAddress ?? '';
 
 const reply = (res: ServerResponse, status: number, body: unknown) => {
   let data: string | Buffer = JSON.stringify(body);
@@ -60,10 +62,12 @@ const server = createServer(async (req, res) => {
   }
 });
 server.requestTimeout = 10_000;
+// Más que el proxy (30 s en apps/web/Caddyfile): si cierra primero este lado, puede cortar una petición que ya venía.
+server.keepAliveTimeout = 40_000;
 if (SOCKET) {
   rmSync(SOCKET, { force: true });
   server.listen(SOCKET, () => { chmodSync(SOCKET, 0o666); console.log(`compilador en ${SOCKET}`); });
 } else server.listen(PORT, () => console.log(`compilador en :${PORT}`));
 
-warmUp().then(() => { ready = true; console.log('listo'); }, (e) => { console.error(e); process.exit(1); });
+restore().then(() => { ready = true; console.log('listo'); }, (e) => { console.error(e); process.exit(1); });
 for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => process.exit(0));

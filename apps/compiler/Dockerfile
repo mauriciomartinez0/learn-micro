@@ -11,7 +11,9 @@ USER builder
 RUN arduino-cli core update-index && arduino-cli core install arduino:avr@1.8.8 && arduino-cli lib install --no-deps Servo@1.3.0 'DHT sensor library@1.4.7' 'Adafruit Unified Sensor@1.2.0' && rm -rf ~/.arduino15/staging
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY src/*.ts /app/
+# Deja el núcleo ya compilado: el servicio se duerme cuando nadie lo usa, y así despierta en un segundo.
 WORKDIR /app
+RUN node prepare.ts && rm -rf /tmp/puesto-* /tmp/descargas ~/.cache
 EXPOSE 8787
 HEALTHCHECK --interval=30s --start-period=60s CMD curl -fs ${SOCKET:+--unix-socket $SOCKET} http://127.0.0.1:8787/api/salud || exit 1
 CMD ["node", "server.ts"]

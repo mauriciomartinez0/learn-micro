@@ -12,6 +12,14 @@ test('solo se incluyen librerías conocidas', () => {
   }
   assert.equal(checkSource('#inc\\\nlude "/etc/passwd"').length, 1);
 });
+test('un #include no se puede esconder con comillas', () => {
+  const hidden = '\n#include "/etc/passwd"\n//*/\nvoid setup(){}';
+  for (const s of ['const char* a = R"(" /* )";', 'int a = 1\'0; const char* s = "\' /* ";', "#if 0\nit's /*\n#endif", 'const char* a = u8R"x(" /* )x";']) {
+    assert.notDeepEqual(checkSource(s + hidden), [], s);
+  }
+  // Lo normal sigue pasando: una letra, un texto que acaba en R y un comentario con comillas.
+  assert.deepEqual(checkSource('char c = \'"\'; // it\'s\nconst char* s = "LED R"; /* "\n#include <x.h> */\nint n = 100; char d = \'R\';\nvoid setup(){ Serial.print("R"); }'), []);
+});
 test('cada placa tiene sus librerías', () => {
   assert.match(checkSource('#include <WiFi.h>', TARGETS.esp32)[0].message, /«WiFi.h». Por ahora, en el ESP32 puedes usar DHT.h/);
   assert.equal(checkSource('#include <Servo.h>', TARGETS.esp32).length, 1);
@@ -19,6 +27,8 @@ test('cada placa tiene sus librerías', () => {
 });
 test('ensamblador no, pero la palabra en un texto sí', () => {
   assert.equal(checkSource('void setup(){ asm("nop"); }').length, 1);
+  assert.equal(checkSource('#define P(a, b) a##b\nP(as, m)("nop");').length, 1);
+  assert.deepEqual(checkSource('void setup(){ Serial.println("## Menu ##"); }'), []);
   assert.deepEqual(checkSource('void setup(){ Serial.println("asm es ensamblador"); }'), []);
 });
 test('el punto y coma se señala en la línea donde falta', () => {

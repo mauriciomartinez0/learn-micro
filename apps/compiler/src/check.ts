@@ -4,9 +4,13 @@ import { TARGETS, type Target } from './boards.ts';
 export type CodeError = { line: number; column: number; message: string };
 export const MAX_SOURCE = 20_000;
 
-/** Quita comentarios y cadenas, pero conserva los saltos de línea para no perder la cuenta. */
-const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, (m) =>
-  (m[0] === '/' ? m.replace(/[^\n]/g, ' ') : m));
+/**
+ * Comentarios, cadenas R"(…)", cadenas, letras y palabras, en el orden en que los lee gcc. Si aquí se entendiera distinto
+ * dónde empieza un comentario, un `#include` podría quedar escondido. Una comilla sin cerrar llega hasta el final de la línea.
+ */
+const TOKENS = /\/\*[\s\S]*?\*\/|\/\/[^\n]*|(?:u8|[uUL])?R"|"(?:[^"\\\n]|\\.)*(?:"|$)|'(?:[^'\\\n]|\\.)*(?:'|$)|\w+/gm;
+/** Quita los comentarios, pero conserva los saltos de línea para no perder la cuenta. */
+const strip = (s: string) => s.replace(TOKENS, (m) => (/^\/[/*]/.test(m) ? m.replace(/[^\n]/g, ' ') : m));
 
 /**
  * Primer filtro, para dar un mensaje claro. No es la barrera de seguridad: esa es el contenedor,
@@ -18,6 +22,12 @@ export function checkSource(source: string, { libraries, hint }: Pick<Target, 'l
     const line = source.slice(0, source.search(/\\\r?\n/)).split('\n').length;
     errors.push({ line, column: 1, message: 'No se admiten líneas que terminan en \\. Escribe todo en una sola línea.' });
   }
+  // Lo que unas versiones de gcc leen de una forma y otras de otra. En una lección no hace falta.
+  for (const { 0: token, index } of source.matchAll(TOKENS)) {
+    const message = /^(?:u8|[uUL])?R"$/.test(token) ? 'Aquí no se admiten textos que empiezan con R". Usa comillas normales.'
+      : /^\d/.test(token) && source[index + token.length] === "'" ? 'Escribe el número seguido, sin comillas en medio.' : null;
+    if (message) { errors.push({ line: source.slice(0, index).split('\n').length, column: 1, message }); break; }
+  }
   strip(source).split('\n').forEach((text, i) => {
     const directive = /^\s*(?:#|%:|\?\?=)\s*(\w*)\s*(.*)$/.exec(text);
     if (directive && /^(include|include_next|import|embed)$/.test(directive[1])) {
@@ -26,7 +36,8 @@ export function checkSource(source: string, { libraries, hint }: Pick<Target, 'l
         errors.push({ line: i + 1, column: 1, message: `Aquí no está la librería «${name ?? directive[2].trim()}». ${hint}` });
       }
     }
-    const asm = /\b(?:asm|__asm|__asm__|_Pragma)\b/.exec(text.replace(/"(?:[^"\\]|\\.)*"/g, ''));
+    // `##` une dos palabras en una: serviría para escribir las prohibidas por partes.
+    const asm = /\b(?:asm|__asm|__asm__|_Pragma)\b|##|%:%:/.exec(text.replace(/"(?:[^"\\]|\\.)*"/g, ''));
     if (asm) errors.push({ line: i + 1, column: asm.index + 1, message: `«${asm[0]}» no se puede usar aquí.` });
   });
   return errors;

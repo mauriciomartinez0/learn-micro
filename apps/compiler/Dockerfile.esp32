@@ -31,7 +31,9 @@ COPY --from=core --chown=builder /home/builder/Arduino /home/builder/Arduino
 USER builder
 ENV BOARD=esp32
 COPY src/*.ts /app/
+# Deja el núcleo ya compilado: el servicio se duerme cuando nadie lo usa, y así despierta en un segundo.
 WORKDIR /app
+RUN node prepare.ts && rm -rf /tmp/puesto-* /tmp/descargas ~/.cache
 EXPOSE 8787
 HEALTHCHECK --interval=30s --start-period=120s CMD curl -fs ${SOCKET:+--unix-socket $SOCKET} http://127.0.0.1:8787/api/salud || exit 1
 CMD ["node", "server.ts"]
