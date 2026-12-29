@@ -38,10 +38,9 @@ async function read(req: IncomingMessage) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-let ready = false;
 const server = createServer(async (req, res) => {
   try {
-    if (req.url === '/api/salud') return reply(res, ready ? 200 : 503, { ready });
+    if (req.url === '/api/salud') return reply(res, 200, { ready: true });
     if (req.url !== '/api/compilar') return reply(res, 404, { error: 'No existe' });
     if (req.method !== 'POST') return reply(res, 405, { error: 'Usa POST' });
     if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) return reply(res, 415, { error: 'Se espera JSON' });
@@ -65,15 +64,12 @@ const server = createServer(async (req, res) => {
 server.requestTimeout = 10_000;
 // Más que el proxy (30 s en apps/web/Caddyfile): si cierra primero este lado, puede cortar una petición que ya venía.
 server.keepAliveTimeout = 40_000;
+for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => process.exit(0));
+// Solo atiende cuando los puestos están listos. Mientras tanto, el proxy vuelve a intentar.
+await restore();
 if (SOCKET) {
   rmSync(SOCKET, { force: true });
-  server.listen(SOCKET, () => { chmodSync(SOCKET, 0o666); console.log(`compilador en ${SOCKET}`); });
-} else server.listen(PORT, () => console.log(`compilador en :${PORT}`));
-
-restore().then(() => {
-  ready = true;
-  console.log('listo');
-  // Recién despierto, leer el compilador del disco tarda más que compilar (en Railway, unos 14 s en el ESP32). Se hace ya, mientras el estudiante escribe.
-  compile(target.warmUp).then(() => console.log('caliente'), console.error);
-}, (e) => { console.error(e); process.exit(1); });
-for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => process.exit(0));
+  server.listen(SOCKET, () => { chmodSync(SOCKET, 0o666); console.log(`compilador listo en ${SOCKET}`); });
+} else server.listen(PORT, () => console.log(`compilador listo en :${PORT}`));
+// Recién despierto, leer el compilador del disco tarda más que compilar (en Railway, unos 14 s en el ESP32). Se hace ya, mientras el estudiante lee.
+compile(target.warmUp).then(() => console.log('caliente'), console.error);
