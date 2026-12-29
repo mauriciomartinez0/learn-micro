@@ -27,11 +27,11 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 - Es código de prueba, no la app. Las filas x2/x4 de `measure.mjs` no miden el motor.
 
 **Publicado (2026-12-26): https://learn-micro.up.railway.app**, en Railway, proyecto `learn-micro` (a petición del usuario).
-- Es solo la página: `apps/web/Dockerfile` la compila y Caddy la sirve (`apps/web/Caddyfile`: cabeceras de seguridad y caché). Uso de memoria en reposo: 12 MB; límites de 0,5 GB y 1 procesador.
-- **Los compiladores no están publicados.** Todas las lecciones funcionan con su programa; si se cambia el código del Uno o del ESP32, allí no se compila y se avisa. La Pico sí funciona completa. Motivo: ejecutan código de cualquiera, Railway no permite dejarlos sin red como aquí, y gastarían más que el plan.
+- La página: `apps/web/Dockerfile` la compila y Caddy la sirve (`apps/web/Caddyfile`: cabeceras de seguridad, caché y paso a los compiladores). Uso de memoria en reposo: 12 MB; límites de 0,5 GB y 1 procesador.
+- **Los dos compiladores están publicados desde el 2026-12-28** (a petición del usuario). Ver «Compiladores en Railway», más abajo.
 - **Subir a la rama `fase-2` de GitHub publica sola** (desde 2026-12-26, a petición del usuario): Railway construye cada commit y cambia la página cuando la versión nueva responde; si falla, sigue la anterior. No espera a las pruebas: correrlas antes de subir. Si se pasa a `main`, hay que cambiar la rama en el servicio. El Dockerfile y la comprobación de salud están puestos en el servicio; `railway.json` está en desuso y no se usa.
 - Base de datos (cuentas, seguimiento de profesores): el usuario la deja para más adelante. Hoy el avance vive en el navegador.
-- Para probar la página publicada: `SITE=https://learn-micro.up.railway.app node --test tests/e2e/uno-lecciones.test.mjs`. Fallan solo las que necesitan compilador o cortar el servidor.
+- Para probar la página publicada: `SITE=https://learn-micro.up.railway.app node --test tests/e2e/uno-lecciones.test.mjs`. Fallan solo las que necesitan cortar el servidor.
 - `node tools/licencias.mjs` junta las licencias en `apps/web/public/licencias.txt` (enlace en Ajustes). Repetirlo al cambiar dependencias.
 
 **Sin internet e instalable (2026-12-28), en `fase-2`:** después de la primera visita, la página abre y simula sin red. En Ajustes dice «Sin internet: Lista para usar».
@@ -172,13 +172,16 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 
 **Prueba S3, ESP32 (2026-12-26): pasa; puede entrar en la v1.** Programas de Arduino sin modificar en el navegador, en tiempo real. Ver `docs/adr/0003-motor-esp32.md`. Ya está en la app. La imagen local `lm-s3-compiler` (7,2 GB) solo la usa la prueba: se puede borrar.
 
-**Falta para desplegar el compilador:** decidir dónde. El proxy que se ponga delante debe mantener abiertas las conexiones (`keepAlive`, como en `apps/web/vite.config.ts`): si no, con el equipo cargado falla parte de las peticiones. Necesita un sitio con Docker donde el proxy y los dos compiladores compartan una carpeta (los sockets); el del ESP32 pide 1,5 GB de memoria y 3 procesadores para ir a este ritmo.
-
-**Costo de publicar los compiladores en Railway (calculado el 2026-12-28; sin activar):**
-- Tarifas: memoria US$10 por GB al mes, procesador US$20 por núcleo al mes, tráfico de salida US$0,05 por GB (docs.railway.com/pricing/plans). El plan Hobby cuesta US$5 e incluye US$5 de uso.
-- Medido aquí: el del Uno usa 0,07 a 0,15 GB en reposo y 0,3 s de procesador por programa; el del ESP32, 0,09 a 0,21 GB, 6,2 s por programa y picos de 0,73 GB al arrancar.
-- Siempre encendidos: entre US$1,6 y US$3,7 al mes de memoria, más unos US$0,05 por cada 1.000 programas del ESP32. Dormidos cuando nadie los usa: menos de US$1, pero el primero espera a que arranquen (el del ESP32 tardó 29 s aquí con 3 procesadores).
-- En Railway no hay carpeta compartida entre servicios ni `--network none`: habría que hablarles por la red privada, y no ponerles ninguna variable secreta.
+**Compiladores en Railway (2026-12-28):** servicios `compilador-uno` y `compilador-esp32`, en el mismo proyecto que la página.
+- **Sin dirección pública, y así deben seguir:** solo se llega por la página (`/api/compilar` y `/api/esp32/compilar`), que les habla por la red privada. Por eso creen en la dirección que anota la página (`BEHIND_PROXY=1`): con ella se cuenta el límite de 120 peticiones por minuto y persona. Comprobado que no se esquiva inventando cabeceras.
+- Topes: 1 procesador y 0,75 GB el del Uno; 2 procesadores y 1,5 GB el del ESP32. **No ponerles ninguna clave:** en Railway tienen red y pueden escribir en su disco, a diferencia de los locales. El código de los estudiantes se compila allí, pero no se ejecuta.
+- Se duermen tras 5 a 10 minutos sin tráfico. La primera petición los despierta y Caddy espera hasta 25 s. La página les avisa (`wake` en `apps/web/src/lib/compile.ts`) al abrir una lección del Uno o del ESP32 y cuando cambia el código, como mucho cada 4 minutos.
+- El núcleo se compila al construir la imagen (`apps/compiler/src/prepare.ts`) y se guarda en `listo.tar`; al arrancar solo se descomprime. Antes se compilaba al arrancar: con 2 procesadores, el del ESP32 no llegaba a arrancar.
+- Al despertar, cada uno hace una compilación de práctica para leer el compilador del disco. Solo atiende cuando está listo; mientras tanto, Caddy reintenta.
+- **Medido en Railway (2026-12-29), desde este equipo:** dormidos y ejecutando de inmediato, 5,6 s el Uno y 11 s el ESP32. Despiertos, 1 a 1,5 s y 4,5 a 7 s. Seis programas distintos a la vez en el ESP32: el último esperó 13,6 s. Antes de la compilación de práctica, tras 12 horas dormido, el primero del ESP32 tardó 27 s.
+- Se construyen solos al subir a `fase-2`, pero únicamente si cambia algo de `apps/compiler`.
+- **Gasto:** alerta por correo cuando el uso del mes de toda la cuenta llegue a US$5 (`railway usage limit status`). Sin corte automático, porque apagaría también los otros proyectos.
+- Tarifas: memoria US$10 por GB al mes, procesador US$20 por núcleo al mes, tráfico de salida US$0,05 por GB (docs.railway.com/pricing/plans). El plan Hobby cuesta US$5 e incluye US$5 de uso. Estimado para los dos: menos de US$1 al mes. Si alguien los hiciera trabajar sin parar todo el mes, los topes lo dejan en unos US$60 de procesador y hasta US$22 de memoria, más el tráfico.
 
 **Limitaciones a propósito:** están las ocho lecciones del Uno, las seis del ESP32, las seis de la Pico y las cinco de Robótica. En la Pico no se probó guardar archivos, `machine.Timer` ni el segundo núcleo.
 
@@ -186,7 +189,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 
 ## Próximos pasos
 1. De la fase 5 de `PLAN.md` solo queda el piloto con un grupo, que organiza el usuario.
-2. Decidir dónde desplegar los compiladores (el del ESP32 necesita más disco y procesador).
+2. Revisar en Railway el gasto real de los compiladores tras unas semanas de uso.
 
 No hacer público el repositorio sin que el usuario lo pida.
 
