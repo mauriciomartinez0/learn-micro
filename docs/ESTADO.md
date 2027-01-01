@@ -29,7 +29,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 **Publicado (2026-12-26): https://learn-micro.up.railway.app**, en Railway, proyecto `learn-micro` (a petición del usuario).
 - La página: `apps/web/Dockerfile` la compila y Caddy la sirve (`apps/web/Caddyfile`: cabeceras de seguridad, caché y paso a los compiladores). Uso de memoria en reposo: 12 MB; límites de 0,5 GB y 1 procesador.
 - **Los dos compiladores están publicados desde el 2026-12-28** (a petición del usuario). Ver «Compiladores en Railway», más abajo.
-- **Subir a la rama `fase-2` de GitHub publica sola** (desde 2026-12-26, a petición del usuario): Railway construye cada commit y cambia la página cuando la versión nueva responde; si falla, sigue la anterior. No espera a las pruebas: correrlas antes de subir. Si se pasa a `main`, hay que cambiar la rama en el servicio. El Dockerfile y la comprobación de salud están puestos en el servicio; `railway.json` está en desuso y no se usa.
+- **Subir a la rama `fase-2` de GitHub publica sola** (desde 2026-12-26, a petición del usuario): Railway construye cada commit y cambia la página cuando la versión nueva responde; si falla, sigue la anterior. Desde el 2027-01-01 espera a las pruebas de GitHub (ver «Pruebas automáticas»). Si se pasa a `main`, hay que cambiar la rama en el servicio. El Dockerfile y la comprobación de salud están puestos en el servicio; `railway.json` está en desuso y no se usa.
 - Base de datos (cuentas, seguimiento de profesores): el usuario la deja para más adelante. Hoy el avance vive en el navegador.
 - Para probar la página publicada: `SITE=https://learn-micro.up.railway.app node --test tests/e2e/uno-lecciones.test.mjs`. Fallan solo las que necesitan cortar el servidor.
 - `node tools/licencias.mjs` junta las licencias en `apps/web/public/licencias.txt` (enlace en Ajustes). Repetirlo al cambiar dependencias.
@@ -172,6 +172,13 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 
 **Prueba S3, ESP32 (2026-12-26): pasa; puede entrar en la v1.** Programas de Arduino sin modificar en el navegador, en tiempo real. Ver `docs/adr/0003-motor-esp32.md`. Ya está en la app. La imagen local `lm-s3-compiler` (7,2 GB) solo la usa la prueba: se puede borrar.
 
+**Pruebas automáticas (2027-01-01), a petición del usuario:** `.github/workflows/pruebas.yml` corre en GitHub las 162 pruebas internas y los 122 recorridos en cada subida a `fase-2` o `main`.
+- **Los tres servicios de Railway esperan el resultado** («Wait for CI»). Comprobado: con la corrida sin terminar bien, la versión queda en `SKIPPED` y la página sigue en la anterior. Repetir después la corrida no se probó como forma de publicar: subir otro cambio sí lo hace.
+- Van en siete grupos a la vez. Al crear un archivo en `tests/e2e` hay que sumarlo a un grupo; si falta, las pruebas fallan y lo dicen.
+- Los compiladores se construyen una vez y quedan guardados en GitHub; se rehacen si cambia `apps/compiler`. Construidos desde cero, todo tardó 8 minutos.
+- Si un recorrido falla, sus capturas quedan en la corrida durante 7 días.
+- Las acciones van fijadas por su commit. Al actualizarlas, cambiar también el número que está al lado.
+
 **Compiladores en Railway (2026-12-28):** servicios `compilador-uno` y `compilador-esp32`, en el mismo proyecto que la página.
 - **Sin dirección pública, y así deben seguir:** solo se llega por la página (`/api/compilar` y `/api/esp32/compilar`), que les habla por la red privada. Por eso creen en la dirección que anota la página (`BEHIND_PROXY=1`): con ella se cuenta el límite de 120 peticiones por minuto y persona. Comprobado que no se esquiva inventando cabeceras.
 - Topes: 1 procesador y 0,75 GB el del Uno; 2 procesadores y 1,5 GB el del ESP32. **No ponerles ninguna clave:** en Railway tienen red y pueden escribir en su disco, a diferencia de los locales. El código de los estudiantes se compila allí, pero no se ejecuta.
@@ -189,7 +196,8 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 
 ## Próximos pasos
 1. De la fase 5 de `PLAN.md` solo queda el piloto con un grupo, que organiza el usuario.
-2. Revisar en Railway el gasto real de los compiladores tras unas semanas de uso.
+2. Comparar al menos una lección por placa con piezas reales, como pide `PLAN.md`. La hace el usuario; Claude prepara la lista de qué montar y qué mirar.
+3. Revisar en Railway el gasto real de los compiladores tras unas semanas de uso.
 
 No hacer público el repositorio sin que el usuario lo pida.
 
