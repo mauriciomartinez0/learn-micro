@@ -1,0 +1,101 @@
+# Corre todas las pruebas en cada subida. Railway espera a que terminen bien antes de publicar (rama fase-2).
+name: Pruebas
+on:
+  push:
+    branches: [fase-2, main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Si se sube otro cambio mientras corren, sobran las del anterior.
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  internas:
+    name: Reglas, placas y lecciones
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - name: Todos los recorridos están en algún grupo
+        run: |
+          for f in tests/e2e/*.test.mjs; do
+            n=$(basename "$f" .test.mjs)
+            grep -qE "pruebas: [^,}]*\b$n\b" .github/workflows/pruebas.yml || { echo "Falta «$n» en pruebas.yml"; exit 1; }
+          done
+
+  # Deja los dos compiladores guardados para los recorridos. Solo se rehacen si cambia apps/compiler.
+  compiladores:
+    name: Compilador ${{ matrix.placa }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - { placa: uno, archivo: Dockerfile }
+          - { placa: esp32, archivo: Dockerfile.esp32 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: apps/compiler
+          file: apps/compiler/${{ matrix.archivo }}
+          cache-from: type=gha,scope=${{ matrix.placa }}
+          cache-to: type=gha,scope=${{ matrix.placa }}
+
+  recorridos:
+    name: Chrome · ${{ matrix.grupo }}
+    needs: compiladores
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { grupo: Arduino Uno, pruebas: uno-01 uno-02 uno-lecciones }
+          - { grupo: ESP32, pruebas: esp32-02 esp32-lecciones, esp32: true }
+          - { grupo: Pico e inicio, pruebas: pico-02 pico-lecciones inicio }
+          - { grupo: Robótica, pruebas: robot-lecciones robot-04 robot-05 }
+          - { grupo: Piezas, pruebas: piezas sin-internet, esp32: true }
+          - { grupo: Compiladores, pruebas: compiler, esp32: true }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Traer el compilador del Uno
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with: { context: apps/compiler, file: apps/compiler/Dockerfile, load: true, tags: learn-micro-compiler, cache-from: 'type=gha,scope=uno' }
+      - name: Traer el compilador del ESP32
+        if: matrix.esp32
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with: { context: apps/compiler, file: apps/compiler/Dockerfile.esp32, load: true, tags: learn-micro-compiler-esp32, cache-from: 'type=gha,scope=esp32' }
+      - name: Encender los compiladores
+        env: { ESP32: '${{ matrix.esp32 }}', SIN_CONSTRUIR: '1' }
+        run: |
+          tools/compiler.sh uno
+          if [ "$ESP32" = true ]; then tools/compiler.sh esp32; fi
+      - name: Recorridos
+        env: { PRUEBAS: '${{ matrix.pruebas }}', SHOTS: '${{ runner.temp }}/capturas' }
+        run: |
+          archivos=()
+          for p in $PRUEBAS; do archivos+=("tests/e2e/$p.test.mjs"); done
+          node --test --test-concurrency=1 "${archivos[@]}"
+      - name: Guardar capturas si algo falla
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'capturas-${{ strategy.job-index }}', path: '${{ runner.temp }}/capturas', if-no-files-found: ignore, retention-days: 7 }

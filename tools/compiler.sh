@@ -9,7 +9,8 @@ case ${1:-uno} in
   esp32) name=learn-micro-compiler-esp32; file=Dockerfile.esp32; socket=compilador-esp32; memory=1536m; cpus=3 ;;
   *) echo "placa desconocida: $1 (uno o esp32)" >&2; exit 2 ;;
 esac
-docker build -q -t "$name" -f "apps/compiler/$file" apps/compiler
+# En GitHub la imagen ya viene hecha: SIN_CONSTRUIR=1.
+[ -n "${SIN_CONSTRUIR:-}" ] || docker build -q -t "$name" -f "apps/compiler/$file" apps/compiler
 docker rm -f "$name" >/dev/null 2>&1 || true
 mkdir -p .run && chmod 777 .run
 # El código de los estudiantes no es de fiar: sin red, sin permisos, sin escribir en disco y con límites.
