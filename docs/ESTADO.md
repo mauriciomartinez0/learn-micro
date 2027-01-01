@@ -1,6 +1,6 @@
 # Learn Micro: estado y próximos pasos
 
-Actualizado: 2026-12-28. Leer primero este archivo; luego `docs/PLAN.md` y `docs/adr/`.
+Actualizado: 2027-01-01. Leer primero este archivo; luego `docs/PLAN.md` y `docs/adr/`.
 
 ## Qué es
 Simulador web de circuitos y lecciones (Arduino, ESP32, Pico, Robótica) para estudiantes de 10 y 11, y pieza de portafolio.
@@ -41,7 +41,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 - Sin red no se puede compilar código cambiado de Arduino ni ESP32: se avisa y el código queda guardado.
 - Iconos e instalación: `manifest.webmanifest` e `icono-*.png`, hechos desde `logo.svg`. Comprobado también con Caddy, con sus cabeceras de seguridad y el servidor apagado.
 - En las pruebas de navegador va apagado (`open(..., offline)` en `helpers.mjs`), porque taparía los fallos del servidor. Se prueba en `sin-internet.test.mjs`.
-- `README.md` con imágenes en `docs/img`.
+- `README.md` rehecho el 2027-01-01, con una demostración animada y capturas de la app en `docs/img`. Si cambia la pantalla de la lección, hay que repetirlas.
 
 **Inicio y biblioteca de componentes (2026-12-28), en `fase-2`:** salen de las imágenes de Penpot exportadas antes (Penpot no estaba conectado). Con ellas, la fase 3 de `PLAN.md` está completa.
 - Direcciones: `#/` es el inicio, `#/rutas/<ruta>` las lecciones y `#/componentes/<pieza>` una ficha. Las tres comparten cabecera (`Site.tsx`); en el celular los enlaces van abajo.
