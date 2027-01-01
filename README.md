@@ -34,7 +34,7 @@ No es una animación. El navegador ejecuta **el mismo programa que iría a la pl
 <strong>Equivocarte sin miedo.</strong> Reconoce un LED sin resistencia, una pieza al revés, una tierra que falta o un cortocircuito. Detiene todo, señala dónde está el problema y te lleva al paso que lo arregla.
 </td>
 <td width="50%" valign="top">
-<img src="docs/img/led-3d.png" alt="El circuito de un LED visto en 3D, con el código y el monitor serial al lado"><br>
+<img src="docs/img/led-3d.png" alt="El circuito de un LED visto en 3D, con los pasos de la lección al lado"><br>
 <strong>Verlo en 3D.</strong> El mismo circuito se gira y se mira de cerca. Al pasar el cursor, cada pin, agujero, cable y pieza dice qué es y para qué sirve. También se puede armar desde ahí.
 </td>
 </tr>
@@ -84,14 +84,13 @@ Son 25 y están todas abiertas: puedes empezar por la que quieras.
 Al tocar **Ejecutar**, primero se revisa el circuito y después corre el programa:
 
 ```mermaid
-flowchart LR
-  A([Ejecutar]) --> B{¿El circuito<br>es seguro?}
-  B -- No --> C[Señala el error<br>y cómo arreglarlo]
-  B -- Sí --> D{¿Cambiaste el código<br>de Arduino o ESP32?}
-  D -- No --> F[La placa simulada<br>ejecuta el programa]
-  D -- Sí --> E[Se compila<br>en el servidor]
+flowchart TD
+  A([Ejecutar]) --> B{¿El circuito es seguro?}
+  B -- No --> C[Señala el error y cómo arreglarlo]
+  B -- Sí --> D{¿Cambiaste código de<br>Arduino o ESP32?}
+  D -- No --> F[La placa simulada ejecuta el programa<br>y mueve luces, motores y sensores]
+  D -- Sí --> E[Se compila en el servidor]
   E --> F
-  F <--> G[LED, motores,<br>sensores y carro]
 ```
 
 Cada placa usa un motor distinto, en su propio hilo para que la página no se trabe:
