@@ -85,11 +85,11 @@ Al tocar **Ejecutar**, primero se revisa el circuito y después corre el program
 
 ```mermaid
 flowchart TD
-  A([Ejecutar]) --> B{¿El circuito es seguro?}
+  A([Ejecutar]) --> B{{¿El circuito es seguro?}}
   B -- No --> C[Señala el error y cómo arreglarlo]
-  B -- Sí --> D{¿Cambiaste código de<br>Arduino o ESP32?}
-  D -- No --> F[La placa simulada ejecuta el programa<br>y mueve luces, motores y sensores]
+  B -- Sí --> D{{¿Cambiaste código de Arduino o ESP32?}}
   D -- Sí --> E[Se compila en el servidor]
+  D -- No --> F[La placa simulada ejecuta el programa]
   E --> F
 ```
 
