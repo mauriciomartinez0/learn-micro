@@ -120,7 +120,7 @@ Tiempos medidos en Railway el 29 de diciembre de 2026. Las decisiones sobre cada
 Necesitas Node 26.
 
 ```bash
-git clone -b fase-2 https://github.com/mauriciomartinez0/learn-micro.git
+git clone https://github.com/mauriciomartinez0/learn-micro.git
 cd learn-micro
 npm install
 npm run dev

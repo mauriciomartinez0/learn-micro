@@ -185,7 +185,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 
 **Limitaciones a propósito:** están las ocho lecciones del Uno, las seis del ESP32, las seis de la Pico y las cinco de Robótica. En la Pico no se probó guardar archivos, `machine.Timer` ni el segundo núcleo.
 
-**Repositorio:** github.com/mauriciomartinez0/learn-micro (ramas `main` y `fase-2`; esta última tiene lo más reciente). **GitHub lo muestra como público** (visto el 2026-12-25), aunque aquí constaba como privado: el usuario debe decidir.
+**Repositorio:** github.com/mauriciomartinez0/learn-micro (ramas `main` y `fase-2`). El trabajo y la publicación en Railway siguen en `fase-2`; `main` es la portada de GitHub y se igualó a ella el 2027-01-01, a petición del usuario. **GitHub lo muestra como público** (visto el 2026-12-25), aunque aquí constaba como privado: el usuario debe decidir.
 
 ## Próximos pasos
 1. De la fase 5 de `PLAN.md` solo queda el piloto con un grupo, que organiza el usuario.
