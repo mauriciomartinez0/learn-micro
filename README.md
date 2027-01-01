@@ -147,12 +147,16 @@ docs                   Plan, decisiones y estado del proyecto
 
 ### Pruebas
 
+[![Pruebas](https://github.com/mauriciomartinez0/learn-micro/actions/workflows/pruebas.yml/badge.svg?branch=fase-2)](https://github.com/mauriciomartinez0/learn-micro/actions/workflows/pruebas.yml)
+
+Corren todas en GitHub con cada cambio, y la página solo se publica si pasan.
+
 ```bash
 npm test           # 162 pruebas de reglas, placas, lecciones y componentes
 npm run test:e2e   # 107 recorridos en Chrome y 15 pruebas de los compiladores
 ```
 
-La segunda necesita Google Chrome y los dos compiladores encendidos. Las lecciones se arman y se ejecutan como lo haría un estudiante, también con los errores más comunes: cables cruzados, piezas al revés o una tierra que falta.
+En tu equipo, la segunda necesita Google Chrome y los dos compiladores encendidos. Las lecciones se arman y se ejecutan como lo haría un estudiante, también con los errores más comunes: cables cruzados, piezas al revés o una tierra que falta.
 
 ### Agregar una lección
 
