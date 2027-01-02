@@ -173,7 +173,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 
 **Prueba S3, ESP32 (2026-12-26): pasa; puede entrar en la v1.** Programas de Arduino sin modificar en el navegador, en tiempo real. Ver `docs/adr/0003-motor-esp32.md`. Ya está en la app. La imagen local `lm-s3-compiler` (7,2 GB) solo la usa la prueba: se puede borrar.
 
-**Pruebas automáticas (2027-01-01), a petición del usuario:** `.github/workflows/pruebas.yml` corre en GitHub las 181 pruebas internas y los 134 recorridos en cada subida a `fase-2` o `main`.
+**Pruebas automáticas (2027-01-01), a petición del usuario:** `.github/workflows/pruebas.yml` corre en GitHub las 182 pruebas internas y los 134 recorridos en cada subida a `fase-2` o `main`.
 - **Los tres servicios de Railway esperan el resultado** («Wait for CI»). Comprobado: con la corrida sin terminar bien, la versión queda en `SKIPPED` y la página sigue en la anterior. Repetir después la corrida no se probó como forma de publicar: subir otro cambio sí lo hace.
 - Van en siete grupos a la vez. Al crear un archivo en `tests/e2e` hay que sumarlo a un grupo; si falta, las pruebas fallan y lo dicen.
 - Los compiladores se construyen una vez y quedan guardados en GitHub; se rehacen si cambia `apps/compiler`. Construidos desde cero, todo tardó 8 minutos.
@@ -200,12 +200,14 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 - La página publicada no cambia: sin `AULA=1` no muestra las clases.
 - **Estudiante** (`apps/web/src/clase`, `lib/account.ts`): se une en `#/clase` con código, apodo o número de lista, y PIN. Su avance se guarda solo en la cuenta y, sin conexión, espera en el navegador. El avance sin cuenta queda aparte: al entrar se pregunta si es suyo. Ve lo asignado en el inicio y en las tarjetas, y al terminar una lección puede entregarla y leer la respuesta.
 - **Profesor** (`apps/web/src/profe`, se descarga aparte), en `#/profe`: mis clases, crear clase y su código, resumen por lección, detalle de un estudiante (circuito y código en solo lectura, errores, nota privada, restablecer PIN), asignar, entregas y ajustes (CSV, quitar, archivar, borrar).
+- **En Railway (2027-01-02, autorizado por el usuario): servicio `cuentas`** (`4a0a8637-3e75-44b4-96d7-a6aa2bd70d02`), en el mismo proyecto, con el disco `cuentas-datos` de 1 GB en `/data`. Sin dirección pública, y así debe seguir: la página llega a él por la red privada (`/api/aula/*` en el `Caddyfile`). Topes: 1 procesador y 0,5 GB. Se duerme sin uso. Costo estimado: como mucho US$0,50 al mes.
+- Sus claves (`PEPPER`, y luego `GOOGLE_ID`, `GOOGLE_SECRET` y `TEACHERS`) las pone el usuario. **`PEPPER` no se puede cambiar ni perder:** todos los PIN dejarían de servir.
 - Distinto de Penpot: el código se ve siempre en la barra de la clase; en una entrega no sale el monitor serial, porque no se guarda; el aviso de la entrega dice si el circuito es el de la lección, no si «coincide con el código»; las lecciones muestran sus piezas en vez de los minutos; se asigna a toda la clase, no a un grupo.
 - El profesor entra con Google, probado solo con un Google de mentira. Falta que el usuario cree la credencial (paso a paso con él, al publicar).
-- Pruebas: 19 del servidor dentro de `npm test`, y `clase` y `profe` en `tests/e2e`, con el servidor de verdad y la base en memoria (`aula.mjs`).
+- Pruebas: 20 del servidor dentro de `npm test`, y `clase` y `profe` en `tests/e2e`, con el servidor de verdad y la base en memoria (`aula.mjs`).
 
 ## Próximos pasos
-0. Publicar la versión 2 en Railway: servicio y disco nuevos (**preguntar antes, diciendo el costo**), credencial de Google con el usuario, comprobar que se duerme teniendo disco y las copias de seguridad. Antes de usarla con menores: permiso del colegio y las familias, y un texto claro de qué se guarda.
+0. Publicar la versión 2: credencial de Google con el usuario, comprobar que `cuentas` se duerme teniendo disco y, al final, encender las clases en la página (`AULA=1`). Antes de usarla con menores: permiso del colegio y las familias, y un texto claro de qué se guarda.
 1. De la fase 5 de `PLAN.md` solo queda el piloto con un grupo (probar la página con estudiantes). **El usuario lo dejó para más adelante (2027-01-02): no insistir.** Las hojas están en `docs/piloto` (`guia.pdf` y `estudiantes.pdf`; los HTML dicen cómo rehacerlas). Los tiempos y los límites para decidir son propuesta de Claude. No subir las hojas llenas: el repositorio es público.
 2. Comparar al menos una lección por placa con piezas reales, como pide `PLAN.md`. **El usuario no tiene piezas** (2027-01-01): queda para cuando alguien las tenga, por ejemplo en el piloto. Mientras tanto se cotejó con los documentos de los fabricantes. Se hace con la guía `docs/COMPARAR-CON-PLACAS.md` (servo en el Uno, perilla en el ESP32, DHT11 en la Pico). Con sus resultados se ajusta el simulador; lo más dudoso es la lectura del ESP32 de 2,5 V en adelante, y que sin cable en D34 aquí lee 0 fijo.
 3. Revisar en Railway el gasto real de los compiladores tras unas semanas de uso.

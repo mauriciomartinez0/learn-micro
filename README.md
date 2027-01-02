@@ -159,7 +159,7 @@ docs                   Plan, decisiones y estado del proyecto
 Corren todas en GitHub con cada cambio, y la página solo se publica si pasan.
 
 ```bash
-npm test           # 181 pruebas de reglas, placas, lecciones, componentes y cuentas
+npm test           # 182 pruebas de reglas, placas, lecciones, componentes y cuentas
 npm run test:e2e   # 119 recorridos en Chrome y 15 pruebas de los compiladores
 ```
 

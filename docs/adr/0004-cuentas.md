@@ -22,6 +22,7 @@ Guarda clases, apodos y avance por lección, para seguir en otro computador y pa
 14. **Asignar solo resalta;** la fecha es un recordatorio. **Entregar** guarda una copia del circuito y del código: lo que pruebe después no cambia lo que ve el profesor. Volver a entregar reemplaza la copia y borra el comentario anterior.
 15. **La nota privada** del profesor sobre un estudiante no le llega nunca al estudiante, y se borra con él.
 16. **La página se puede publicar sin el servidor.** Solo muestra las clases si se compila con `AULA=1` (en `npm run dev`, siempre). Sin eso, no las nombra ni pide nada.
+17. **Una copia al día, hecha por el propio servidor**, en la carpeta `copias` junto a la base; guarda las seis últimas y una más antes de cambiar la forma de la base. Railway solo ofrece copias en su plan Pro (US$20 al mes) y el proyecto está en el Hobby. Sirven si la base se daña o una versión nueva la estropea; **no si se pierde el disco**. Al borrar una clase o un estudiante se borran también de las copias. Para volver a una: detener el servicio y ponerla en el lugar de la base.
 
 ## Direcciones (`/api/aula/…`)
 | Quién | Qué |
@@ -35,6 +36,6 @@ Cuarenta estudiantes que se unen en el mismo instante: el último entra a los 3,
 
 ## Falta
 - Crear la credencial de Google del proyecto (la hace el usuario en su cuenta) y poner en el servidor `ORIGIN`, `GOOGLE_ID`, `GOOGLE_SECRET` y `TEACHERS`. Hasta ahora solo se ha probado con un Google de mentira.
-- Publicar: dirección `/api/aula/*` en el `Caddyfile`, `AULA=1` en el Dockerfile de la página, y el Dockerfile del servidor.
-- Comprobar en Railway que el servicio se duerme aunque tenga disco, y las copias de seguridad.
+- Encender las clases en la página: `AULA=1` en el servicio `learn-micro` de Railway.
+- Comprobar en Railway que el servicio se duerme aunque tenga disco.
 - Antes de usarlo con menores: permiso del colegio y las familias, y un texto claro de qué se guarda.

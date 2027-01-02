@@ -1,3 +1,5 @@
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 /** Cada paso lleva la base de una versión a la siguiente. Los que ya se publicaron no se cambian: se añade otro. */
@@ -49,8 +51,37 @@ export function openDb(path: string) {
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA secure_delete = ON; PRAGMA busy_timeout = 3000;');
   const { user_version: at } = db.prepare('PRAGMA user_version').get() as { user_version: number };
   if (at > STEPS.length) throw new Error(`la base es de una versión más nueva (${at})`);
+  // Antes de cambiar su forma, una copia de como estaba. Si no se puede hacer, mejor no seguir.
+  if (at && at < STEPS.length) copy(db, `antes-de-v${STEPS.length}`);
   for (let v = at; v < STEPS.length; v++) db.exec(`BEGIN; ${STEPS[v]} PRAGMA user_version = ${v + 1}; COMMIT;`);
   return db;
 }
-/** Tras borrar: que tampoco quede en el diario de SQLite. */
-export const scrub = (db: DatabaseSync) => db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+
+// ── Copias: en la carpeta `copias`, junto a la base. Sirven si la base se daña, no si se pierde el disco. ──
+const KEEP = 6;
+const folder = (db: DatabaseSync) => { const path = db.location(); return path && join(dirname(path), 'copias'); };
+function copy(db: DatabaseSync, name: string) {
+  const dir = folder(db);
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  // Con otro nombre hasta que esté entera: una a medias no debe pasar por buena.
+  const draft = join(dir, 'a-medias');
+  rmSync(draft, { force: true });
+  db.prepare('VACUUM INTO ?').run(draft);
+  renameSync(draft, join(dir, `${name}.db`));
+  for (const old of readdirSync(dir).filter((f) => /^\d/.test(f)).sort().slice(0, -KEEP)) rmSync(join(dir, old));
+}
+const today = (now: number) => new Date(now).toISOString().slice(0, 10);
+/** La copia de hoy, si falta. Un fallo aquí se anota, pero no detiene el servicio. */
+export function copyDaily(db: DatabaseSync, now = Date.now()) {
+  const dir = folder(db);
+  if (!dir || existsSync(join(dir, `${today(now)}.db`))) return;
+  try { copy(db, today(now)); } catch (e) { console.error('No se pudo hacer la copia de hoy.', e); }
+}
+/** Tras borrar: que tampoco quede en el diario de SQLite ni en las copias. */
+export function scrub(db: DatabaseSync, now = Date.now()) {
+  db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+  const dir = folder(db);
+  if (dir) rmSync(dir, { recursive: true, force: true });
+  copyDaily(db, now);
+}

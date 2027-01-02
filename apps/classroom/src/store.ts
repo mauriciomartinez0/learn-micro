@@ -1,7 +1,7 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { ROUTES } from '@learn-micro/lessons/routes.ts';
 import { STUCK } from '@learn-micro/lessons/tries.ts';
-import { scrub } from './db.ts';
+import { copyDaily, scrub } from './db.ts';
 import type { Person } from './google.ts';
 import { nickKey, nickProblem, tidy } from './names.ts';
 import { checkPin, hashPin, isEasy, isPin, newCode, newToken, readCode, resetKey, tokenKey, waitFor } from './secrets.ts';
@@ -46,7 +46,8 @@ export function createStore(db: DatabaseSync, pepper: string, now: () => number 
     return !s ? null : s.student_id ? { kind: 'student', id: Number(s.student_id) } : { kind: 'teacher', id: Number(s.teacher_id) };
   }
   const endSession = (token: string) => run('DELETE FROM sessions WHERE token = ?', tokenKey(token));
-  const sweep = () => run('DELETE FROM sessions WHERE until <= ?', now());
+  /** Lo de cada hora: quitar las sesiones vencidas y, una vez al día, hacer la copia. */
+  const sweep = () => { run('DELETE FROM sessions WHERE until <= ?', now()); copyDaily(db, now()); };
 
   // ── Estudiantes: entrar a una clase ──
   function classBy(raw: unknown) {
@@ -220,7 +221,7 @@ export function createStore(db: DatabaseSync, pepper: string, now: () => number 
   function removeClass(teacher: number, id: number, typed: unknown) {
     if (tidy(typed) !== ownClass(teacher, id).name) throw new Refused(400, 'Escribe el nombre de la clase tal como aparece.', { reason: 'nombre' });
     run('DELETE FROM classes WHERE id = ?', id);
-    scrub(db);
+    scrub(db, now());
   }
   function studentDetail(teacher: number, id: number) {
     const s = ownStudent(teacher, id);
@@ -279,7 +280,7 @@ export function createStore(db: DatabaseSync, pepper: string, now: () => number 
   function removeStudent(teacher: number, id: number) {
     ownStudent(teacher, id);
     run('DELETE FROM students WHERE id = ?', id);
-    scrub(db);
+    scrub(db, now());
   }
 
   return { startSession, whoIs, endSession, sweep, findClass, join, enter, renew, saveWork, deliver, me, teacherFor, classes, createClass, classDetail, editClass, removeClass, studentDetail, editStudent, resetPin, removeStudent, assign, unassign, deliveries, delivery, review };

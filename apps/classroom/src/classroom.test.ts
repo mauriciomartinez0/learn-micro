@@ -1,7 +1,7 @@
 // El servidor de cuentas, por fuera: se le habla como lo haría la página. Uso: npm test
 import { after, describe, it as test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -169,6 +169,27 @@ test('borrar una clase pide su nombre y no deja rastro en el archivo', async () 
   assert.equal((await ana('GET', 'yo')).status, 401);
   for (const t of ['students', 'work', 'classes']) assert.equal((db.prepare(`SELECT count(*) n FROM ${t}`).get() as any).n, 0, t);
   for (const f of [path, `${path}-wal`]) { const raw = readFileSync(f, 'latin1'); assert.ok(!raw.includes('Estrellita') && !raw.includes('secretisimo'), f); }
+});
+
+test('una copia al día, las seis últimas, y lo borrado tampoco queda en ellas', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'aula-'));
+  closing.push(() => rmSync(dir, { recursive: true, force: true }));
+  const { browser, clase, teacher, store, wait } = await start({ path: join(dir, 'aula.sqlite') });
+  const copies = () => readdirSync(join(dir, 'copias')).sort();
+  await browser()('POST', 'unirme', { code: clase.code, nick: 'Estrellita', pin: '2580' });
+  store.sweep(); store.sweep();
+  assert.equal(copies().length, 1);
+  for (let day = 0; day < 8; day++) { wait(24 * 3600); store.sweep(); }
+  assert.equal(copies().length, 6);
+  // La copia se puede abrir y usar tal cual.
+  const old = openDb(join(dir, 'copias', copies()[5]));
+  assert.equal((old.prepare('SELECT nick FROM students').get() as any).nick, 'Estrellita');
+  old.close();
+  const profe = teacher(); // su sesión dura siete días
+  const { data } = await profe('GET', `clases/${clase.id}`);
+  assert.equal((await profe('DELETE', `estudiantes/${data.students[0].id}`)).status, 200);
+  assert.equal(copies().filter((f) => f.endsWith('.db')).length, 1, 'quedó una, hecha después de borrar');
+  for (const f of copies()) assert.ok(!readFileSync(join(dir, 'copias', f), 'latin1').includes('Estrellita'), f);
 });
 
 test('la base no guarda PIN, sesiones ni códigos temporales que se puedan leer', async () => {
