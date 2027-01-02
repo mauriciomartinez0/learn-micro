@@ -196,7 +196,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 
 ## Próximos pasos
 1. De la fase 5 de `PLAN.md` solo queda el piloto con un grupo, que organiza el usuario.
-2. Comparar al menos una lección por placa con piezas reales, como pide `PLAN.md`. La hace el usuario; Claude prepara la lista de qué montar y qué mirar.
+2. Comparar al menos una lección por placa con piezas reales, como pide `PLAN.md`. La hace el usuario con la guía `docs/COMPARAR-CON-PLACAS.md` (servo en el Uno, perilla en el ESP32, DHT11 en la Pico). Con sus resultados se ajusta el simulador; lo más dudoso es la lectura del ESP32 de 2,5 V en adelante, y que sin cable en D34 aquí lee 0 fijo.
 3. Revisar en Railway el gasto real de los compiladores tras unas semanas de uso.
 
 No hacer público el repositorio sin que el usuario lo pida.

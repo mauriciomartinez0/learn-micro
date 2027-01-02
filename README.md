@@ -182,7 +182,7 @@ Una lección es una carpeta con sus datos y su programa, sin tocar el simulador:
 - [ ] Prueba con un grupo de estudiantes
 - [ ] Cuentas y panel para docentes
 
-El detalle está en el [plan técnico](docs/PLAN.md) y en el [estado del proyecto](docs/ESTADO.md).
+El detalle está en el [plan técnico](docs/PLAN.md) y en el [estado del proyecto](docs/ESTADO.md). Para revisar el simulador con piezas de verdad está la guía [Comparar con placas reales](docs/COMPARAR-CON-PLACAS.md).
 
 ## In English
 
