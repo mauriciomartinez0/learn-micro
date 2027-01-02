@@ -4,8 +4,8 @@
 	persist_config off
 }
 
-# Los compiladores son servicios aparte y sin dirección pública: solo se llega a ellos por aquí. Ver docs/ESTADO.md.
-(compilador) {
+# Los compiladores y las cuentas son servicios aparte y sin dirección pública: solo se llega a ellos por aquí. Ver docs/ESTADO.md.
+(servicio) {
 	reverse_proxy {args[0]} {
 		# Se duermen cuando nadie los usa, y esta misma petición los despierta: mientras tanto, se vuelve a intentar.
 		lb_try_duration 25s
@@ -33,22 +33,30 @@
 	# Los archivos de assets llevan su huella en el nombre: si cambian, cambia la dirección.
 	@fijos path /assets/*
 	header @fijos Cache-Control "public, max-age=31536000, immutable"
-	# Lo de /api lo decide el compilador.
+	# Lo de /api lo decide cada servicio.
 	@otros not path /assets/* /api/*
 	header @otros Cache-Control no-cache
 
+	handle /api/aula/* {
+		import servicio {$CLASSROOM:cuentas.railway.internal:8788}
+	}
 	handle /api/esp32/* {
 		uri replace /api/esp32/ /api/ 1
-		import compilador {$COMPILER_ESP32:compilador-esp32.railway.internal:8787}
+		import servicio {$COMPILER_ESP32:compilador-esp32.railway.internal:8787}
 	}
 	handle /api/* {
-		import compilador {$COMPILER_UNO:compilador-uno.railway.internal:8787}
+		import servicio {$COMPILER_UNO:compilador-uno.railway.internal:8787}
 	}
 	handle {
 		file_server
 	}
 
 	handle_errors {
+		@aula path /api/aula/*
+		handle @aula {
+			header Content-Type "application/json; charset=utf-8"
+			respond `{"error":"Las clases no responden ahora. Prueba otra vez en un momento."}` 503
+		}
 		@api path /api/*
 		handle @api {
 			header Content-Type "application/json; charset=utf-8"

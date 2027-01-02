@@ -5,6 +5,8 @@ export const nickKey = (nick: string) => nick.normalize('NFD').replace(/\p{M}/gu
 
 /** Por qué no sirve un apodo, o nulo si está bien. */
 export function nickProblem(nick: string): string | null {
+  // Un número de lista también vale.
+  if (/^\d{1,2}$/.test(nick)) return null;
   if (nick.length < 2 || nick.length > 20) return 'El apodo debe tener entre 2 y 20 letras.';
   if (!/^[\p{L}\p{M}\d ._-]+$/u.test(nick) || !/\p{L}/u.test(nick)) return 'Usa letras en tu apodo. También puedes poner números, puntos y guiones.';
   // Un documento, un teléfono: datos que aquí no deben quedar.

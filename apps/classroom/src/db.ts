@@ -7,14 +7,14 @@ const STEPS = [`
   ) STRICT;
   CREATE TABLE classes (
     id INTEGER PRIMARY KEY, teacher_id INTEGER NOT NULL REFERENCES teachers ON DELETE CASCADE,
-    name TEXT NOT NULL, code TEXT NOT NULL UNIQUE, open INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL
+    name TEXT NOT NULL, code TEXT NOT NULL UNIQUE, seats INTEGER, open INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL
   ) STRICT;
   CREATE INDEX classes_teacher ON classes (teacher_id);
   CREATE TABLE students (
     id INTEGER PRIMARY KEY, class_id INTEGER NOT NULL REFERENCES classes ON DELETE CASCADE,
     nick TEXT NOT NULL, nick_key TEXT NOT NULL,
     pin TEXT, fails INTEGER NOT NULL DEFAULT 0, wait_until INTEGER NOT NULL DEFAULT 0,
-    reset TEXT, reset_until INTEGER,
+    reset TEXT, reset_until INTEGER, note TEXT NOT NULL DEFAULT '',
     created_at INTEGER NOT NULL, seen_at INTEGER NOT NULL,
     UNIQUE (class_id, nick_key)
   ) STRICT;
@@ -27,7 +27,18 @@ const STEPS = [`
   CREATE INDEX sessions_student ON sessions (student_id);
   CREATE TABLE work (
     student_id INTEGER NOT NULL REFERENCES students ON DELETE CASCADE, lesson TEXT NOT NULL,
-    done_at INTEGER, bench TEXT, code TEXT, found TEXT, updated_at INTEGER NOT NULL,
+    done_at INTEGER, bench TEXT, code TEXT, found TEXT, tries TEXT, updated_at INTEGER NOT NULL,
+    PRIMARY KEY (student_id, lesson)
+  ) STRICT, WITHOUT ROWID;
+  CREATE TABLE assigned (
+    class_id INTEGER NOT NULL REFERENCES classes ON DELETE CASCADE, lesson TEXT NOT NULL, due TEXT, created_at INTEGER NOT NULL,
+    PRIMARY KEY (class_id, lesson)
+  ) STRICT, WITHOUT ROWID;
+  -- El circuito y el código, como estaban al entregar: después puede seguir probando.
+  CREATE TABLE deliveries (
+    student_id INTEGER NOT NULL REFERENCES students ON DELETE CASCADE, lesson TEXT NOT NULL,
+    sent_at INTEGER NOT NULL, bench TEXT, code TEXT, tries INTEGER NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('por-revisar', 'revisada', 'cambio')), comment TEXT NOT NULL DEFAULT '', reviewed_at INTEGER,
     PRIMARY KEY (student_id, lesson)
   ) STRICT, WITHOUT ROWID;
 `];

@@ -124,6 +124,7 @@ export const helpFor = (lesson: Lesson, i: Issue, c: Circuit): Help => {
   const extra = code === 'short' || code === 'resistor-bypassed';
   return { ...(!extra && first), ...h, title: fill(h.title), body: fill(h.body), fix: h.fix && fill(h.fix) };
 };
+export { ISSUES, issueOf, isStuck, STUCK, type Tries } from './tries.ts';
 export { uno01 } from './uno-01/lesson.ts';
 export { uno02 } from './uno-02/lesson.ts';
 export { uno03 } from './uno-03/lesson.ts';

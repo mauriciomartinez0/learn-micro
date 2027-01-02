@@ -56,21 +56,21 @@ test('va, vuelve y queda dentro; la segunda vez es el mismo profesor', async () 
   assert.equal(asked.get('scope'), 'openid email profile');
   const r = await ana(back({ code: 'bueno', state: asked.get('state')! }));
   assert.deepEqual([r.status, r.to], [303, '/#/profe']);
-  const session = r.cookies.find((c) => c.startsWith('aula='))!;
+  const session = r.cookies.find((c) => c.startsWith('aula_profe='))!;
   for (const part of ['HttpOnly', 'Secure', 'SameSite=Lax', 'Max-Age=604800']) assert.ok(session.includes(part), part);
-  assert.deepEqual(await (await ana('/api/aula/yo')).json(), { kind: 'teacher', name: 'Ana Ruiz', email: 'ana@colegio.edu' });
+  assert.deepEqual(await (await ana('/api/aula/profe/yo')).json(), { kind: 'teacher', name: 'Ana Ruiz', email: 'ana@colegio.edu' });
   // Cambió de correo, sigue siendo ella. Otra cuenta que reciba su correo viejo, no.
   as({ email: 'leo@colegio.edu' });
   const casa = browser();
   await casa(back({ code: 'bueno', state: (await go(casa)).get('state')! }));
-  assert.equal((await (await casa('/api/aula/yo')).json()).email, 'leo@colegio.edu');
-  assert.equal((await (await ana('/api/aula/yo')).json()).email, 'leo@colegio.edu', 'las dos sesiones son de la misma persona');
+  assert.equal((await (await casa('/api/aula/profe/yo')).json()).email, 'leo@colegio.edu');
+  assert.equal((await (await ana('/api/aula/profe/yo')).json()).email, 'leo@colegio.edu', 'las dos sesiones son de la misma persona');
   as({ sub: '2002' });
   const otra = browser();
   await otra(back({ code: 'bueno', state: (await go(otra)).get('state')! }));
   as({ sub: '2002', name: 'Otra' });
   await otra(back({ code: 'bueno', state: (await go(otra)).get('state')! }));
-  assert.equal((await (await ana('/api/aula/yo')).json()).name, 'Ana Ruiz');
+  assert.equal((await (await ana('/api/aula/profe/yo')).json()).name, 'Ana Ruiz');
 });
 
 test('quien no está en la lista no entra, ni con un correo sin verificar', async () => {
@@ -80,7 +80,7 @@ test('quien no está en la lista no entra, ni con un correo sin verificar', asyn
     const b = browser();
     const r = await b(back({ code: 'bueno', state: (await go(b)).get('state')! }));
     assert.equal(r.to, '/#/profe/sin-permiso', JSON.stringify(claims));
-    assert.equal((await b('/api/aula/yo')).status, 401);
+    assert.equal((await b('/api/aula/profe/yo')).status, 401);
   }
   const closed = await start(['']);
   const b = closed.browser();
@@ -102,7 +102,7 @@ test('una vuelta que este navegador no empezó, repetida o alterada no sirve', a
     assert.equal((await b(back({ code: 'bueno', state: (await go(b)).get('state')! }))).to, '/#/profe/fallo', JSON.stringify(claims));
   }
   assert.equal((await b(back({ error: 'access_denied', state: (await go(b)).get('state')! }))).to, '/#/profe/cancelado');
-  assert.equal((await b('/api/aula/yo')).status, 401);
+  assert.equal((await b('/api/aula/profe/yo')).status, 401);
 });
 
 test('sin configurar, la puerta está cerrada', async () => {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Lesson } from '@learn-micro/lessons';
 import { Icon } from '../art/icons';
+import { HandIn } from '../clase/session';
 import { Notice, type NoticeData } from './Notice';
 
 const TABS = ['Pasos', 'Teoría', 'Pines'] as const;
@@ -45,6 +46,7 @@ export function LessonPanel({ lesson, done, current, notice, showWhy, onShow, on
                 ))}
               </ol>
               <div aria-live="polite" ref={shown}>{notice && <Notice data={notice} onShow={onShow} />}</div>
+              <HandIn lesson={lesson.id} />
               {!notice && lesson.tip && <Notice data={{ tone: 'hint', ...lesson.tip }} />}
               {showWhy && why && <Card {...why} />}
             </>

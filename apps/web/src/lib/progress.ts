@@ -1,5 +1,5 @@
 import { isGiven, LED_COLORS, parsePin, type Circuit, type Part, type Point, type Wire } from '@learn-micro/core-circuit';
-import { ROUTES } from '@learn-micro/lessons';
+import { ROUTES, type Tries } from '@learn-micro/lessons';
 import { placeOf } from '../bench/places';
 import { fits, isPoint, isRigid, LIMIT, onDriver, onMat } from '../bench/points';
 import { MAX_CODE } from './compile';
@@ -9,7 +9,7 @@ export type XY = { x: number; y: number };
 export type BenchWire = Wire & { tone: number; bends?: XY[] };
 export const MAX_BENDS = 12;
 export type Bench = { parts: Part[]; wires: BenchWire[] };
-export type Progress = { version: 1; done: string[]; benches: Record<string, Bench>; /** Programas cambiados por el estudiante. */ code: Record<string, string>; /** Partes de la placa que ya encontró, en las lecciones que lo piden. */ found: Record<string, string[]>; /** La última lección que abrió. */ last?: string };
+export type Progress = { version: 1; done: string[]; benches: Record<string, Bench>; /** Programas cambiados por el estudiante. */ code: Record<string, string>; /** Partes de la placa que ya encontró, en las lecciones que lo piden. */ found: Record<string, string[]>; tries?: Record<string, Tries>; /** La última lección que abrió. */ last?: string };
 
 const KEY = 'learn-micro';
 export const emptyBench = (): Bench => ({ parts: [], wires: [] });
@@ -31,6 +31,17 @@ function isPart(p: Part, isPoint: ReturnType<typeof inBench>) {
 const isBend = (b: XY) => [b?.x, b?.y].every((n) => typeof n === 'number' && Math.abs(n) < 5000);
 const isWire = (w: BenchWire, isPoint: ReturnType<typeof inBench>) => typeof w?.id === 'string' && isPoint(w.from) && isPoint(w.to) && Number.isInteger(w.tone)
   && (w.bends === undefined || (Array.isArray(w.bends) && w.bends.length <= MAX_BENDS && w.bends.every(isBend)));
+
+const isCount = (n: unknown) => Number.isInteger(n) && (n as number) > 0 && (n as number) < 10_000;
+const isTries = (t: Tries) => isCount(t?.n) && !!t.errors && Object.entries(t.errors).every(([code, at]) => /^[a-z-]{1,40}$/.test(code) && Array.isArray(at) && at.length <= KEPT_TRIES && at.every(isCount));
+const KEPT_TRIES = 20;
+/** Suma un intento con los errores que tenía el circuito. De cada error se recuerdan los últimos. */
+export function addTry(t: Tries | undefined, codes: string[]): Tries {
+  const n = Math.min((t?.n ?? 0) + 1, 9999);
+  const errors = { ...t?.errors };
+  for (const code of new Set(codes)) errors[code] = [...(errors[code] ?? []), n].slice(-KEPT_TRIES);
+  return { n, errors };
+}
 
 const LESSON = /^[a-z][a-z\d]*-\d\d$/;
 const entries = (o: unknown) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.entries(o as Record<string, unknown>) : []);
@@ -64,6 +75,9 @@ export function readProgress(raw: unknown): { progress: Progress; clean: boolean
     const board = boardOf(id);
     progress.found[id] = [...new Set(f)].filter((x) => typeof x === 'string' && board && placeOf(board, x));
     if (progress.found[id].length !== f.length) clean = false;
+  }
+  for (const [id, t] of entries(r.tries)) {
+    if (LESSON.test(id) && isTries(t as Tries)) (progress.tries ??= {})[id] = t as Tries; else clean = false;
   }
   if (r.last !== undefined) { if (typeof r.last === 'string' && LESSON.test(r.last)) progress.last = r.last; else clean = false; }
   return { progress, clean };

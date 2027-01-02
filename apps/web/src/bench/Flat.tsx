@@ -23,7 +23,7 @@ const ALONE: typeof FRAMES = { uno: { x: 352, y: 494, w: 444, h: 304 }, esp32: {
 const CLEAR = { top: 60, bottom: 72 };
 
 /** Hace sitio a lo que sobresale: el sensor por arriba, el servo por un lado y los cables que rodean la placa. */
-function frameFor(board: BoardId, { parts, wires }: Bench) {
+export function frameFor(board: BoardId, { parts, wires }: Bench) {
   const f = FRAMES[board];
   const edges = { l: f.x - f.w / 2, r: f.x + f.w / 2, t: f.y - f.h / 2, b: f.y + f.h / 2 };
   const around = wires.filter((w) => !w.bends?.length).flatMap(wirePoints).map((p) => ({ ...p, w: 0, h: 0 }));

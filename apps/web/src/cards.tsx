@@ -1,7 +1,9 @@
+import { useContext } from 'react';
 import { ROUTES, type Route } from '@learn-micro/lessons';
 import { ButtonThumb, BuzzerThumb, DhtThumb, Esp32Art, LedThumb, PicoArt, PotThumb, RobotArt, ServoThumb, SonarThumb, UnoArt } from './art/art';
 import { LED_ART } from './art/led';
 import { Icon } from './art/icons';
+import { Account, dueText } from './lib/account';
 import { LESSONS } from './lib/lessons';
 import type { Progress } from './lib/progress';
 import { countDone } from './panels/Header';
@@ -37,20 +39,24 @@ export function LessonCard({ route, index, progress, suggested, chip }: { route:
   const Art = LESSON_ART[id];
   const ready = Object.hasOwn(LESSONS, id);
   const state = stateOf(progress, id);
+  const account = useContext(Account);
+  const change = account?.deliveries.some((d) => d.lesson === id && d.state === 'cambio');
+  const assigned = state === 'done' ? undefined : account?.assigned.find((a) => a.lesson === id);
   const body = (
     <>
       <span className="card-top">
         <span className="number">{number}</span>{chip && <span className="chip" data-channel={route.channel}>{route.channel}</span>}
         <span className="state">
-          {state === 'done' && <><Icon name="check" />Completada</>}
-          {state === 'doing' && <><Icon name="arrow" />En curso</>}
-          {state === 'todo' && (suggested ? <span className="suggested"><Icon name="flag" />Sugerida</span> : 'Por hacer')}
+          {state === 'done' && (change ? <span className="asked"><Icon name="reset" />Pide un cambio</span> : <><Icon name="check" />Completada</>)}
+          {assigned && <span className="suggested"><Icon name="flag" />Asignada</span>}
+          {!assigned && state === 'doing' && <><Icon name="arrow" />En curso</>}
+          {!assigned && state === 'todo' && (suggested ? <span className="suggested"><Icon name="flag" />Sugerida</span> : 'Por hacer')}
           {state === 'soon' && 'Próximamente'}
         </span>
       </span>
       <span className="card-art">{Art ? <svg viewBox={id === 'uno-03' ? '-10 0 76 44.8' : '0 0 56 44.8'} aria-hidden="true"><Art /></svg> : index === 0 && <BoardArt id={route.id} />}</span>
       <strong>{title}</strong>
-      <span className="detail">{detail}</span>
+      <span className="detail">{assigned?.due && <b>Para el {dueText(assigned.due)} · </b>}{detail}</span>
     </>
   );
   return <li>{ready ? <a className="lesson-card" data-state={state} href={`#/${id}`}>{body}</a> : <div className="lesson-card" data-state={state}>{body}</div>}</li>;

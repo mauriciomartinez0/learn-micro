@@ -1,5 +1,6 @@
 import type { Route } from '@learn-micro/lessons';
 import { LessonCard, lessonId, RouteCards, stateOf } from './cards';
+import { SavedIn } from './clase/session';
 import { countDone, Slots } from './panels/Header';
 import type { SettingsProps } from './panels/Settings';
 import { Site } from './Site';
@@ -18,7 +19,7 @@ export function RoutesView({ route, ...settings }: Props) {
         <div className="route-head">
           <h2 id="ruta">{route.name}</h2>
           <p>{route.tagline}</p>
-          <p className="saved">{countDone(route, progress.done)} de {route.total} completadas · se guarda en este navegador <Slots route={route} done={progress.done} /></p>
+          <p className="saved">{countDone(route, progress.done)} de {route.total} completadas · <SavedIn /> <Slots route={route} done={progress.done} /></p>
         </div>
         <ol className="lesson-cards">{route.lessons.map((l, i) => <LessonCard key={l.title} route={route} index={i} progress={progress} suggested={i === next} />)}</ol>
         {route.lessons.length < route.total && <p className="more">Las demás lecciones de esta ruta se están preparando.</p>}

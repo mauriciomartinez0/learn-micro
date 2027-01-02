@@ -1,6 +1,7 @@
 import { doneSteps, ROUTES, upNext, withGiven } from '@learn-micro/lessons';
 import { Icon } from './art/icons';
 import { BoardArt, LessonCard, RouteCards, started, stateOf } from './cards';
+import { ClassStrip, SavedIn } from './clase/session';
 import { LESSONS } from './lib/lessons';
 import { emptyBench, type Progress } from './lib/progress';
 import { countDone, Slots } from './panels/Header';
@@ -69,10 +70,11 @@ export function HomeView(settings: SettingsProps) {
   const going = !!now && (started(progress, now) || last === now);
   return (
     <Site here="inicio" banner={<Hero />} {...settings}>
+      <ClassStrip />
       <section aria-labelledby="seguir">
         <div className="route-head">
           <h2 id="seguir">{!last ? 'Empieza por aquí' : now ? 'Sigue donde quedaste' : '¡Lo terminaste todo!'}</h2>
-          {now && <p className="saved">{route.name}: {countDone(route, progress.done)} de {route.total} completadas · se guarda en este navegador <Slots route={route} done={progress.done} /></p>}
+          {now && <p className="saved">{route.name}: {countDone(route, progress.done)} de {route.total} completadas · <SavedIn /> <Slots route={route} done={progress.done} /></p>}
         </div>
         <div className="resume">
           <div className="resume-now">

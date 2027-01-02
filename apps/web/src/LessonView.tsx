@@ -7,7 +7,7 @@ import { dressed, wireRole } from './bench/pieces';
 import { firstLeg, poseOf, toolOf, type Loose, type Tool } from './bench/points';
 import { compile, wake, type CodeError } from './lib/compile';
 import { BOARD_UI, nextLesson, type Entry } from './lib/lessons';
-import { empty, emptyBench, type Bench, type Progress } from './lib/progress';
+import { addTry, empty, emptyBench, type Bench, type Progress } from './lib/progress';
 import { useSound } from './lib/sound';
 import { clock, pinIsHigh, powerOf, useSim } from './lib/useSim';
 import { Editor, SerialMonitor } from './panels/CodePanel';
@@ -168,6 +168,8 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
     if ('errors' in r) setCodeErrors(r.errors); else setCodeFail(r.fail);
     setPane('codigo');
   };
+  /** Cada vez que toca «Ejecutar», hasta terminar la lección: así se ve dónde se traba. */
+  const countTry = () => setProgress((p) => (p.done.includes(lesson.id) ? p : { ...p, tries: { ...p.tries, [lesson.id]: addTry(p.tries?.[lesson.id], issues.filter((i) => !isUnfinished(i)).map((i) => i.code)) } }));
   const wiringLeft = steps.findIndex((d, i) => i < RUN_STEP && !d);
   const auto = finished ? RUN_STEP : wiringLeft === -1 ? RUN_STEP : wiringLeft;
   const current = back ?? (blocked && danger ? helpFor(lesson, danger, bench).step ?? auto : auto);
@@ -242,7 +244,7 @@ export function LessonView({ entry: { lesson, original, ready }, progress, setPr
   const busy = running && !sim.ended;
   const runButton = busy
     ? <button className="btn stop" onClick={stop}><Icon name="stop" />Detener</button>
-    : <button className="btn action" aria-disabled={compiling} onClick={() => { if (!compiling) run(); }}><Icon name="play" />{compiling ? 'Compilando…' : 'Ejecutar'}</button>;
+    : <button className="btn action" aria-disabled={compiling} onClick={() => { if (!compiling) { countTry(); run(); } }}><Icon name="play" />{compiling ? 'Compilando…' : 'Ejecutar'}</button>;
   const reset = () => { if (busy) run(); else { attempt.current++; setCompiling(false); setCodeErrors(NO_ERRORS); setCodeFail(null); clear(); setBoxes(lesson.track?.boxes ?? NO_BOXES); setSeen(UNSEEN); setBlocked(false); setChecked(false); setFinished(false); } };
 
   return (

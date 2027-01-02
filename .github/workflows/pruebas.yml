@@ -65,7 +65,7 @@ jobs:
         include:
           - { grupo: Arduino Uno, pruebas: uno-01 uno-02 uno-lecciones }
           - { grupo: ESP32, pruebas: esp32-02 esp32-lecciones, esp32: true }
-          - { grupo: Pico e inicio, pruebas: pico-02 pico-lecciones inicio }
+          - { grupo: Pico e inicio, pruebas: pico-02 pico-lecciones inicio clase profe }
           - { grupo: Robótica 1, pruebas: robot-lecciones }
           - { grupo: Robótica 2, pruebas: robot-04 robot-05 }
           - { grupo: Piezas, pruebas: piezas sin-internet, esp32: true }

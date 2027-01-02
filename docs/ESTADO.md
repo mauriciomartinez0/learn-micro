@@ -148,7 +148,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 **Lección 02 del Uno (fase 1):** `apps/web`, con `packages/{core-circuit,sim,lessons}`. `npm install`, `npm run dev`.
 - Cablear con ratón, dedo o teclado; ejecutar; monitor serial en los dos sentidos; error sin resistencia y otros ocho.
 - Escritorio, 1366x640, móvil y tema oscuro. El circuito y el avance se guardan en `localStorage`.
-- `npm test`: reglas eléctricas, motor y lección. `npm run test:e2e`: 7 recorridos de la lección 01 del Uno, 16 de la 02, 12 de las 03 a 08, 7 de la 02 del ESP32, 9 de sus demás lecciones, 7 de la 02 de la Pico, 10 de sus demás lecciones, 24 de Robótica (7 en `robot-04.test.mjs` y 6 en `robot-05.test.mjs`), 6 del inicio y los componentes, 4 sin internet y 5 de las piezas en Chrome, y 15 pruebas de los dos compiladores (antes, `npm run compiler` y `npm run compiler -- esp32`). Van de dos en dos archivos: con más, el equipo se satura y fallan por tiempo.
+- `npm test`: reglas eléctricas, motor y lección. `npm run test:e2e`: 7 recorridos de la lección 01 del Uno, 16 de la 02, 12 de las 03 a 08, 7 de la 02 del ESP32, 9 de sus demás lecciones, 7 de la 02 de la Pico, 10 de sus demás lecciones, 24 de Robótica (7 en `robot-04.test.mjs` y 6 en `robot-05.test.mjs`), 7 del inicio y los componentes, 5 de unirse a una clase, 6 del panel del profesor, 4 sin internet y 5 de las piezas en Chrome, y 15 pruebas de los dos compiladores (antes, `npm run compiler` y `npm run compiler -- esp32`). Van de dos en dos archivos: con más, el equipo se satura y fallan por tiempo.
 - `tools/compile-sketches.sh` recompila los `.ino` (usa las imágenes de los dos compiladores).
 - Se usan workspaces de npm, no pnpm: pnpm no está instalado.
 - Falta la prueba de aceptación de la fase 1: que un estudiante la termine sin ayuda.
@@ -173,7 +173,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 
 **Prueba S3, ESP32 (2026-12-26): pasa; puede entrar en la v1.** Programas de Arduino sin modificar en el navegador, en tiempo real. Ver `docs/adr/0003-motor-esp32.md`. Ya está en la app. La imagen local `lm-s3-compiler` (7,2 GB) solo la usa la prueba: se puede borrar.
 
-**Pruebas automáticas (2027-01-01), a petición del usuario:** `.github/workflows/pruebas.yml` corre en GitHub las 162 pruebas internas y los 122 recorridos en cada subida a `fase-2` o `main`.
+**Pruebas automáticas (2027-01-01), a petición del usuario:** `.github/workflows/pruebas.yml` corre en GitHub las 181 pruebas internas y los 134 recorridos en cada subida a `fase-2` o `main`.
 - **Los tres servicios de Railway esperan el resultado** («Wait for CI»). Comprobado: con la corrida sin terminar bien, la versión queda en `SKIPPED` y la página sigue en la anterior. Repetir después la corrida no se probó como forma de publicar: subir otro cambio sí lo hace.
 - Van en siete grupos a la vez. Al crear un archivo en `tests/e2e` hay que sumarlo a un grupo; si falta, las pruebas fallan y lo dicen.
 - Los compiladores se construyen una vez y quedan guardados en GitHub; se rehacen si cambia `apps/compiler`. Construidos desde cero, todo tardó 8 minutos.
@@ -195,13 +195,17 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 
 **Repositorio:** github.com/mauriciomartinez0/learn-micro (ramas `main` y `fase-2`). El trabajo y la publicación en Railway siguen en `fase-2`; `main` es la portada de GitHub y se igualó a ella el 2027-01-01, a petición del usuario. **GitHub lo muestra como público** (visto el 2026-12-25), aunque aquí constaba como privado: el usuario debe decidir.
 
-**Versión 2, cuentas (empezada el 2027-01-02, a petición del usuario):** `apps/classroom`, el servidor de clases, apodos, PIN y avance. Decisiones en `docs/adr/0004-cuentas.md`.
-- **Solo existe en el código: no está publicado ni conectado a la página.** Sus 15 pruebas van dentro de `npm test`.
+**Versión 2, cuentas y panel del profesor (2027-01-02, a petición del usuario): programada, sin publicar.** Servidor en `apps/classroom`; decisiones en `docs/adr/0004-cuentas.md`.
+- **Para verla en este equipo:** `npm run clases`. Trae una clase inventada, no pide Google y al cerrarla se pierde todo.
+- La página publicada no cambia: sin `AULA=1` no muestra las clases.
+- **Estudiante** (`apps/web/src/clase`, `lib/account.ts`): se une en `#/clase` con código, apodo o número de lista, y PIN. Su avance se guarda solo en la cuenta y, sin conexión, espera en el navegador. El avance sin cuenta queda aparte: al entrar se pregunta si es suyo. Ve lo asignado en el inicio y en las tarjetas, y al terminar una lección puede entregarla y leer la respuesta.
+- **Profesor** (`apps/web/src/profe`, se descarga aparte), en `#/profe`: mis clases, crear clase y su código, resumen por lección, detalle de un estudiante (circuito y código en solo lectura, errores, nota privada, restablecer PIN), asignar, entregas y ajustes (CSV, quitar, archivar, borrar).
+- Distinto de Penpot: el código se ve siempre en la barra de la clase; en una entrega no sale el monitor serial, porque no se guarda; el aviso de la entrega dice si el circuito es el de la lección, no si «coincide con el código»; las lecciones muestran sus piezas en vez de los minutos; se asigna a toda la clase, no a un grupo.
 - El profesor entra con Google, probado solo con un Google de mentira. Falta que el usuario cree la credencial (paso a paso con él, al publicar).
-- De las 21 pantallas del panel solo hay imagen de «Entrar como profe». Para las demás hay que conectar Penpot.
+- Pruebas: 19 del servidor dentro de `npm test`, y `clase` y `profe` en `tests/e2e`, con el servidor de verdad y la base en memoria (`aula.mjs`).
 
 ## Próximos pasos
-0. Versión 2, en este orden: pantallas para unirse a una clase y guardar el avance en la cuenta; entrada del profesor, sus clases y el resumen; entregas, asignar lecciones y ajustes de clase; publicar en Railway (servicio y disco nuevos: preguntar antes).
+0. Publicar la versión 2 en Railway: servicio y disco nuevos (**preguntar antes, diciendo el costo**), credencial de Google con el usuario, comprobar que se duerme teniendo disco y las copias de seguridad. Antes de usarla con menores: permiso del colegio y las familias, y un texto claro de qué se guarda.
 1. De la fase 5 de `PLAN.md` solo queda el piloto con un grupo (probar la página con estudiantes). **El usuario lo dejó para más adelante (2027-01-02): no insistir.** Las hojas están en `docs/piloto` (`guia.pdf` y `estudiantes.pdf`; los HTML dicen cómo rehacerlas). Los tiempos y los límites para decidir son propuesta de Claude. No subir las hojas llenas: el repositorio es público.
 2. Comparar al menos una lección por placa con piezas reales, como pide `PLAN.md`. **El usuario no tiene piezas** (2027-01-01): queda para cuando alguien las tenga, por ejemplo en el piloto. Mientras tanto se cotejó con los documentos de los fabricantes. Se hace con la guía `docs/COMPARAR-CON-PLACAS.md` (servo en el Uno, perilla en el ESP32, DHT11 en la Pico). Con sus resultados se ajusta el simulador; lo más dudoso es la lectura del ESP32 de 2,5 V en adelante, y que sin cable en D34 aquí lee 0 fijo.
 3. Revisar en Railway el gasto real de los compiladores tras unas semanas de uso.

@@ -22,6 +22,10 @@ const ICONS = {
   search: { size: 18, art: <><path d="M12 12L15.75 15.75M13.5 8.25C13.5 11.15 11.14 13.5 8.25 13.5C5.35 13.5 3 11.15 3 8.25C3 5.36 5.35 3 8.25 3C11.14 3 13.5 5.36 13.5 8.25" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"/></> },
   home: { size: 20, art: <><path d="M3.33 9.16L10 3.33L16.66 9.16L16.66 16.66L12.08 16.66L12.08 11.66L7.91 11.66L7.91 16.66L3.33 16.66Z" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round"/></> },
   chip: { size: 20, art: <><rect x="5.83" y="5.83" width="8.33" height="8.33" rx="1.5" fill="currentColor"/><path d="M7.5 2.5L7.5 5.83M12.5 2.5L12.5 5.83M7.5 14.16L7.5 17.5M12.5 14.16L12.5 17.5M2.5 7.5L5.83 7.5M2.5 12.5L5.83 12.5M14.16 7.5L17.5 7.5M14.16 12.5L17.5 12.5" fill="none" stroke="currentColor" strokeWidth="2"/></> },
+  down: { size: 20, art: <><path d="M5 7.5L10 12.5L15 7.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></> },
+  clock: { size: 18, art: <><path d="M9 2.25C5.27 2.25 2.25 5.27 2.25 9C2.25 12.73 5.27 15.75 9 15.75C12.73 15.75 15.75 12.73 15.75 9C15.75 5.27 12.73 2.25 9 2.25M9 5.25L9 9L11.25 10.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></> },
+  eye: { size: 24, art: <><path d="M2 12C5 7 8 5 12 5C16 5 19 7 22 12C19 17 16 19 12 19C8 19 5 17 2 12M12 9C10.34 9 9 10.34 9 12C9 13.66 10.34 15 12 15C13.66 15 15 13.66 15 12C15 10.34 13.66 9 12 9" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></> },
+  'eye-off': { size: 24, art: <><path d="M2 12C5 7 8 5 12 5C16 5 19 7 22 12C19 17 16 19 12 19C8 19 5 17 2 12M12 9C10.34 9 9 10.34 9 12C9 13.66 10.34 15 12 15C13.66 15 15 13.66 15 12C15 10.34 13.66 9 12 9M4 20L20 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></> },
 };
 export type IconName = keyof typeof ICONS;
 

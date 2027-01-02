@@ -133,11 +133,18 @@ npm run compiler            # Arduino Uno
 npm run compiler -- esp32   # ESP32: la primera vez descarga unos 2 GB
 ```
 
+Las **clases** y el panel del profesor (en construcción) se prueban con datos inventados:
+
+```bash
+npm run clases
+```
+
 ### Carpetas
 
 ```
 apps/web               La página: React, TypeScript, Vite, three.js y CodeMirror
 apps/compiler          El servicio que compila: Node y arduino-cli en Docker
+apps/classroom         El servicio de clases y cuentas: Node y SQLite (en construcción)
 packages/core-circuit  Conexiones, reglas eléctricas y pista del carro
 packages/sim           Las tres placas y las piezas simuladas
 packages/lessons       Lecciones, componentes y sus programas
@@ -152,8 +159,8 @@ docs                   Plan, decisiones y estado del proyecto
 Corren todas en GitHub con cada cambio, y la página solo se publica si pasan.
 
 ```bash
-npm test           # 162 pruebas de reglas, placas, lecciones y componentes
-npm run test:e2e   # 107 recorridos en Chrome y 15 pruebas de los compiladores
+npm test           # 181 pruebas de reglas, placas, lecciones, componentes y cuentas
+npm run test:e2e   # 119 recorridos en Chrome y 15 pruebas de los compiladores
 ```
 
 En tu equipo, la segunda necesita Google Chrome y los dos compiladores encendidos. Las lecciones se arman y se ejecutan como lo haría un estudiante, también con los errores más comunes: cables cruzados, piezas al revés o una tierra que falta.
@@ -180,7 +187,7 @@ Una lección es una carpeta con sus datos y su programa, sin tocar el simulador:
 - [x] Editor de código con compiladores publicados
 - [x] Uso sin internet
 - [ ] Prueba con un grupo de estudiantes
-- [ ] Cuentas y panel para docentes
+- [ ] Cuentas y panel para docentes: programado, falta publicarlo
 
 El detalle está en el [plan técnico](docs/PLAN.md) y en el [estado del proyecto](docs/ESTADO.md). Para revisar el simulador con piezas de verdad está la guía [Comparar con placas reales](docs/COMPARAR-CON-PLACAS.md). Para probarlo con un grupo hay una [guía para quien dirige](docs/piloto/guia.pdf) y una [hoja para estudiantes](docs/piloto/estudiantes.pdf), listas para imprimir.
 

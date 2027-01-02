@@ -15,6 +15,19 @@ const visible = (page, sel) => page.$eval(sel, (e) => !!e.offsetParent);
 const fitsWidth = async (page, what) => { const [all, seen] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); assert.ok(all <= seen, `${what}: ${all} > ${seen}`); };
 
 describe('inicio y componentes', { concurrency: 2 }, () => {
+test('sin servidor de cuentas, la página no habla de clases ni pregunta por ellas', { skip: !!process.env.SITE }, async (t) => {
+  const { page, waitText } = await open(t, '', 1440, 900);
+  const asked = [];
+  page.on('request', (r) => { if (r.url().includes('/api/')) asked.push(r.url()); });
+  await page.reload({ waitUntil: 'networkidle0' });
+  await page.click('[aria-label="Ajustes"]');
+  assert.doesNotMatch(await page.evaluate(() => document.body.innerText), /clase|cuenta/i);
+  await page.evaluate(() => { location.hash = '#/clase'; });
+  await waitText('Las clases llegan pronto');
+  assert.deepEqual(asked, []);
+  assert.equal(await page.evaluate(() => localStorage.getItem('learn-micro:clase')), null);
+});
+
 test('la primera vez: de la portada a la lección 01, y al volver sigue ahí', async (t) => {
   const v = await open(t, '', 1440, 900);
   const { page, shot, text, waitText } = v;
