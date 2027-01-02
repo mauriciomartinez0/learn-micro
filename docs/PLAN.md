@@ -82,7 +82,7 @@ S3 pasó el 2026-12-26 (ADR 0003). El plan si hubiera fallado: la ruta ESP32 sal
 ## 6. Riesgos
 
 - **Internet del colegio:** código precompilado y PWA; si falla el compilador se dice y se conserva el código.
-- **Placa sin verificar:** SG90, DHT11 y ESP32 DevKit V1 no tienen fuente oficial cotejada; comprobar con piezas físicas.
+- **Placa sin verificar:** SG90, DHT11 y ESP32 DevKit V1 se cotejaron con documentos el 2027-01-01 (`COMPARAR-CON-PLACAS.md`); falta comprobarlos con piezas físicas.
 - **Nombre:** dominio y marca de "Learn Micro" sin verificar.
 
 ## 7. Notas para la v2

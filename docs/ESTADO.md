@@ -100,7 +100,8 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 - La temperatura (0 a 50 °C) y la humedad (20 a 90 %) se eligen en el menú del sensor. Montaje propuesto por Claude; el dibujo del sensor sale de Penpot.
 - El DHT11 funciona en las tres placas (`sim/src/dht.ts`): responde bit a bit a la librería DHT de Adafruit y al módulo `dht` de MicroPython. Uno por circuito.
 - Avisos: sin corriente, sin señal, DATA en otro pin, corriente al revés, y 5 V en una placa de 3,3 V.
-- Simplificación: aquí la línea se mantiene en alto sola. En la realidad la mantiene la resistencia interna que activa la librería, o una externa.
+- Simplificación: aquí la línea se mantiene en alto sola. En la realidad la mantiene una resistencia de unos 5 kΩ. En el Uno y el ESP32 la librería activa además la interna; MicroPython en la Pico, no. Desde el 2027-01-01 lo avisan la teoría de las tres lecciones («Con un sensor de verdad») y la ficha del componente.
+- Simplificación: aquí la medida cambia de golpe. El sensor real tarda de 6 a 10 segundos y entrega la medida anterior.
 - Los dos compiladores traen `DHT.h` (1.4.7) y `Adafruit_Sensor.h` (1.2.0).
 - En el móvil, los menús con barras (HC-SR04 y DHT11) van abajo: arriba tapaban el interruptor 2D/3D.
 
@@ -196,7 +197,7 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 
 ## Próximos pasos
 1. De la fase 5 de `PLAN.md` solo queda el piloto con un grupo, que organiza el usuario.
-2. Comparar al menos una lección por placa con piezas reales, como pide `PLAN.md`. La hace el usuario con la guía `docs/COMPARAR-CON-PLACAS.md` (servo en el Uno, perilla en el ESP32, DHT11 en la Pico). Con sus resultados se ajusta el simulador; lo más dudoso es la lectura del ESP32 de 2,5 V en adelante, y que sin cable en D34 aquí lee 0 fijo.
+2. Comparar al menos una lección por placa con piezas reales, como pide `PLAN.md`. **El usuario no tiene piezas** (2027-01-01): queda para cuando alguien las tenga, por ejemplo en el piloto. Mientras tanto se cotejó con los documentos de los fabricantes. Se hace con la guía `docs/COMPARAR-CON-PLACAS.md` (servo en el Uno, perilla en el ESP32, DHT11 en la Pico). Con sus resultados se ajusta el simulador; lo más dudoso es la lectura del ESP32 de 2,5 V en adelante, y que sin cable en D34 aquí lee 0 fijo.
 3. Revisar en Railway el gasto real de los compiladores tras unas semanas de uso.
 
 No hacer público el repositorio sin que el usuario lo pida.
@@ -204,5 +205,5 @@ No hacer público el repositorio sin que el usuario lo pida.
 ## Pendientes
 **Diseño, v1:** botón de cerrar en Ajustes móvil; confirmación de "Borrar progreso"; modo oscuro de las pantallas nuevas; aviso "va más lenta que la realidad"; calendario y menús desplegados (panel v2).
 **Diseño, v2:** código temporal y espera creciente del PIN (Penpot aún muestra el flujo anterior); apodo ocupado; datos de ejemplo contradictorios entre P4 y P7a.
-**Riesgos:** nombre "Learn Micro" sin comprobar dominio ni marca; SG90, DHT11 y ESP32 DevKit V1 sin fuente oficial cotejada; privacidad de menores por revisar antes de la v2.
+**Riesgos:** nombre "Learn Micro" sin comprobar dominio ni marca; SG90, DHT11 y ESP32 DevKit V1 cotejados solo con documentos, no con piezas; privacidad de menores por revisar antes de la v2.
 **Usuario:** ajustar lecciones y tiempos (8/6/6/5 son propuesta).

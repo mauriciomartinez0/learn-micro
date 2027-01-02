@@ -34,7 +34,8 @@ export const pico06: Lesson = {
     { title: 'Cortos y largos', formula: ['27 µs en alto = 0', '70 µs en alto = 1'], body: 'Cada bit es un pulso, y su duración dice si es un 0 o un 1.' },
     { title: 'import trae ayuda', body: 'El módulo dht ya viene en MicroPython. measure pide una medida nueva; temperature y humidity entregan los números.' },
     { title: 'Intentar con try', body: 'Si el sensor no responde, measure lanza un error y el programa se detendría. try intenta, y except dice qué hacer si falla.' },
-    { title: 'Un sensor sin prisa', body: 'El DHT11 necesita al menos un segundo entre medidas. Con sleep(2) hay tiempo de sobra.' },
+    { title: 'Un sensor sin prisa', body: 'El DHT11 necesita uno o dos segundos entre medidas, según el modelo. Por eso el programa espera con sleep(2).' },
+    { title: 'Con un sensor de verdad', body: 'Aquí no hace falta nada más, pero si el tuyo tiene cuatro patas, pon una resistencia de 4,7 o 10 kΩ entre VCC y DATA: sin ella, la Pico puede no recibir la respuesta. Los que vienen en una plaquita de tres patas suelen traerla. Además, tarda varios segundos en notar un cambio.' },
   ],
   pins: [
     { pin: 'GP15', use: 'Pin digital: pide la medida y recibe los datos. Es el pin 20.' },

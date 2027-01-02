@@ -35,6 +35,7 @@ export const uno08: Lesson = {
     { title: 'La librería hace el trabajo', body: 'DHT.h mide esos pulsos por ti. Con readTemperature y readHumidity recibes los números listos.' },
     { title: 'Un sensor sin prisa', body: 'La librería pide una medida nueva cada dos segundos. Por eso el programa espera con delay(2000).' },
     { title: 'Si algo falla', body: 'Cuando el sensor no responde, la librería entrega «nan», que significa «no es un número». isnan lo detecta.' },
+    { title: 'Con un sensor de verdad', body: 'Aquí no hace falta nada más, pero si el tuyo tiene cuatro patas, pon una resistencia de 4,7 o 10 kΩ entre VCC y DATA: mantiene el cable en alto cuando nadie habla. Los que vienen en una plaquita de tres patas suelen traerla. Además, tarda varios segundos en notar un cambio.' },
   ],
   pins: [
     { pin: '2', use: 'Pin digital: pide la medida y recibe los datos.' },

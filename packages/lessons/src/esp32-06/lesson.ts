@@ -36,6 +36,7 @@ export const esp3206: Lesson = {
     { title: 'Todo por un cable', body: 'El programa pide la medida por DATA, y el sensor responde por el mismo cable con 40 bits. La librería DHT.h los convierte en números.' },
     { title: 'Un sensor sin prisa', body: 'La librería pide una medida nueva cada dos segundos. Por eso la alarma tarda un poco en reaccionar.' },
     { title: 'Si algo falla', body: 'Cuando el sensor no responde, la librería entrega «nan», que significa «no es un número». isnan lo detecta.' },
+    { title: 'Con un sensor de verdad', body: 'Aquí no hace falta nada más, pero si el tuyo tiene cuatro patas, pon una resistencia de 4,7 o 10 kΩ entre VCC y DATA: mantiene el cable en alto cuando nadie habla. Los que vienen en una plaquita de tres patas suelen traerla. Además, tarda varios segundos en notar un cambio.' },
   ],
   pins: [
     { pin: 'D4', use: 'Pin digital: pide la medida y recibe los datos.' },

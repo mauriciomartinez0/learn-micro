@@ -105,7 +105,7 @@ export const PART_PAGES: PartPage[] = [
   },
   {
     kind: 'dht', slug: 'dht11', name: 'DHT11', short: 'temp. y humedad', words: 'sensor clima temperatura calor humedad',
-    about: 'Mide la temperatura y la humedad del aire, y envía las dos por un solo cable.',
+    about: 'Mide la temperatura y la humedad del aire, y envía las dos por un solo cable. Uno real de cuatro patas necesita una resistencia de 4,7 o 10 kΩ entre VCC y DATA; en plaquita, suele traerla.',
     specs: [['Temperatura', '0 a 50 °C'], ['Humedad', '20 a 90 %'], ['Lectura', 'cada 2 s']],
     legs: [
       { name: 'VCC', pin: '5V', use: 'Alimentación', role: 'vcc' },
