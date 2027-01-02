@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "npm run dev -w apps/web",
     "build": "npm run build -w apps/web",
-    "test": "node --test \"packages/*/src/**/*.test.ts\" \"apps/compiler/src/*.test.ts\"",
+    "test": "node --test \"packages/*/src/**/*.test.ts\" \"apps/{compiler,classroom}/src/*.test.ts\"",
     "test:e2e": "npm run build && node --test --test-concurrency=2 tests/e2e/*.test.mjs",
     "compiler": "tools/compiler.sh"
   },

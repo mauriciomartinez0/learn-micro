@@ -86,4 +86,6 @@ S3 pasó el 2026-12-26 (ADR 0003). El plan si hubiera fallado: la ruta ESP32 sal
 - **Nombre:** dominio y marca de "Learn Micro" sin verificar.
 
 ## 7. Notas para la v2
+Empezada el 2027-01-02. Decisiones del servidor: `adr/0004-cuentas.md`.
+
 PIN de 4 dígitos con hash lento y espera creciente tras fallos (sin bloqueo permanente). El profesor lo restablece con un código temporal de un solo uso y nunca ve el PIN. Sin borrado automático: los datos quedan hasta que el profesor los borre. Privacidad de menores por revisar con el colegio antes de lanzar.

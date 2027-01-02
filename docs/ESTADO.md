@@ -1,6 +1,6 @@
 # Learn Micro: estado y próximos pasos
 
-Actualizado: 2027-01-01. Leer primero este archivo; luego `docs/PLAN.md` y `docs/adr/`.
+Actualizado: 2027-01-02. Leer primero este archivo; luego `docs/PLAN.md` y `docs/adr/`.
 
 ## Qué es
 Simulador web de circuitos y lecciones (Arduino, ESP32, Pico, Robótica) para estudiantes de 10 y 11, y pieza de portafolio.
@@ -195,8 +195,14 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 
 **Repositorio:** github.com/mauriciomartinez0/learn-micro (ramas `main` y `fase-2`). El trabajo y la publicación en Railway siguen en `fase-2`; `main` es la portada de GitHub y se igualó a ella el 2027-01-01, a petición del usuario. **GitHub lo muestra como público** (visto el 2026-12-25), aunque aquí constaba como privado: el usuario debe decidir.
 
+**Versión 2, cuentas (empezada el 2027-01-02, a petición del usuario):** `apps/classroom`, el servidor de clases, apodos, PIN y avance. Decisiones en `docs/adr/0004-cuentas.md`.
+- **Solo existe en el código: no está publicado ni conectado a la página.** Sus 11 pruebas van dentro de `npm test`.
+- Le falta la entrada del profesor: hoy solo las pruebas pueden crear su sesión.
+- De las 21 pantallas del panel solo hay imagen de «Entrar como profe». Para las demás hay que conectar Penpot.
+
 ## Próximos pasos
-1. De la fase 5 de `PLAN.md` solo queda el piloto con un grupo, que organiza el usuario. Las hojas están en `docs/piloto` (`guia.pdf` y `estudiantes.pdf`; los HTML dicen cómo rehacerlas). Los tiempos y los límites para decidir son propuesta de Claude. No subir las hojas llenas: el repositorio es público.
+0. Versión 2, en este orden: pantallas para unirse a una clase y guardar el avance en la cuenta; entrada del profesor, sus clases y el resumen; entregas, asignar lecciones y ajustes de clase; publicar en Railway (servicio y disco nuevos: preguntar antes).
+1. De la fase 5 de `PLAN.md` solo queda el piloto con un grupo (probar la página con estudiantes). **El usuario lo dejó para más adelante (2027-01-02): no insistir.** Las hojas están en `docs/piloto` (`guia.pdf` y `estudiantes.pdf`; los HTML dicen cómo rehacerlas). Los tiempos y los límites para decidir son propuesta de Claude. No subir las hojas llenas: el repositorio es público.
 2. Comparar al menos una lección por placa con piezas reales, como pide `PLAN.md`. **El usuario no tiene piezas** (2027-01-01): queda para cuando alguien las tenga, por ejemplo en el piloto. Mientras tanto se cotejó con los documentos de los fabricantes. Se hace con la guía `docs/COMPARAR-CON-PLACAS.md` (servo en el Uno, perilla en el ESP32, DHT11 en la Pico). Con sus resultados se ajusta el simulador; lo más dudoso es la lectura del ESP32 de 2,5 V en adelante, y que sin cable en D34 aquí lee 0 fijo.
 3. Revisar en Railway el gasto real de los compiladores tras unas semanas de uso.
 
