@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { Refused, type Store, type Who } from './store.ts';
+import { NoEntry, type Google } from './google.ts';
+import { Refused, SESSION, type Store, type Who } from './store.ts';
 
 const MAX_BODY = 200_000;
 type Body = Record<string, unknown>;
@@ -29,8 +30,8 @@ const routes = (s: Store): Route[] => [
   { method: 'POST', path: /^estudiantes\/(\d{1,12})\/pin$/, who: 'teacher', run: ({ who, id }) => ({ data: s.resetPin(who.id, Number(id)) }) },
 ];
 
-export type Options = { store: Store; /** Cookie solo por https. */ secure?: boolean; /** Detrás de la página, que anota quién pide. */ behindProxy?: boolean; /** Intentos de entrar por minuto y dirección. Un colegio entero sale por una sola. */ perMinute?: number };
-export function createApp({ store, secure = false, behindProxy = false, perMinute = 120 }: Options) {
+export type Options = { store: Store; /** Sin esto, ningún profesor puede entrar. */ google?: Google; /** Cookie solo por https. */ secure?: boolean; /** Detrás de la página, que anota quién pide. */ behindProxy?: boolean; /** Intentos de entrar por minuto y dirección. Un colegio entero sale por una sola. */ perMinute?: number };
+export function createApp({ store, google, secure = false, behindProxy = false, perMinute = 120 }: Options) {
   const table = routes(store);
   const hits = new Map<string, number>();
   setInterval(() => hits.clear(), 60_000).unref();
@@ -40,8 +41,9 @@ export function createApp({ store, secure = false, behindProxy = false, perMinut
     void res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }).end(JSON.stringify(data ?? { ok: true }));
   // El proxy anota al final la dirección que él vio; lo anterior lo puede inventar el navegador.
   const client = (req: IncomingMessage) => (behindProxy ? String(req.headers['x-forwarded-for'] ?? '').split(',').at(-1)!.trim() : req.socket.remoteAddress ?? '');
-  const tokenOf = (req: IncomingMessage) => /(?:^|; )aula=([\w-]{43})(?:;|$)/.exec(req.headers.cookie ?? '')?.[1];
-  const cookie = (token: string, seconds?: number) => `aula=${token}; Path=/api/aula; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}${seconds === undefined ? '' : `; Max-Age=${seconds}`}`;
+  const crumb = (req: IncomingMessage, name: string) => (req.headers.cookie ?? '').split('; ').find((c) => c.startsWith(`${name}=`))?.slice(name.length + 1);
+  const tokenOf = (req: IncomingMessage) => crumb(req, 'aula');
+  const cookie = (token: string, seconds?: number, name = 'aula') => `${name}=${token}; Path=/api/aula; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}${seconds === undefined ? '' : `; Max-Age=${seconds}`}`;
   /** Que otra página no pueda hacer cambios con la sesión de quien la visita. */
   function foreign(req: IncomingMessage) {
     const site = req.headers['sec-fetch-site'];
@@ -57,10 +59,36 @@ export function createApp({ store, secure = false, behindProxy = false, perMinut
     throw new Refused(400, 'No se entendió lo que llegó.');
   }
 
+  /** Cuenta los intentos de cada dirección. */
+  function count(req: IncomingMessage) {
+    const ip = client(req);
+    const n = (hits.get(ip) ?? 0) + 1;
+    hits.set(ip, n);
+    if (n > perMinute) throw new Refused(429, 'Hay muchas personas entrando a la vez. Espera un minuto.', { wait: 60, reason: 'espera' });
+  }
+  /** La ida y la vuelta de Google no son pedidos de la página sino visitas: se contesta con otra dirección, también si algo falla. */
+  async function teacherDoor(req: IncomingMessage, res: ServerResponse, path: string) {
+    const go = (where: string, cookies: string[]) => void res.writeHead(303, { location: where, 'set-cookie': cookies, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' }).end();
+    const forget = cookie('', 0, 'aula_ida');
+    try {
+      count(req);
+      if (!google) throw new NoEntry('fallo', 'Google sin configurar');
+      if (path === 'profe/google') { const { url, memory } = google.start(); return go(url, [cookie(memory, 600, 'aula_ida')]); }
+      const person = await google.finish(new URL(req.url!, 'http://x').searchParams, crumb(req, 'aula_ida'));
+      const old = tokenOf(req);
+      if (old) store.endSession(old);
+      go('/#/profe', [forget, cookie(store.startSession({ kind: 'teacher', id: store.teacherFor(person) }), SESSION.teacher / 1000)]);
+    } catch (e) {
+      if (!(e instanceof Refused) && !(e instanceof NoEntry && e.reason !== 'fallo')) console.error(e instanceof NoEntry ? `entrada con Google: ${e.message}` : e);
+      go(`/#/profe/${e instanceof NoEntry ? e.reason : 'fallo'}`, [forget]);
+    }
+  }
+
   const server = createServer(async (req, res) => {
     try {
       const path = (req.url ?? '').split('?')[0].replace(/^\/api\/aula\//, '');
       if (path === 'salud') return reply(res, 200, { ready: true });
+      if (req.method === 'GET' && (path === 'profe/google' || path === 'profe/vuelta')) return await teacherDoor(req, res, path);
       const here = table.filter((r) => r.path.test(path));
       const route = here.find((r) => r.method === req.method);
       if (path !== 'salir' && !route) throw here.length ? new Refused(405, 'Así no se puede.') : new Refused(404, 'No existe.');
@@ -75,12 +103,7 @@ export function createApp({ store, secure = false, behindProxy = false, perMinut
         res.setHeader('set-cookie', cookie('', 0));
         return reply(res, 200, null);
       }
-      if (route.guess) {
-        const ip = client(req);
-        const n = (hits.get(ip) ?? 0) + 1;
-        hits.set(ip, n);
-        if (n > perMinute) throw new Refused(429, 'Hay muchas personas entrando a la vez. Espera un minuto.', { wait: 60, reason: 'espera' });
-      }
+      if (route.guess) count(req);
       const who = (token && store.whoIs(token)) || null;
       if (route.who && !who) throw new Refused(401, 'Tu sesión se cerró. Vuelve a entrar.', { reason: 'sesion' });
       if (route.who && route.who !== 'any' && route.who !== who!.kind) throw new Refused(403, 'Eso no lo puedes hacer con esta cuenta.');

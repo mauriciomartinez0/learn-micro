@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 /** Cada paso lleva la base de una versión a la siguiente. Los que ya se publicaron no se cambian: se añade otro. */
 const STEPS = [`
   CREATE TABLE teachers (
-    id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, created_at INTEGER NOT NULL
+    id INTEGER PRIMARY KEY, google TEXT NOT NULL UNIQUE, email TEXT NOT NULL, name TEXT NOT NULL, created_at INTEGER NOT NULL
   ) STRICT;
   CREATE TABLE classes (
     id INTEGER PRIMARY KEY, teacher_id INTEGER NOT NULL REFERENCES teachers ON DELETE CASCADE,

@@ -15,11 +15,12 @@ Guarda clases, apodos y avance por lección, para seguir en otro computador y pa
 7. **Sesiones** en una cookie que el código de la página no puede leer. La del estudiante dura 12 horas y se va al cerrar el navegador, porque en el colegio se comparten equipos; la del profesor, 7 días.
 8. **Avance por lección**, no un archivo entero: dos computadores no se pisan salvo en la misma lección, donde gana lo último. Una lección terminada no se destermina.
 9. **Borrar es borrar:** una clase se lleva a sus estudiantes y su avance, y se sobrescriben en el disco. No hay borrado automático (decisión del usuario).
+10. **El profesor entra solo con Google** (`google.ts`). El diseño trae también un enlace por correo, que necesita un servicio de correo y un dominio propio: queda para después. Entran únicamente los correos de la lista `TEACHERS`; sin lista, nadie. Se guardan su nombre, su correo y el número de su cuenta de Google, que es lo que lo identifica. Siempre se pregunta con cuál cuenta entrar, por los equipos compartidos.
 
 ## Direcciones (`/api/aula/…`)
 | Quién | Qué |
 |---|---|
-| Sin sesión | `clase`, `unirme`, `entrar`, `renovar` (PIN nuevo con el código temporal) |
+| Sin sesión | `clase`, `unirme`, `entrar`, `renovar` (PIN nuevo con el código temporal), `profe/google` (ida) y `profe/vuelta` |
 | Estudiante | `yo`, `avance`, `avance/<lección>`, `salir` |
 | Profesor | `yo`, `clases`, `clases/<id>`, `estudiantes/<id>`, `estudiantes/<id>/pin`, `salir` |
 
@@ -27,7 +28,7 @@ Guarda clases, apodos y avance por lección, para seguir en otro computador y pa
 Cuarenta estudiantes que se unen en el mismo instante: el último entra a los 3,5 s (casi todo es el cifrado del PIN). Cuarenta que guardan a la vez: 0,1 s. Memoria: 108 MB, contando el programa que hacía las peticiones.
 
 ## Falta
-- **Cómo entra el profesor.** El diseño trae Google y enlace por correo. El enlace necesita un servicio de correo y un dominio propio; Google, no. Propuesta: empezar solo con Google y una lista de correos autorizados.
+- Crear la credencial de Google del proyecto (la hace el usuario en su cuenta) y poner en el servidor `ORIGIN`, `GOOGLE_ID`, `GOOGLE_SECRET` y `TEACHERS`. Hasta ahora solo se ha probado con un Google de mentira.
 - Pantallas, entregas y asignar lecciones: están en Penpot, página «05 · v2 Panel del profesor».
 - Comprobar en Railway que el servicio se duerme aunque tenga disco, y las copias de seguridad.
 - Antes de usarlo con menores: permiso del colegio y las familias, y un texto claro de qué se guarda.

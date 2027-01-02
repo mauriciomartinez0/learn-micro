@@ -34,7 +34,7 @@ async function start(options: Partial<Options> & { path?: string } = {}) {
       return { status: res.status, data: await res.json() as any, set, res };
     };
   };
-  const teacher = (email = 'profe@ejemplo.edu') => browser(store.startSession({ kind: 'teacher', id: store.teacherFor(email, 'Ana') }));
+  const teacher = (email = 'profe@ejemplo.edu') => browser(store.startSession({ kind: 'teacher', id: store.teacherFor({ sub: email, email, name: 'Ana' }) }));
   const profe = teacher();
   const { data: clase } = await profe('POST', 'clases', { name: '10-A' });
   return { db, store, base, browser, teacher, profe, clase, wait: (seconds: number) => { ahead += seconds * 1000; } };

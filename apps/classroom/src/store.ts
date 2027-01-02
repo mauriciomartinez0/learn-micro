@@ -1,6 +1,7 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { ROUTES } from '@learn-micro/lessons/routes.ts';
 import { scrub } from './db.ts';
+import type { Person } from './google.ts';
 import { nickKey, nickProblem, tidy } from './names.ts';
 import { checkPin, hashPin, isEasy, isPin, newCode, newToken, readCode, resetKey, tokenKey, waitFor } from './secrets.ts';
 
@@ -161,8 +162,8 @@ export function createStore(db: DatabaseSync, pepper: string, now: () => number 
   /** Un código que nadie tenga. Con 887 millones posibles, repetir ya es raro. */
   const freeCode = () => { for (;;) { const code = newCode(); if (!one('SELECT 1 FROM classes WHERE code = ?', code)) return code; } };
 
-  /** El profesor que ya comprobó su correo por fuera. Se crea la primera vez. */
-  const teacherFor = (email: string, name: string) => one<{ id: number }>('INSERT INTO teachers (email, name, created_at) VALUES (?, ?, ?) ON CONFLICT (email) DO UPDATE SET email = excluded.email RETURNING id', email.trim().toLowerCase(), tidy(name), now())!.id;
+  /** El profesor que ya comprobó Google. Se crea la primera vez; se reconoce por su cuenta, no por su correo. */
+  const teacherFor = ({ sub, email, name }: Person) => one<{ id: number }>('INSERT INTO teachers (google, email, name, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (google) DO UPDATE SET email = excluded.email, name = excluded.name RETURNING id', sub, email, tidy(name).slice(0, 60), now())!.id;
   const classes = (teacher: number) => all(`SELECT c.id, c.name, c.code, c.open, c.created_at AS createdAt,
       (SELECT count(*) FROM students s WHERE s.class_id = c.id) AS students,
       (SELECT count(*) FROM work w JOIN students s ON s.id = w.student_id WHERE s.class_id = c.id AND w.done_at IS NOT NULL) AS done

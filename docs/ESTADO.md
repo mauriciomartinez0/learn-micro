@@ -196,8 +196,8 @@ Revisado en claro por Claude solo en parte; el resto lo reportaron los agentes.
 **Repositorio:** github.com/mauriciomartinez0/learn-micro (ramas `main` y `fase-2`). El trabajo y la publicación en Railway siguen en `fase-2`; `main` es la portada de GitHub y se igualó a ella el 2027-01-01, a petición del usuario. **GitHub lo muestra como público** (visto el 2026-12-25), aunque aquí constaba como privado: el usuario debe decidir.
 
 **Versión 2, cuentas (empezada el 2027-01-02, a petición del usuario):** `apps/classroom`, el servidor de clases, apodos, PIN y avance. Decisiones en `docs/adr/0004-cuentas.md`.
-- **Solo existe en el código: no está publicado ni conectado a la página.** Sus 11 pruebas van dentro de `npm test`.
-- Le falta la entrada del profesor: hoy solo las pruebas pueden crear su sesión.
+- **Solo existe en el código: no está publicado ni conectado a la página.** Sus 15 pruebas van dentro de `npm test`.
+- El profesor entra con Google, probado solo con un Google de mentira. Falta que el usuario cree la credencial (paso a paso con él, al publicar).
 - De las 21 pantallas del panel solo hay imagen de «Entrar como profe». Para las demás hay que conectar Penpot.
 
 ## Próximos pasos
