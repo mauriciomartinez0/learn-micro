@@ -1,0 +1,24 @@
+/* Las dos hojas del piloto. Tamaño carta, legibles en blanco y negro. */
+@font-face { font-family: Texto; src: url(../../node_modules/@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2); font-weight: 200 800; }
+@font-face { font-family: Titulo; src: url(../../node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2); font-weight: 200 800; }
+@page { size: letter; margin: 14mm 16mm; }
+* { box-sizing: border-box; margin: 0; }
+body { font: 10.5pt/1.42 Texto, system-ui, sans-serif; color: #10201C; padding-right: 1px; }
+header { display: flex; align-items: center; gap: 10px; border-bottom: 2px solid #1B554C; padding-bottom: 8px; margin-bottom: 10px; }
+header img { width: 34px; }
+header .right { margin-left: auto; white-space: nowrap; }
+h1 { font: 700 19pt/1.1 Titulo, system-ui, sans-serif; }
+h2 { font: 700 12.5pt/1.2 Titulo, system-ui, sans-serif; color: #1B554C; margin: 13px 0 5px; }
+p + p { margin-top: 5px; }
+.box { border: 1.5px solid #1B554C; border-radius: 6px; padding: 8px 12px; }
+ul, ol { padding-left: 18px; } li { margin: 3px 0; }
+ul.check { list-style: none; padding: 0; } ul.check li { padding-left: 22px; position: relative; }
+ul.check li::before { content: ''; position: absolute; left: 0; top: 3px; width: 11px; height: 11px; border: 1.3px solid #10201C; border-radius: 2px; }
+code { font: 600 .95em ui-monospace, monospace; }
+table { width: 100%; border-collapse: collapse; } th, td { border: 1px solid #6C7D75; padding: 4px 7px; text-align: left; vertical-align: top; } th { background: #E6ECE8; font-weight: 700; }
+.small { font-size: 9.3pt; color: #3C5049; }
+.page { break-before: page; }
+.opt { display: inline-block; margin-right: 16px; white-space: nowrap; } .opt::before { content: ''; display: inline-block; width: 11px; height: 11px; border: 1.3px solid #10201C; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.line { border-bottom: 1px solid #6C7D75; height: 24px; }
+.q { margin-top: 11px; break-inside: avoid; } .q > b { display: block; margin-bottom: 4px; }
+.watch .opt { margin-right: 8px; } .watch td { padding: 3px 7px; }
