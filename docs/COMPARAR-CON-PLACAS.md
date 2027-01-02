@@ -17,7 +17,7 @@ Además: protoboard, cables y un cable USB de datos para cada placa. Con un mult
 - **Uno y ESP32:** con Arduino IDE. Si dice que falta `Servo.h`, instala la librería Servo. Para el ESP32, instala el paquete «esp32» de Espressif (el simulador usa el 4.0.0) y elige la placa «ESP32 Dev Module».
 - **Pico:** con Thonny y MicroPython (el simulador usa el 1.29.0).
 
-**Antes de cambiar un cable, desconecta el USB.** Si algo se calienta o huele raro, desconecta y no sigas.
+**Antes de cambiar un cable, desconecta el USB.** La única excepción es el cable de señal que cada tabla pide quitar al final: ese se suelta del lado de la placa con el programa corriendo, sin que la punta toque nada. Si algo se calienta o huele raro, desconecta y no sigas.
 
 ## 1. Arduino Uno: el servo
 
